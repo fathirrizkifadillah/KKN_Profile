@@ -66,12 +66,134 @@ async function getSupabaseReadClient() {
   return createServerSupabase();
 }
 
+let supabaseSeedChecked = false;
+
+async function ensureSupabaseSeeded(): Promise<void> {
+  if (supabaseSeedChecked || !isSupabaseAdminConfigured()) return;
+  try {
+    const supabase = createServiceSupabase();
+    const { data: existing } = await supabase
+      .from("site_settings")
+      .select("id")
+      .eq("id", "default")
+      .maybeSingle();
+
+    if (existing) {
+      supabaseSeedChecked = true;
+      return;
+    }
+
+    const seed = cloneInitialDb();
+    const now = new Date().toISOString();
+
+    await Promise.all([
+      supabase.from("site_settings").upsert(
+        { id: "default", data: seed.settings, updated_at: now },
+        { onConflict: "id", ignoreDuplicates: true }
+      ),
+      supabase.from("village_profile").upsert(
+        { id: "default", data: seed.village, updated_at: now },
+        { onConflict: "id", ignoreDuplicates: true }
+      ),
+      supabase.from("members").upsert(
+        seed.members.map((m) => ({
+          id: m.id,
+          sort_order: m.order,
+          name: m.name,
+          npm: m.npm,
+          role: m.role,
+          division: m.division,
+          major: m.major,
+          instagram: m.instagram,
+          photo_url: m.photoUrl,
+          is_vacant: m.isVacant,
+          updated_at: now,
+        })),
+        { onConflict: "id", ignoreDuplicates: true }
+      ),
+      supabase.from("program_kerja").upsert(
+        seed.proker.map((p) => ({
+          id: p.id,
+          title: p.title,
+          category: p.category,
+          division: p.division,
+          pic: p.pic,
+          target_audience: p.targetAudience,
+          output: p.output,
+          weeks: p.weeks,
+          days: p.days,
+          pra_kkn: p.praKkn,
+          status: p.status,
+          progress: p.progress,
+          target_location: p.targetLocation,
+          schedule: p.schedule,
+          summary: p.summary,
+          objectives: p.objectives,
+          created_at: p.createdAt,
+          updated_at: now,
+        })),
+        { onConflict: "id", ignoreDuplicates: true }
+      ),
+      supabase.from("journal_entries").upsert(
+        seed.journals.map((j) => ({
+          id: j.id,
+          title: j.title,
+          entry_date: j.date,
+          location: j.location,
+          author: j.author,
+          category: j.category,
+          summary: j.summary,
+          content: j.content,
+          cover_image: j.coverImage,
+          created_at: j.createdAt,
+          updated_at: now,
+        })),
+        { onConflict: "id", ignoreDuplicates: true }
+      ),
+      supabase.from("gallery_items").upsert(
+        seed.gallery.map((g) => ({
+          id: g.id,
+          title: g.title,
+          caption: g.caption,
+          location: g.location,
+          category: g.category,
+          image_url: g.imageUrl,
+          taken_date: g.takenDate,
+          created_at: g.createdAt,
+          updated_at: now,
+        })),
+        { onConflict: "id", ignoreDuplicates: true }
+      ),
+      supabase.from("report_docs").upsert(
+        seed.reports.map((r) => ({
+          id: r.id,
+          title: r.title,
+          category: r.category,
+          description: r.description,
+          file_url: r.fileUrl,
+          published_date: r.publishedDate,
+          file_size_label: r.fileSizeLabel,
+          status: r.status,
+          created_at: r.createdAt,
+          updated_at: now,
+        })),
+        { onConflict: "id", ignoreDuplicates: true }
+      ),
+    ]);
+
+    supabaseSeedChecked = true;
+  } catch {
+    // Allow retry on next request if schema hasn't been created yet
+  }
+}
+
 export async function getDatabase(): Promise<KknDatabase> {
   if (!isSupabaseConfigured()) {
     return readLocalDb();
   }
 
   try {
+    await ensureSupabaseSeeded();
     const supabase = await getSupabaseReadClient();
     const [
       settingsRes,
