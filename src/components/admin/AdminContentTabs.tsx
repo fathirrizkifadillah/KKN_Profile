@@ -1,0 +1,1466 @@
+"use client";
+
+import { useState } from "react";
+import {
+  PencilSimple,
+  Plus,
+  Trash,
+  UploadSimple,
+  X,
+} from "@phosphor-icons/react";
+import { DIVISIONS, MUNCANG_LOCATIONS } from "@/lib/seed-data";
+import type {
+  GalleryCategory,
+  GalleryItem,
+  JournalEntry,
+  MatrixWeek,
+  ProgramKerja,
+  ProkerCategory,
+  ProkerStatus,
+  ReportCategory,
+  ReportDoc,
+} from "@/types/kkn";
+
+const ALL_DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
+
+function deriveWeeksFromDays(days: number[], praKkn: boolean): MatrixWeek[] {
+  const result: MatrixWeek[] = [];
+  if (praKkn) result.push("Pra-KKN");
+  if (days.some((d) => d >= 1 && d <= 7)) result.push("M1");
+  if (days.some((d) => d >= 8 && d <= 14)) result.push("M2");
+  if (days.some((d) => d >= 15 && d <= 21)) result.push("M3");
+  if (days.some((d) => d >= 22 && d <= 30)) result.push("M4");
+  return result.length > 0 ? result : ["Pra-KKN"];
+}
+
+async function uploadMedia(
+  file: File,
+  folder: "gallery" | "journals" | "reports"
+): Promise<{ url: string; sizeLabel: string }> {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("folder", folder);
+  const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || "Gagal mengunggah berkas.");
+  return { url: json.url, sizeLabel: json.sizeLabel };
+}
+
+export function AdminProkerTab({
+  items,
+  onChange,
+  onNotify,
+}: {
+  items: ProgramKerja[];
+  onChange: (next: ProgramKerja[]) => void;
+  onNotify: (msg: string, tone?: "ok" | "err") => void;
+}) {
+  const [editing, setEditing] = useState<
+    (Omit<ProgramKerja, "id" | "createdAt"> & { id?: string; createdAt?: string; objectivesText: string }) | null
+  >(null);
+  const [saving, setSaving] = useState(false);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setSaving(true);
+    try {
+      const sortedDays = [...editing.days].sort((a, b) => a - b);
+      const derivedWeeks = deriveWeeksFromDays(sortedDays, editing.praKkn);
+      const payload = {
+        id: editing.id,
+        createdAt: editing.createdAt,
+        title: editing.title,
+        category: editing.category,
+        division: editing.division,
+        pic: editing.pic,
+        targetAudience: editing.targetAudience,
+        output: editing.output,
+        weeks: derivedWeeks,
+        days: sortedDays,
+        praKkn: editing.praKkn,
+        status: editing.status,
+        progress: editing.progress,
+        targetLocation: editing.targetLocation,
+        schedule:
+          editing.schedule ||
+          (sortedDays.length > 0
+            ? `Hari ${sortedDays[0]}–${sortedDays[sortedDays.length - 1]}`
+            : "Pra-KKN"),
+        summary: editing.summary,
+        objectives: editing.objectivesText
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      };
+      const res = await fetch("/api/admin/proker", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Gagal menyimpan program kerja.");
+      const saved = json.data as ProgramKerja;
+      const exists = items.some((i) => i.id === saved.id);
+      onChange(
+        exists ? items.map((i) => (i.id === saved.id ? saved : i)) : [saved, ...items]
+      );
+      setEditing(null);
+      onNotify("Program kerja berhasil disimpan.");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Gagal menyimpan.", "err");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(item: ProgramKerja) {
+    if (!confirm(`Hapus program kerja "${item.title}"?`)) return;
+    const res = await fetch(`/api/admin/proker?id=${encodeURIComponent(item.id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      onChange(items.filter((i) => i.id !== item.id));
+      onNotify("Program kerja dihapus.");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-ink">
+            Matriks Kegiatan &amp; Program Kerja ({items.length})
+          </h2>
+          <p className="text-sm text-ink-muted">
+            Tambahkan kegiatan, pilih hari pelaksanaan (Pra-KKN &amp; Hari
+            1–30), PJ, sasaran, luaran, dan progresnya.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            setEditing({
+              title: "",
+              category: "Pendidikan",
+              division: DIVISIONS[0],
+              pic: "",
+              targetAudience: "Masyarakat Desa Muncang",
+              output: "",
+              weeks: ["M1"],
+              days: [1],
+              praKkn: false,
+              status: "Direncanakan",
+              progress: 0,
+              targetLocation: "Desa Muncang",
+              schedule: "Hari 1",
+              summary: "",
+              objectives: [],
+              objectivesText: "",
+            })
+          }
+          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-maroon px-4 text-sm font-semibold text-paper hover:bg-maroon-soft"
+        >
+          <Plus size={17} weight="bold" />
+          <span>Tambah kegiatan</span>
+        </button>
+      </div>
+
+      {editing ? (
+        <form
+          onSubmit={handleSave}
+          className="space-y-4 rounded-2xl border border-maroon/25 bg-surface p-5"
+        >
+          <div className="flex items-center justify-between border-b border-line pb-3">
+            <h3 className="text-base font-bold text-ink">
+              {editing.id ? "Edit Program Kerja" : "Program Kerja Baru"}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Judul Program Kerja
+              </label>
+              <input
+                type="text"
+                required
+                value={editing.title}
+                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Kategori
+              </label>
+              <select
+                value={editing.category}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    category: e.target.value as ProkerCategory,
+                  })
+                }
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {[
+                  "Pra-KKN",
+                  "Pendidikan",
+                  "Ekonomi & UMKM",
+                  "Kesehatan",
+                  "Lingkungan",
+                  "Sosial & Keagamaan",
+                  "Digitalisasi",
+                ].map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Divisi Penanggung Jawab
+              </label>
+              <select
+                value={editing.division}
+                onChange={(e) =>
+                  setEditing({ ...editing, division: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {DIVISIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Status
+              </label>
+              <select
+                value={editing.status}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    status: e.target.value as ProkerStatus,
+                  })
+                }
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {["Pra-KKN", "Direncanakan", "Berjalan", "Selesai"].map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Progres ({editing.progress}%)
+              </label>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={editing.progress}
+                onChange={(e) =>
+                  setEditing({ ...editing, progress: Number(e.target.value) })
+                }
+                className="mt-2 w-full accent-maroon"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Penanggung Jawab (PJ / Koordinator)
+              </label>
+              <input
+                type="text"
+                value={editing.pic}
+                onChange={(e) => setEditing({ ...editing, pic: e.target.value })}
+                placeholder="Contoh: Amanda Dwi Fani"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Sasaran Kegiatan
+              </label>
+              <input
+                type="text"
+                value={editing.targetAudience}
+                onChange={(e) =>
+                  setEditing({ ...editing, targetAudience: e.target.value })
+                }
+                placeholder="Contoh: Siswa SDN 1 Muncang / Pelaku UMKM"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Target Luaran (Output)
+              </label>
+              <input
+                type="text"
+                value={editing.output}
+                onChange={(e) =>
+                  setEditing({ ...editing, output: e.target.value })
+                }
+                placeholder="Contoh: Modul edukasi, peta potensi UMKM, laporan sosialisasi"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-2.5 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-ink">
+                  Jadwal Matriks Harian (Pra-KKN &amp; Hari 1–30)
+                </label>
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  {[
+                    { label: "M1 (1–7)", range: [1, 2, 3, 4, 5, 6, 7] },
+                    { label: "M2 (8–14)", range: [8, 9, 10, 11, 12, 13, 14] },
+                    { label: "M3 (15–21)", range: [15, 16, 17, 18, 19, 20, 21] },
+                    {
+                      label: "M4 (22–30)",
+                      range: [22, 23, 24, 25, 26, 27, 28, 29, 30],
+                    },
+                    { label: "H1–30", range: ALL_DAYS },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        const merged = Array.from(
+                          new Set([...editing.days, ...preset.range])
+                        ).sort((a, b) => a - b);
+                        setEditing({ ...editing, days: merged });
+                      }}
+                      className="cursor-pointer rounded-lg border border-line bg-paper px-2 py-1 font-medium text-ink-muted hover:border-maroon hover:text-maroon"
+                    >
+                      +{preset.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditing({ ...editing, days: [], praKkn: false })
+                    }
+                    className="cursor-pointer rounded-lg border border-line bg-surface px-2 py-1 text-ink-muted hover:text-red-700"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-line bg-paper/50 p-3">
+                <div className="mb-2.5 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditing({ ...editing, praKkn: !editing.praKkn })
+                    }
+                    className={`h-8 cursor-pointer rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                      editing.praKkn
+                        ? "border-maroon bg-maroon text-paper"
+                        : "border-line bg-surface text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    Pra-KKN
+                  </button>
+                  <span className="text-[11px] text-ink-muted">
+                    Terpilih: {editing.praKkn ? "Pra-KKN + " : ""}
+                    {editing.days.length} hari
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10">
+                  {ALL_DAYS.map((day) => {
+                    const selected = editing.days.includes(day);
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => {
+                          const next = selected
+                            ? editing.days.filter((d) => d !== day)
+                            : [...editing.days, day].sort((a, b) => a - b);
+                          setEditing({ ...editing, days: next });
+                        }}
+                        className={`font-mono-num h-8 cursor-pointer rounded-lg border text-xs font-medium transition-colors ${
+                          selected
+                            ? "border-maroon bg-maroon text-paper"
+                            : "border-line bg-surface text-ink-muted hover:border-maroon/40 hover:text-ink"
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Target Lokasi
+              </label>
+              <input
+                type="text"
+                value={editing.targetLocation}
+                onChange={(e) =>
+                  setEditing({ ...editing, targetLocation: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Catatan Waktu / Tanggal
+              </label>
+              <input
+                type="text"
+                value={editing.schedule}
+                onChange={(e) =>
+                  setEditing({ ...editing, schedule: e.target.value })
+                }
+                placeholder="Contoh: Minggu 1 & 2"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Ringkasan Program
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={editing.summary}
+                onChange={(e) =>
+                  setEditing({ ...editing, summary: e.target.value })
+                }
+                className="w-full rounded-xl border border-line p-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Target Capaian (satu baris per poin)
+              </label>
+              <textarea
+                rows={3}
+                value={editing.objectivesText}
+                onChange={(e) =>
+                  setEditing({ ...editing, objectivesText: e.target.value })
+                }
+                placeholder="Tulis 1 poin per baris..."
+                className="w-full rounded-xl border border-line p-3 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="h-10 cursor-pointer rounded-xl border border-line px-4 text-sm"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="h-10 cursor-pointer rounded-xl bg-maroon px-5 text-sm font-semibold text-paper hover:bg-maroon-soft"
+            >
+              {saving ? "Menyimpan..." : "Simpan proker"}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+        {items.map((item) => (
+          <div
+            key={item.id}
+            className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded-full bg-maroon-tint px-2.5 py-0.5 font-medium text-maroon">
+                  {item.status}
+                </span>
+                <span className="font-mono-num text-ink-muted">
+                  {item.progress}%
+                </span>
+                <span className="text-ink-muted">{item.division}</span>
+              </div>
+              <p className="mt-1 font-semibold text-ink">{item.title}</p>
+              <p className="text-xs text-ink-muted">
+                {item.targetLocation}
+                {item.praKkn ? " — Pra-KKN" : ""}
+                {item.days && item.days.length > 0
+                  ? ` — ${item.days.length} hari (${
+                      item.days.length <= 5
+                        ? `H${item.days.join(", H")}`
+                        : `H${item.days[0]}–H${item.days[item.days.length - 1]}`
+                    })`
+                  : ""}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setEditing({
+                    ...item,
+                    objectivesText: item.objectives.join("\n"),
+                  })
+                }
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium hover:border-maroon hover:text-maroon"
+              >
+                <PencilSimple size={14} />
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(item)}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
+              >
+                <Trash size={14} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function AdminJournalsTab({
+  items,
+  onChange,
+  onNotify,
+}: {
+  items: JournalEntry[];
+  onChange: (next: JournalEntry[]) => void;
+  onNotify: (msg: string, tone?: "ok" | "err") => void;
+}) {
+  const [editing, setEditing] = useState<
+    (Omit<JournalEntry, "id" | "createdAt"> & { id?: string; createdAt?: string }) | null
+  >(null);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/journals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editing),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Gagal menyimpan jurnal.");
+      const saved = json.data as JournalEntry;
+      const exists = items.some((i) => i.id === saved.id);
+      const next = exists
+        ? items.map((i) => (i.id === saved.id ? saved : i))
+        : [saved, ...items];
+      next.sort((a, b) => b.date.localeCompare(a.date));
+      onChange(next);
+      setEditing(null);
+      onNotify("Jurnal harian berhasil diterbitkan.");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Gagal menyimpan.", "err");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(item: JournalEntry) {
+    if (!confirm(`Hapus jurnal "${item.title}"?`)) return;
+    const res = await fetch(`/api/admin/journals?id=${encodeURIComponent(item.id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      onChange(items.filter((i) => i.id !== item.id));
+      onNotify("Jurnal dihapus.");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-ink">
+            Jurnal Harian ({items.length})
+          </h2>
+          <p className="text-sm text-ink-muted">
+            Tulis catatan kegiatan harian KKN lengkap dengan foto sampul dan
+            lokasi kampung.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            setEditing({
+              title: "",
+              date: new Date().toISOString().slice(0, 10),
+              location: "Desa Muncang",
+              author: "Divisi PDD KKN 111",
+              category: "Kegiatan Harian",
+              summary: "",
+              content: "",
+              coverImage: "",
+            })
+          }
+          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-maroon px-4 text-sm font-semibold text-paper hover:bg-maroon-soft"
+        >
+          <Plus size={17} weight="bold" />
+          <span>Tulis jurnal baru</span>
+        </button>
+      </div>
+
+      {editing ? (
+        <form
+          onSubmit={handleSave}
+          className="space-y-4 rounded-2xl border border-maroon/25 bg-surface p-5"
+        >
+          <div className="flex items-center justify-between border-b border-line pb-3">
+            <h3 className="text-base font-bold text-ink">
+              {editing.id ? "Edit Jurnal" : "Jurnal Baru"}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Judul Jurnal
+              </label>
+              <input
+                type="text"
+                required
+                value={editing.title}
+                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Tanggal
+              </label>
+              <input
+                type="date"
+                required
+                value={editing.date}
+                onChange={(e) => setEditing({ ...editing, date: e.target.value })}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Lokasi Kampung / Desa
+              </label>
+              <select
+                value={editing.location}
+                onChange={(e) =>
+                  setEditing({ ...editing, location: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {MUNCANG_LOCATIONS.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Kategori
+              </label>
+              <input
+                type="text"
+                value={editing.category}
+                onChange={(e) =>
+                  setEditing({ ...editing, category: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Penulis
+              </label>
+              <input
+                type="text"
+                value={editing.author}
+                onChange={(e) => setEditing({ ...editing, author: e.target.value })}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Ringkasan Singkat
+              </label>
+              <textarea
+                rows={2}
+                required
+                value={editing.summary}
+                onChange={(e) =>
+                  setEditing({ ...editing, summary: e.target.value })
+                }
+                className="w-full rounded-xl border border-line p-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Isi Catatan Lengkap
+              </label>
+              <textarea
+                rows={5}
+                required
+                value={editing.content}
+                onChange={(e) =>
+                  setEditing({ ...editing, content: e.target.value })
+                }
+                className="w-full rounded-xl border border-line p-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Foto Sampul (opsional)
+              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-maroon/30 bg-surface px-3 text-xs font-semibold text-maroon hover:bg-maroon-tint">
+                  <UploadSimple size={15} weight="bold" />
+                  <span>{uploading ? "Mengunggah..." : "Unggah gambar"}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploading}
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploading(true);
+                      try {
+                        const res = await uploadMedia(f, "journals");
+                        setEditing((prev) =>
+                          prev ? { ...prev, coverImage: res.url } : prev
+                        );
+                        onNotify("Foto sampul berhasil diunggah.");
+                      } catch (err) {
+                        onNotify(
+                          err instanceof Error ? err.message : "Gagal unggah.",
+                          "err"
+                        );
+                      } finally {
+                        setUploading(false);
+                      }
+                    }}
+                  />
+                </label>
+                {editing.coverImage ? (
+                  <span className="text-xs text-ink-muted">
+                    Tersimpan: {editing.coverImage}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="h-10 cursor-pointer rounded-xl border border-line px-4 text-sm"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving || uploading}
+              className="h-10 cursor-pointer rounded-xl bg-maroon px-5 text-sm font-semibold text-paper"
+            >
+              {saving ? "Menyimpan..." : "Terbitkan jurnal"}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+        {items.map((item) => (
+          <div
+            key={item.id}
+            className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div>
+              <p className="text-xs text-ink-muted">
+                {item.date} &mdash; {item.location} &mdash; {item.category}
+              </p>
+              <p className="mt-0.5 font-semibold text-ink">{item.title}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setEditing(item)}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium hover:border-maroon hover:text-maroon"
+              >
+                <PencilSimple size={14} />
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(item)}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
+              >
+                <Trash size={14} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function AdminGalleryTab({
+  items,
+  onChange,
+  onNotify,
+}: {
+  items: GalleryItem[];
+  onChange: (next: GalleryItem[]) => void;
+  onNotify: (msg: string, tone?: "ok" | "err") => void;
+}) {
+  const [editing, setEditing] = useState<
+    (Omit<GalleryItem, "id" | "createdAt"> & { id?: string; createdAt?: string }) | null
+  >(null);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    if (!editing.imageUrl) {
+      onNotify("Unggah foto terlebih dahulu sebelum menyimpan.", "err");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/gallery", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editing),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Gagal menyimpan foto.");
+      const saved = json.data as GalleryItem;
+      const exists = items.some((i) => i.id === saved.id);
+      onChange(
+        exists ? items.map((i) => (i.id === saved.id ? saved : i)) : [saved, ...items]
+      );
+      setEditing(null);
+      onNotify("Foto berhasil ditambahkan ke galeri.");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Gagal menyimpan.", "err");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(item: GalleryItem) {
+    if (!confirm(`Hapus foto "${item.title}" dari galeri?`)) return;
+    const res = await fetch(`/api/admin/gallery?id=${encodeURIComponent(item.id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      onChange(items.filter((i) => i.id !== item.id));
+      onNotify("Foto galeri dihapus.");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-ink">
+            Galeri Foto ({items.length})
+          </h2>
+          <p className="text-sm text-ink-muted">
+            Unggah dokumentasi kegiatan dan tandai wilayah kampung untuk filter
+            publik.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            setEditing({
+              title: "",
+              caption: "",
+              location: "Desa Muncang",
+              category: "Pra-KKN",
+              imageUrl: "",
+              takenDate: new Date().toISOString().slice(0, 10),
+            })
+          }
+          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-maroon px-4 text-sm font-semibold text-paper hover:bg-maroon-soft"
+        >
+          <Plus size={17} weight="bold" />
+          <span>Unggah foto baru</span>
+        </button>
+      </div>
+
+      {editing ? (
+        <form
+          onSubmit={handleSave}
+          className="space-y-4 rounded-2xl border border-maroon/25 bg-surface p-5"
+        >
+          <div className="flex items-center justify-between border-b border-line pb-3">
+            <h3 className="text-base font-bold text-ink">
+              {editing.id ? "Edit Foto Galeri" : "Tambah Foto Galeri"}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-2 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Berkas Foto
+              </label>
+              <div className="flex flex-wrap items-center gap-4">
+                {editing.imageUrl ? (
+                  <img
+                    src={editing.imageUrl}
+                    alt="Pratinjau"
+                    className="h-20 w-28 rounded-xl object-cover ring-1 ring-line"
+                  />
+                ) : null}
+                <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-maroon/30 bg-surface px-4 text-xs font-semibold text-maroon hover:bg-maroon-tint">
+                  <UploadSimple size={16} weight="bold" />
+                  <span>{uploading ? "Mengunggah..." : "Pilih & unggah foto"}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploading}
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploading(true);
+                      try {
+                        const res = await uploadMedia(f, "gallery");
+                        setEditing((prev) =>
+                          prev ? { ...prev, imageUrl: res.url } : prev
+                        );
+                        onNotify("Foto berhasil diunggah.");
+                      } catch (err) {
+                        onNotify(
+                          err instanceof Error ? err.message : "Gagal unggah.",
+                          "err"
+                        );
+                      } finally {
+                        setUploading(false);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Judul Foto
+              </label>
+              <input
+                type="text"
+                required
+                value={editing.title}
+                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Tanggal Pengambilan
+              </label>
+              <input
+                type="date"
+                required
+                value={editing.takenDate}
+                onChange={(e) =>
+                  setEditing({ ...editing, takenDate: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Wilayah Kampung
+              </label>
+              <select
+                value={editing.location}
+                onChange={(e) =>
+                  setEditing({ ...editing, location: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {MUNCANG_LOCATIONS.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Kategori
+              </label>
+              <select
+                value={editing.category}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    category: e.target.value as GalleryCategory,
+                  })
+                }
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {[
+                  "Lanskap Desa",
+                  "Pra-KKN",
+                  "Program Kerja",
+                  "Sosial Kemasyarakatan",
+                  "Potensi Lokal",
+                ].map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Keterangan Foto
+              </label>
+              <textarea
+                rows={2}
+                required
+                value={editing.caption}
+                onChange={(e) =>
+                  setEditing({ ...editing, caption: e.target.value })
+                }
+                className="w-full rounded-xl border border-line p-3 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="h-10 cursor-pointer rounded-xl border border-line px-4 text-sm"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving || uploading}
+              className="h-10 cursor-pointer rounded-xl bg-maroon px-5 text-sm font-semibold text-paper"
+            >
+              {saving ? "Menyimpan..." : "Simpan ke galeri"}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((item) => (
+          <div
+            key={item.id}
+            className="overflow-hidden rounded-2xl border border-line bg-surface"
+          >
+            <img
+              src={item.imageUrl}
+              alt={item.title}
+              className="h-40 w-full object-cover"
+            />
+            <div className="p-4">
+              <p className="text-xs text-sage-deep">{item.location}</p>
+              <p className="mt-0.5 font-semibold text-ink">{item.title}</p>
+              <div className="mt-3 flex justify-end gap-1.5 border-t border-line pt-3">
+                <button
+                  type="button"
+                  onClick={() => setEditing(item)}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium"
+                >
+                  <PencilSimple size={14} />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(item)}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
+                >
+                  <Trash size={14} />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function AdminReportsTab({
+  items,
+  onChange,
+  onNotify,
+}: {
+  items: ReportDoc[];
+  onChange: (next: ReportDoc[]) => void;
+  onNotify: (msg: string, tone?: "ok" | "err") => void;
+}) {
+  const [editing, setEditing] = useState<
+    (Omit<ReportDoc, "id" | "createdAt"> & { id?: string; createdAt?: string }) | null
+  >(null);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editing),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Gagal menyimpan laporan.");
+      const saved = json.data as ReportDoc;
+      const exists = items.some((i) => i.id === saved.id);
+      onChange(
+        exists ? items.map((i) => (i.id === saved.id ? saved : i)) : [saved, ...items]
+      );
+      setEditing(null);
+      onNotify("Dokumen laporan berhasil disimpan.");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Gagal menyimpan.", "err");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(item: ReportDoc) {
+    if (!confirm(`Hapus dokumen "${item.title}"?`)) return;
+    const res = await fetch(`/api/admin/reports?id=${encodeURIComponent(item.id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      onChange(items.filter((i) => i.id !== item.id));
+      onNotify("Dokumen dihapus.");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-ink">
+            Arsip Laporan &amp; PDF ({items.length})
+          </h2>
+          <p className="text-sm text-ink-muted">
+            Unggah berkas PDF langsung atau tempel tautan Google Drive untuk
+            publikasi dokumen resmi.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            setEditing({
+              title: "",
+              category: "Proposal",
+              description: "",
+              fileUrl: "",
+              publishedDate: new Date().toISOString().slice(0, 10),
+              fileSizeLabel: "",
+              status: "Segera Terbit",
+            })
+          }
+          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-maroon px-4 text-sm font-semibold text-paper hover:bg-maroon-soft"
+        >
+          <Plus size={17} weight="bold" />
+          <span>Tambah dokumen</span>
+        </button>
+      </div>
+
+      {editing ? (
+        <form
+          onSubmit={handleSave}
+          className="space-y-4 rounded-2xl border border-maroon/25 bg-surface p-5"
+        >
+          <div className="flex items-center justify-between border-b border-line pb-3">
+            <h3 className="text-base font-bold text-ink">
+              {editing.id ? "Edit Dokumen" : "Dokumen Baru"}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Judul Dokumen
+              </label>
+              <input
+                type="text"
+                required
+                value={editing.title}
+                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Kategori
+              </label>
+              <select
+                value={editing.category}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    category: e.target.value as ReportCategory,
+                  })
+                }
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {[
+                  "Proposal",
+                  "Matriks Proker",
+                  "Profil Desa",
+                  "Laporan Kemajuan",
+                  "Laporan Akhir",
+                  "Lainnya",
+                ].map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Status Publikasi
+              </label>
+              <select
+                value={editing.status}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    status: e.target.value as "Tersedia" | "Segera Terbit",
+                  })
+                }
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                <option value="Segera Terbit">Segera Terbit</option>
+                <option value="Tersedia">Tersedia (dapat diunduh)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Tanggal Terbit
+              </label>
+              <input
+                type="date"
+                value={editing.publishedDate}
+                onChange={(e) =>
+                  setEditing({ ...editing, publishedDate: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                URL File / Unggah PDF
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={editing.fileUrl}
+                  onChange={(e) =>
+                    setEditing({ ...editing, fileUrl: e.target.value })
+                  }
+                  placeholder="https://... atau unggah PDF"
+                  className="h-10 flex-1 rounded-xl border border-line px-3 text-sm"
+                />
+                <label className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3 text-xs font-semibold text-maroon hover:bg-maroon-tint">
+                  <UploadSimple size={15} weight="bold" />
+                  <span>{uploading ? "..." : "PDF"}</span>
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    disabled={uploading}
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploading(true);
+                      try {
+                        const res = await uploadMedia(f, "reports");
+                        setEditing((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                fileUrl: res.url,
+                                fileSizeLabel: `PDF (${res.sizeLabel})`,
+                                status: "Tersedia",
+                              }
+                            : prev
+                        );
+                        onNotify("Berkas PDF berhasil diunggah.");
+                      } catch (err) {
+                        onNotify(
+                          err instanceof Error ? err.message : "Gagal unggah PDF.",
+                          "err"
+                        );
+                      } finally {
+                        setUploading(false);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Deskripsi Singkat
+              </label>
+              <textarea
+                rows={2}
+                required
+                value={editing.description}
+                onChange={(e) =>
+                  setEditing({ ...editing, description: e.target.value })
+                }
+                className="w-full rounded-xl border border-line p-3 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="h-10 cursor-pointer rounded-xl border border-line px-4 text-sm"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving || uploading}
+              className="h-10 cursor-pointer rounded-xl bg-maroon px-5 text-sm font-semibold text-paper"
+            >
+              {saving ? "Menyimpan..." : "Simpan dokumen"}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+        {items.map((doc) => (
+          <div
+            key={doc.id}
+            className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="rounded-full bg-sage-tint px-2.5 py-0.5 font-medium text-sage-deep">
+                  {doc.category}
+                </span>
+                <span className="text-ink-muted">{doc.status}</span>
+              </div>
+              <p className="mt-1 font-semibold text-ink">{doc.title}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setEditing(doc)}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium"
+              >
+                <PencilSimple size={14} />
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(doc)}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
+              >
+                <Trash size={14} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

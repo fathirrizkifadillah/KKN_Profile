@@ -1,0 +1,481 @@
+import crypto from "crypto";
+import fs from "fs/promises";
+import path from "path";
+import { INITIAL_DB } from "@/lib/seed-data";
+import { isSupabaseAdminConfigured, isSupabaseConfigured } from "@/lib/supabase/config";
+import { createServerSupabase, createServiceSupabase } from "@/lib/supabase/server";
+import type {
+  GalleryItem,
+  JournalEntry,
+  KknDatabase,
+  Member,
+  ProgramKerja,
+  ReportDoc,
+  SiteSettings,
+  VillageProfile,
+} from "@/types/kkn";
+
+const LOCAL_DB_PATH = path.join(process.cwd(), "data", "kkn-db.json");
+
+function cloneInitialDb(): KknDatabase {
+  return JSON.parse(JSON.stringify(INITIAL_DB)) as KknDatabase;
+}
+
+async function readLocalDb(): Promise<KknDatabase> {
+  try {
+    const raw = await fs.readFile(LOCAL_DB_PATH, "utf8");
+    const parsed = JSON.parse(raw) as Partial<KknDatabase>;
+    const fallback = cloneInitialDb();
+    return {
+      settings: { ...fallback.settings, ...(parsed.settings ?? {}) },
+      members: parsed.members ?? fallback.members,
+      proker: (parsed.proker ?? fallback.proker).map((p) => ({
+        ...p,
+        pic: p.pic ?? "",
+        targetAudience: p.targetAudience ?? "Masyarakat Desa Muncang",
+        output: p.output ?? "",
+        weeks: Array.isArray(p.weeks) && p.weeks.length > 0 ? p.weeks : ["Pra-KKN"],
+        days: Array.isArray(p.days) ? p.days : [1, 2, 3],
+        praKkn: typeof p.praKkn === "boolean" ? p.praKkn : true,
+      })),
+      journals: parsed.journals ?? fallback.journals,
+      gallery: parsed.gallery ?? fallback.gallery,
+      reports: parsed.reports ?? fallback.reports,
+      village: { ...fallback.village, ...(parsed.village ?? {}) },
+    };
+  } catch {
+    const seeded = cloneInitialDb();
+    await writeLocalDb(seeded);
+    return seeded;
+  }
+}
+
+async function writeLocalDb(data: KknDatabase): Promise<void> {
+  await fs.mkdir(path.dirname(LOCAL_DB_PATH), { recursive: true });
+  await fs.writeFile(LOCAL_DB_PATH, JSON.stringify(data, null, 2), "utf8");
+}
+
+function createId(prefix: string): string {
+  return `${prefix}-${crypto.randomBytes(4).toString("hex")}`;
+}
+
+async function getSupabaseReadClient() {
+  if (isSupabaseAdminConfigured()) {
+    return createServiceSupabase();
+  }
+  return createServerSupabase();
+}
+
+export async function getDatabase(): Promise<KknDatabase> {
+  if (!isSupabaseConfigured()) {
+    return readLocalDb();
+  }
+
+  try {
+    const supabase = await getSupabaseReadClient();
+    const [
+      settingsRes,
+      villageRes,
+      membersRes,
+      prokerRes,
+      journalsRes,
+      galleryRes,
+      reportsRes,
+    ] = await Promise.all([
+      supabase.from("site_settings").select("data").eq("id", "default").maybeSingle(),
+      supabase.from("village_profile").select("data").eq("id", "default").maybeSingle(),
+      supabase.from("members").select("*").order("sort_order", { ascending: true }),
+      supabase.from("program_kerja").select("*").order("created_at", { ascending: false }),
+      supabase.from("journal_entries").select("*").order("entry_date", { ascending: false }),
+      supabase.from("gallery_items").select("*").order("taken_date", { ascending: false }),
+      supabase.from("report_docs").select("*").order("published_date", { ascending: false }),
+    ]);
+
+    const fallback = cloneInitialDb();
+
+    const members: Member[] =
+      membersRes.data && membersRes.data.length > 0
+        ? membersRes.data.map((row) => ({
+            id: row.id,
+            order: row.sort_order ?? 0,
+            name: row.name,
+            npm: row.npm ?? "",
+            role: row.role,
+            division: row.division,
+            major: row.major ?? "",
+            instagram: row.instagram ?? "",
+            photoUrl: row.photo_url ?? "",
+            isVacant: Boolean(row.is_vacant),
+          }))
+        : fallback.members;
+
+    const proker: ProgramKerja[] =
+      prokerRes.data && prokerRes.data.length > 0
+        ? prokerRes.data.map((row) => ({
+            id: row.id,
+            title: row.title,
+            category: row.category,
+            division: row.division,
+            pic: row.pic ?? "",
+            targetAudience: row.target_audience ?? "Masyarakat Desa Muncang",
+            output: row.output ?? "",
+            weeks: Array.isArray(row.weeks) ? row.weeks : ["Pra-KKN"],
+            days: Array.isArray(row.days) ? row.days : [],
+            praKkn: typeof row.pra_kkn === "boolean" ? row.pra_kkn : true,
+            status: row.status,
+            progress: row.progress ?? 0,
+            targetLocation: row.target_location ?? "Desa Muncang",
+            schedule: row.schedule ?? "",
+            summary: row.summary ?? "",
+            objectives: Array.isArray(row.objectives) ? row.objectives : [],
+            createdAt: row.created_at ?? "",
+          }))
+        : fallback.proker;
+
+    const journals: JournalEntry[] =
+      journalsRes.data && journalsRes.data.length > 0
+        ? journalsRes.data.map((row) => ({
+            id: row.id,
+            title: row.title,
+            date: row.entry_date,
+            location: row.location ?? "Desa Muncang",
+            author: row.author ?? "Tim KKN 111",
+            category: row.category ?? "Kegiatan",
+            summary: row.summary ?? "",
+            content: row.content ?? "",
+            coverImage: row.cover_image ?? "",
+            createdAt: row.created_at ?? "",
+          }))
+        : fallback.journals;
+
+    const gallery: GalleryItem[] =
+      galleryRes.data && galleryRes.data.length > 0
+        ? galleryRes.data.map((row) => ({
+            id: row.id,
+            title: row.title,
+            caption: row.caption ?? "",
+            location: row.location ?? "Desa Muncang",
+            category: row.category ?? "Lanskap Desa",
+            imageUrl: row.image_url,
+            takenDate: row.taken_date,
+            createdAt: row.created_at ?? "",
+          }))
+        : fallback.gallery;
+
+    const reports: ReportDoc[] =
+      reportsRes.data && reportsRes.data.length > 0
+        ? reportsRes.data.map((row) => ({
+            id: row.id,
+            title: row.title,
+            category: row.category,
+            description: row.description ?? "",
+            fileUrl: row.file_url ?? "",
+            publishedDate: row.published_date,
+            fileSizeLabel: row.file_size_label ?? "",
+            status: row.status ?? "Segera Terbit",
+            createdAt: row.created_at ?? "",
+          }))
+        : fallback.reports;
+
+    return {
+      settings: settingsRes.data?.data
+        ? { ...fallback.settings, ...(settingsRes.data.data as Partial<SiteSettings>) }
+        : fallback.settings,
+      village: villageRes.data?.data
+        ? { ...fallback.village, ...(villageRes.data.data as Partial<VillageProfile>) }
+        : fallback.village,
+      members,
+      proker,
+      journals,
+      gallery,
+      reports,
+    };
+  } catch {
+    return readLocalDb();
+  }
+}
+
+export async function updateSettings(next: SiteSettings): Promise<SiteSettings> {
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase
+      .from("site_settings")
+      .upsert({ id: "default", data: next, updated_at: new Date().toISOString() });
+    if (error) throw new Error(error.message);
+    return next;
+  }
+
+  const db = await readLocalDb();
+  db.settings = next;
+  await writeLocalDb(db);
+  return next;
+}
+
+export async function updateVillageProfile(next: VillageProfile): Promise<VillageProfile> {
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase
+      .from("village_profile")
+      .upsert({ id: "default", data: next, updated_at: new Date().toISOString() });
+    if (error) throw new Error(error.message);
+    return next;
+  }
+
+  const db = await readLocalDb();
+  db.village = next;
+  await writeLocalDb(db);
+  return next;
+}
+
+export async function upsertMember(input: Omit<Member, "id"> & { id?: string }): Promise<Member> {
+  const member: Member = {
+    ...input,
+    id: input.id && input.id.trim() ? input.id : createId("m"),
+    instagram: input.instagram.replace(/^@+/, "").trim(),
+  };
+
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("members").upsert({
+      id: member.id,
+      sort_order: member.order,
+      name: member.name,
+      npm: member.npm,
+      role: member.role,
+      division: member.division,
+      major: member.major,
+      instagram: member.instagram,
+      photo_url: member.photoUrl,
+      is_vacant: member.isVacant,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return member;
+  }
+
+  const db = await readLocalDb();
+  const idx = db.members.findIndex((m) => m.id === member.id);
+  if (idx >= 0) {
+    db.members[idx] = member;
+  } else {
+    db.members.push(member);
+  }
+  db.members.sort((a, b) => a.order - b.order);
+  await writeLocalDb(db);
+  return member;
+}
+
+export async function deleteMember(id: string): Promise<void> {
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("members").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const db = await readLocalDb();
+  db.members = db.members.filter((m) => m.id !== id);
+  await writeLocalDb(db);
+}
+
+export async function upsertProker(
+  input: Omit<ProgramKerja, "id" | "createdAt"> & { id?: string; createdAt?: string }
+): Promise<ProgramKerja> {
+  const item: ProgramKerja = {
+    ...input,
+    id: input.id && input.id.trim() ? input.id : createId("pk"),
+    createdAt: input.createdAt || new Date().toISOString().slice(0, 10),
+  };
+
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("program_kerja").upsert({
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      division: item.division,
+      pic: item.pic,
+      target_audience: item.targetAudience,
+      output: item.output,
+      weeks: item.weeks,
+      days: item.days,
+      pra_kkn: item.praKkn,
+      status: item.status,
+      progress: item.progress,
+      target_location: item.targetLocation,
+      schedule: item.schedule,
+      summary: item.summary,
+      objectives: item.objectives,
+      created_at: item.createdAt,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return item;
+  }
+
+  const db = await readLocalDb();
+  const idx = db.proker.findIndex((p) => p.id === item.id);
+  if (idx >= 0) db.proker[idx] = item;
+  else db.proker.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteProker(id: string): Promise<void> {
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("program_kerja").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const db = await readLocalDb();
+  db.proker = db.proker.filter((p) => p.id !== id);
+  await writeLocalDb(db);
+}
+
+export async function upsertJournal(
+  input: Omit<JournalEntry, "id" | "createdAt"> & { id?: string; createdAt?: string }
+): Promise<JournalEntry> {
+  const item: JournalEntry = {
+    ...input,
+    id: input.id && input.id.trim() ? input.id : createId("jr"),
+    createdAt: input.createdAt || new Date().toISOString().slice(0, 10),
+  };
+
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("journal_entries").upsert({
+      id: item.id,
+      title: item.title,
+      entry_date: item.date,
+      location: item.location,
+      author: item.author,
+      category: item.category,
+      summary: item.summary,
+      content: item.content,
+      cover_image: item.coverImage,
+      created_at: item.createdAt,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return item;
+  }
+
+  const db = await readLocalDb();
+  const idx = db.journals.findIndex((j) => j.id === item.id);
+  if (idx >= 0) db.journals[idx] = item;
+  else db.journals.unshift(item);
+  db.journals.sort((a, b) => b.date.localeCompare(a.date));
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteJournal(id: string): Promise<void> {
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("journal_entries").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const db = await readLocalDb();
+  db.journals = db.journals.filter((j) => j.id !== id);
+  await writeLocalDb(db);
+}
+
+export async function upsertGalleryItem(
+  input: Omit<GalleryItem, "id" | "createdAt"> & { id?: string; createdAt?: string }
+): Promise<GalleryItem> {
+  const item: GalleryItem = {
+    ...input,
+    id: input.id && input.id.trim() ? input.id : createId("gl"),
+    createdAt: input.createdAt || new Date().toISOString().slice(0, 10),
+  };
+
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("gallery_items").upsert({
+      id: item.id,
+      title: item.title,
+      caption: item.caption,
+      location: item.location,
+      category: item.category,
+      image_url: item.imageUrl,
+      taken_date: item.takenDate,
+      created_at: item.createdAt,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return item;
+  }
+
+  const db = await readLocalDb();
+  const idx = db.gallery.findIndex((g) => g.id === item.id);
+  if (idx >= 0) db.gallery[idx] = item;
+  else db.gallery.unshift(item);
+  db.gallery.sort((a, b) => b.takenDate.localeCompare(a.takenDate));
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteGalleryItem(id: string): Promise<void> {
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("gallery_items").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const db = await readLocalDb();
+  db.gallery = db.gallery.filter((g) => g.id !== id);
+  await writeLocalDb(db);
+}
+
+export async function upsertReport(
+  input: Omit<ReportDoc, "id" | "createdAt"> & { id?: string; createdAt?: string }
+): Promise<ReportDoc> {
+  const item: ReportDoc = {
+    ...input,
+    id: input.id && input.id.trim() ? input.id : createId("rp"),
+    createdAt: input.createdAt || new Date().toISOString().slice(0, 10),
+  };
+
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("report_docs").upsert({
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      description: item.description,
+      file_url: item.fileUrl,
+      published_date: item.publishedDate,
+      file_size_label: item.fileSizeLabel,
+      status: item.status,
+      created_at: item.createdAt,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return item;
+  }
+
+  const db = await readLocalDb();
+  const idx = db.reports.findIndex((r) => r.id === item.id);
+  if (idx >= 0) db.reports[idx] = item;
+  else db.reports.unshift(item);
+  await writeLocalDb(db);
+  return item;
+}
+
+export async function deleteReport(id: string): Promise<void> {
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("report_docs").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const db = await readLocalDb();
+  db.reports = db.reports.filter((r) => r.id !== id);
+  await writeLocalDb(db);
+}

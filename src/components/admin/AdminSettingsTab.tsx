@@ -1,0 +1,278 @@
+"use client";
+
+import { useState } from "react";
+import { FloppyDisk } from "@phosphor-icons/react";
+import type { KknPhase, SiteSettings } from "@/types/kkn";
+
+export function AdminSettingsTab({
+  settings,
+  onSaved,
+  onNotify,
+}: {
+  settings: SiteSettings;
+  onSaved: (next: SiteSettings) => void;
+  onNotify: (msg: string, tone?: "ok" | "err") => void;
+}) {
+  const [form, setForm] = useState<SiteSettings>(settings);
+  const [saving, setSaving] = useState(false);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Gagal menyimpan.");
+      onSaved(json.data);
+      onNotify("Pengaturan umum berhasil disimpan.");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Gagal menyimpan pengaturan.",
+        "err"
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSave} className="space-y-6">
+      <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-ink">Pengaturan Umum Kelompok</h2>
+          <p className="text-sm text-ink-muted">
+            Perbarui periode pelaksanaan, alamat posko, tagline, prinsip kerja,
+            dan visibilitas NPM.
+          </p>
+        </div>
+        <button
+          type="submit"
+          disabled={saving}
+          className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-maroon px-4 text-sm font-semibold text-paper hover:bg-maroon-soft disabled:opacity-60"
+        >
+          <FloppyDisk size={17} weight="bold" />
+          <span>{saving ? "Menyimpan..." : "Simpan perubahan"}</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Nama Kelompok
+          </label>
+          <input
+            type="text"
+            value={form.groupName}
+            onChange={(e) => setForm({ ...form, groupName: e.target.value })}
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Fase Pelaksanaan Saat Ini
+          </label>
+          <select
+            value={form.phase}
+            onChange={(e) =>
+              setForm({ ...form, phase: e.target.value as KknPhase })
+            }
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          >
+            <option value="Pra-KKN">Pra-KKN</option>
+            <option value="Pelaksanaan">Pelaksanaan</option>
+            <option value="Pasca-KKN">Pasca-KKN</option>
+          </select>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Periode KKN
+          </label>
+          <input
+            type="text"
+            value={form.periodLabel}
+            onChange={(e) => setForm({ ...form, periodLabel: e.target.value })}
+            placeholder="Contoh: Periode I, Tahun Akademik 2026/2027"
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Jadwal Pelaksanaan
+          </label>
+          <input
+            type="text"
+            value={form.scheduleLabel}
+            onChange={(e) => setForm({ ...form, scheduleLabel: e.target.value })}
+            placeholder="Contoh: 1 - 31 Desember 2026"
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5 md:col-span-2">
+          <label className="block text-sm font-medium text-ink">
+            Tagline / Slogan Kelompok
+          </label>
+          <input
+            type="text"
+            value={form.tagline}
+            onChange={(e) => setForm({ ...form, tagline: e.target.value })}
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5 md:col-span-2">
+          <label className="block text-sm font-medium text-ink">
+            Deskripsi Pengantar Beranda
+          </label>
+          <textarea
+            rows={3}
+            value={form.heroIntro}
+            onChange={(e) => setForm({ ...form, heroIntro: e.target.value })}
+            className="w-full rounded-xl border border-line bg-surface p-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Dosen Pembimbing Lapangan (DPL)
+          </label>
+          <input
+            type="text"
+            value={form.dplName}
+            onChange={(e) => setForm({ ...form, dplName: e.target.value })}
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Email Resmi
+          </label>
+          <input
+            type="email"
+            value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Alamat Posko Desa Muncang
+          </label>
+          <input
+            type="text"
+            value={form.poskoAddress}
+            onChange={(e) => setForm({ ...form, poskoAddress: e.target.value })}
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Catatan Status Posko
+          </label>
+          <input
+            type="text"
+            value={form.poskoNote}
+            onChange={(e) => setForm({ ...form, poskoNote: e.target.value })}
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Instagram Handle
+          </label>
+          <input
+            type="text"
+            value={form.instagramHandle}
+            onChange={(e) => setForm({ ...form, instagramHandle: e.target.value })}
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            TikTok Handle
+          </label>
+          <input
+            type="text"
+            value={form.tiktokHandle}
+            onChange={(e) => setForm({ ...form, tiktokHandle: e.target.value })}
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-line bg-surface p-4">
+        <label className="flex cursor-pointer items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-ink">
+              Tampilkan NPM pada halaman publik Tim KKN
+            </p>
+            <p className="text-xs text-ink-muted">
+              Jika dinonaktifkan, NPM hanya tersimpan di dalam dashboard admin.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={form.showMemberNpm}
+            onChange={(e) =>
+              setForm({ ...form, showMemberNpm: e.target.checked })
+            }
+            className="h-5 w-5 accent-maroon"
+          />
+        </label>
+      </div>
+
+      <div className="space-y-3 border-t border-line pt-5">
+        <h3 className="text-sm font-bold text-ink">
+          Prinsip / Arah Pengabdian Kelompok
+        </h3>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {form.principles.map((p, idx) => (
+            <div
+              key={idx}
+              className="space-y-2 rounded-xl border border-line bg-surface p-4"
+            >
+              <label className="block text-xs font-medium text-ink-muted">
+                Judul Prinsip {idx + 1}
+              </label>
+              <input
+                type="text"
+                value={p.title}
+                onChange={(e) => {
+                  const next = [...form.principles];
+                  next[idx] = { ...next[idx], title: e.target.value };
+                  setForm({ ...form, principles: next });
+                }}
+                className="h-9 w-full rounded-lg border border-line px-2.5 text-sm"
+              />
+              <label className="block text-xs font-medium text-ink-muted">
+                Penjelasan
+              </label>
+              <textarea
+                rows={3}
+                value={p.description}
+                onChange={(e) => {
+                  const next = [...form.principles];
+                  next[idx] = { ...next[idx], description: e.target.value };
+                  setForm({ ...form, principles: next });
+                }}
+                className="w-full rounded-lg border border-line p-2.5 text-xs"
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+    </form>
+  );
+}

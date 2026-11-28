@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+.env
+.env*.local
+data/kkn-db.json
+public/uploads/*
+!public/uploads/.gitkeep
+*.log
+.DS_Store

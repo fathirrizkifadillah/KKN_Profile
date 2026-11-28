@@ -1,0 +1,76 @@
+import type { Metadata } from "next";
+import { VillageExplorer } from "@/components/VillageExplorer";
+import { getDatabase } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Profil Desa Muncang",
+};
+
+export default async function DesaPage() {
+  const db = await getDatabase();
+  const { village } = db;
+
+  return (
+    <>
+      <section className="border-b border-line">
+        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <h1 className="font-display text-4xl font-semibold tracking-tight text-maroon sm:text-5xl">
+                Profil Desa Muncang
+              </h1>
+              <p className="mt-3 max-w-[62ch] text-base leading-relaxed text-ink-muted">
+                Kompilasi data geografis, sejarah, demografi, pendidikan,
+                kesehatan, ekonomi, pemerintahan, serta agenda verifikasi
+                lapangan untuk Desa Muncang, Kecamatan Sodonghilir, Kabupaten
+                Tasikmalaya (Kode Wilayah{" "}
+                <span className="font-mono-num text-ink">{village.villageCode}</span>).
+              </p>
+
+              <dl className="mt-6 flex flex-wrap gap-6 border-t border-line pt-5 text-sm">
+                <div>
+                  <dt className="text-xs text-ink-muted">Luas Wilayah</dt>
+                  <dd className="font-mono-num mt-0.5 text-lg font-semibold text-ink">
+                    {village.areaKm2}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-muted">Penduduk (BPS 2023)</dt>
+                  <dd className="font-mono-num mt-0.5 text-lg font-semibold text-ink">
+                    {village.populationBps2023.toLocaleString("id-ID")} jiwa
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-muted">Ketinggian</dt>
+                  <dd className="font-mono-num mt-0.5 text-lg font-semibold text-ink">
+                    {village.elevationMdpl}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-muted">Lahan Sawah</dt>
+                  <dd className="font-mono-num mt-0.5 text-lg font-semibold text-ink">
+                    {village.riceFieldHa}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="overflow-hidden rounded-3xl border border-line bg-surface lg:col-span-5">
+              <img
+                src="/images/muncang/pemandangan-1.jpg"
+                alt="Bentang alam Desa Muncang, Kecamatan Sodonghilir"
+                className="h-64 w-full object-cover sm:h-72"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <VillageExplorer village={village} />
+      </section>
+    </>
+  );
+}
