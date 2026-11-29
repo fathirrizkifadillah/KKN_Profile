@@ -40,9 +40,13 @@ export default function RootLayout({
   return (
     <html
       lang="id"
+      suppressHydrationWarning
       className={`${fraunces.variable} ${jakarta.variable} ${jetbrains.variable}`}
     >
-      <body className="min-h-screen antialiased selection:bg-maroon selection:text-paper">
+      <body
+        suppressHydrationWarning
+        className="min-h-screen antialiased selection:bg-maroon selection:text-paper"
+      >
         {children}
       </body>
     </html>
