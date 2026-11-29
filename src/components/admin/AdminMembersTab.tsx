@@ -397,9 +397,14 @@ export function AdminMembersTab({
                 </td>
                 <td className="px-4 py-3 text-xs">
                   {m.instagram ? (
-                    <span className="inline-flex items-center gap-1 text-maroon">
-                      <InstagramLogo size={14} />@{m.instagram}
-                    </span>
+                    <a
+                      href={`https://www.instagram.com/${m.instagram.replace(/^@+/, "")}/`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-maroon hover:underline"
+                    >
+                      <InstagramLogo size={14} />@{m.instagram.replace(/^@+/, "")}
+                    </a>
                   ) : (
                     <span className="text-ink-muted">Belum diisi</span>
                   )}

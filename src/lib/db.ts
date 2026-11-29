@@ -385,11 +385,19 @@ export async function updateVillageProfile(next: VillageProfile): Promise<Villag
   return next;
 }
 
+function normalizeInstagramHandle(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const urlMatch = trimmed.match(/instagram\.com\/([^/?#]+)/i);
+  const handle = urlMatch ? urlMatch[1] : trimmed;
+  return handle.replace(/^@+/, "").replace(/\/+$/, "").trim();
+}
+
 export async function upsertMember(input: Omit<Member, "id"> & { id?: string }): Promise<Member> {
   const member: Member = {
     ...input,
     id: input.id && input.id.trim() ? input.id : createId("m"),
-    instagram: input.instagram.replace(/^@+/, "").trim(),
+    instagram: normalizeInstagramHandle(input.instagram),
   };
 
   if (isSupabaseAdminConfigured()) {

@@ -135,7 +135,12 @@ export function TeamDirectory({
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((member) => {
             const leader = isLeaderRole(member.role);
-            const igClean = member.instagram.replace(/^@+/, "").trim();
+            const igRaw = member.instagram.trim();
+            const igMatch = igRaw.match(/instagram\.com\/([^/?#]+)/i);
+            const igClean = (igMatch ? igMatch[1] : igRaw)
+              .replace(/^@+/, "")
+              .replace(/\/+$/, "")
+              .trim();
 
             if (member.isVacant) {
               return (
