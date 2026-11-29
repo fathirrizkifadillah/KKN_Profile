@@ -44,13 +44,31 @@ export function DocumentationHub({
   gallery: GalleryItem[];
 }) {
   const [tab, setTab] = useState<"jurnal" | "linimasa" | "galeri">("jurnal");
+  const [phaseFilter, setPhaseFilter] = useState<
+    "Semua" | "Pra-KKN" | "Pelaksanaan"
+  >("Semua");
   const [locationFilter, setLocationFilter] = useState("Semua");
   const [activeJournal, setActiveJournal] = useState<JournalEntry | null>(null);
   const [activePhoto, setActivePhoto] = useState<GalleryItem | null>(null);
 
+  const startDateIso = settings.startDate || "2026-12-05";
+
+  function isPraKknItem(dateStr: string, category: string): boolean {
+    if (category.toLowerCase().includes("pra")) return true;
+    return Boolean(dateStr && dateStr < startDateIso);
+  }
+
+  const filteredJournals = useMemo(() => {
+    if (phaseFilter === "Semua") return journals;
+    return journals.filter((j) => {
+      const pra = isPraKknItem(j.date, j.category);
+      return phaseFilter === "Pra-KKN" ? pra : !pra;
+    });
+  }, [journals, phaseFilter, startDateIso]);
+
   const chronologicalJournals = useMemo(() => {
-    return [...journals].sort((a, b) => a.date.localeCompare(b.date));
-  }, [journals]);
+    return [...filteredJournals].sort((a, b) => a.date.localeCompare(b.date));
+  }, [filteredJournals]);
 
   const locations = useMemo(() => {
     const set = new Set<string>();
@@ -61,9 +79,15 @@ export function DocumentationHub({
   }, [gallery]);
 
   const filteredGallery = useMemo(() => {
-    if (locationFilter === "Semua") return gallery;
-    return gallery.filter((g) => g.location === locationFilter);
-  }, [gallery, locationFilter]);
+    return gallery.filter((g) => {
+      if (locationFilter !== "Semua" && g.location !== locationFilter) {
+        return false;
+      }
+      if (phaseFilter === "Semua") return true;
+      const pra = isPraKknItem(g.takenDate, g.category);
+      return phaseFilter === "Pra-KKN" ? pra : !pra;
+    });
+  }, [gallery, locationFilter, phaseFilter, startDateIso]);
 
   return (
     <div className="space-y-8">
@@ -107,38 +131,64 @@ export function DocumentationHub({
           </button>
         </div>
 
-        {tab === "galeri" ? (
-          <label className="flex items-center gap-2 text-sm text-ink-muted">
-            <span>Wilayah:</span>
-            <select
-              value={locationFilter}
-              onChange={(e) => setLocationFilter(e.target.value)}
-              className="h-10 rounded-full border border-line bg-surface px-4 text-sm text-ink focus:border-maroon focus:outline-none"
-            >
-              {locations.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc === "Semua" ? "Semua Wilayah" : loc}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            role="group"
+            aria-label="Filter babak kegiatan"
+            className="inline-flex rounded-full border border-line bg-surface p-1 text-xs"
+          >
+            {(["Semua", "Pra-KKN", "Pelaksanaan"] as const).map((ph) => {
+              const active = phaseFilter === ph;
+              return (
+                <button
+                  key={ph}
+                  type="button"
+                  onClick={() => setPhaseFilter(ph)}
+                  className={`cursor-pointer rounded-full px-3 py-1.5 font-medium transition-colors ${
+                    active
+                      ? "bg-maroon text-paper"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {ph}
+                </button>
+              );
+            })}
+          </div>
+
+          {tab === "galeri" ? (
+            <label className="flex items-center gap-2 text-sm text-ink-muted">
+              <span className="sr-only">Filter wilayah</span>
+              <select
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value)}
+                className="h-10 rounded-full border border-line bg-surface px-4 text-xs font-medium text-ink focus:border-maroon focus:outline-none"
+              >
+                {locations.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc === "Semua" ? "Semua Wilayah" : loc}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
       </div>
 
       {tab === "jurnal" ? (
-        journals.length === 0 ? (
+        filteredJournals.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-12 text-center">
             <p className="font-display text-xl font-semibold text-ink">
-              Belum ada catatan cerita harian
+              Belum ada catatan pada babak {phaseFilter}
             </p>
             <p className="mt-2 text-sm text-ink-muted">
-              Catatan kegiatan harian akan diterbitkan oleh pengurus selama masa
-              pengabdian di {settings.villageName}.
+              Pilih filter lain atau tambahkan catatan baru melalui Portal Admin
+              Pengurus.
             </p>
           </div>
         ) : (
           <div className="space-y-6">
-            {journals.map((entry) => (
+            {filteredJournals.map((entry) => (
               <article
                 key={entry.id}
                 className="overflow-hidden rounded-2xl border border-line bg-surface/95 backdrop-blur-xs"

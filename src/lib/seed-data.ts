@@ -588,6 +588,21 @@ export const INITIAL_DB: KknDatabase = {
   ],
   weeklyReports: [
     {
+      id: "wk-00",
+      weekNumber: 0,
+      periodRange: "Tahap Pra-KKN (Sebelum 5 Desember 2026)",
+      participantCount: 17,
+      programsExecuted:
+        "Pembentukan struktur kepanitiaan 6 divisi, rilis identitas visual & filosofi logo KKN 111 Desa Muncang, peluncuran kanal Instagram/TikTok & website profil, serta kompilasi profil awal Desa Muncang berbasis data terbuka BPS dan Kemendikdasmen.",
+      achievementLevel:
+        "Identitas visual dan portal digital telah aktif; baseline data desa beserta 12 indikator verifikasi lapangan telah tersusun siap dikonfirmasi bersama Pemerintah Desa Muncang.",
+      obstaclesAndSolutions:
+        "Beberapa data administrasi desa (perbedaan jumlah dusun 5 vs 9, data UMKM, serta daftar perangkat terbaru) belum tersedia daring — disiapkan agenda survei lapangan dan silaturahmi langsung kepada Kepala Desa Drs. Heryanto menjelang penerjunan.",
+      signDate: "4 Desember 2026",
+      status: "Draft",
+      updatedAt: "2026-11-29",
+    },
+    {
       id: "wk-01",
       weekNumber: 1,
       periodRange: "Minggu ke-1 (Hari 1–7)",

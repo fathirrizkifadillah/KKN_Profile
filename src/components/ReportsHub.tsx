@@ -72,6 +72,7 @@ export function ReportsHub({
           <div className="flex flex-wrap items-center gap-2">
             {weeklyReports.map((wk) => {
               const active = wk.weekNumber === selectedWeek;
+              const isPra = wk.weekNumber === 0;
               const calWk = calendar.weeks.find(
                 (w) => w.weekNumber === wk.weekNumber
               );
@@ -86,8 +87,9 @@ export function ReportsHub({
                       : "border-line bg-surface text-ink-muted hover:text-ink"
                   }`}
                 >
-                  Minggu {wk.weekNumber}
-                  {calWk ? ` · ${calWk.shortRange}` : ""}
+                  {isPra
+                    ? "Pra-KKN"
+                    : `Minggu ${wk.weekNumber}${calWk ? ` · ${calWk.shortRange}` : ""}`}
                 </button>
               );
             })}
@@ -107,15 +109,20 @@ export function ReportsHub({
                 <div className="border-b border-line bg-paper/70 px-6 py-6 sm:px-9 sm:py-7">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
                     <span className="font-semibold text-maroon">
-                      Kilas Balik Minggu ke-{activeWeekly.weekNumber}
-                      {matchedCalWeek ? ` — ${matchedCalWeek.shortRange}` : ""}
+                      {activeWeekly.weekNumber === 0
+                        ? `Tahap Pra-KKN — Sebelum ${calendar.days[0]?.shortLabel ?? "5 Des"}`
+                        : `Kilas Balik Minggu ke-${activeWeekly.weekNumber}${
+                            matchedCalWeek ? ` — ${matchedCalWeek.shortRange}` : ""
+                          }`}
                     </span>
                     <span>
                       {settings.villageName} &middot; {activeWeekly.participantCount} anggota
                     </span>
                   </div>
                   <h2 className="mt-2 font-display text-2xl font-semibold text-ink sm:text-3xl">
-                    Rekap Kegiatan Minggu ke-{activeWeekly.weekNumber}
+                    {activeWeekly.weekNumber === 0
+                      ? "Rekap Persiapan Pra-KKN"
+                      : `Rekap Kegiatan Minggu ke-${activeWeekly.weekNumber}`}
                   </h2>
                   {settings.themeName &&
                   settings.themeName !== "Belum ditentukan" ? (

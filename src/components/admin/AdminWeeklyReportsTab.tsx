@@ -42,11 +42,17 @@ export function AdminWeeklyReportsTab({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Gagal menyimpan laporan.");
       const saved = json.data as WeeklyReport;
-      onChange(
-        items.map((w) => (w.id === saved.id ? saved : w))
-      );
+      const exists = items.some((w) => w.id === saved.id);
+      const next = exists
+        ? items.map((w) => (w.id === saved.id ? saved : w))
+        : [...items, saved].sort((a, b) => a.weekNumber - b.weekNumber);
+      onChange(next);
       setForm(saved);
-      onNotify(`Laporan Mingguan ke-${saved.weekNumber} berhasil disimpan.`);
+      onNotify(
+        saved.weekNumber === 0
+          ? "Rekap Pra-KKN berhasil disimpan."
+          : `Laporan Mingguan ke-${saved.weekNumber} berhasil disimpan.`
+      );
     } catch (err) {
       onNotify(
         err instanceof Error ? err.message : "Gagal menyimpan laporan mingguan.",
@@ -101,7 +107,9 @@ export function AdminWeeklyReportsTab({
                 : "border-line bg-surface text-ink-muted hover:text-ink"
             }`}
           >
-            Minggu ke-{wk.weekNumber} ({wk.status})
+            {wk.weekNumber === 0
+              ? `Pra-KKN (${wk.status})`
+              : `Minggu ke-${wk.weekNumber} (${wk.status})`}
           </button>
         ))}
       </div>

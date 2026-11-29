@@ -96,6 +96,10 @@ export function ProkerCatalog({
     });
   }, [items, statusFilter, divisionFilter]);
 
+  const praKknItems = useMemo(() => {
+    return filtered.filter((p) => p.praKkn || p.status === "Pra-KKN");
+  }, [filtered]);
+
   return (
     <div className="space-y-6">
       {/* Top Toolbar */}
@@ -241,8 +245,48 @@ export function ProkerCatalog({
           </p>
         </div>
       ) : view === "matrix" ? (
-        /* DYNAMIC CALENDAR DAILY MATRIX */
-        <div className="space-y-4">
+        /* DYNAMIC CALENDAR DAILY MATRIX + AGENDA PRA-KKN */
+        <div className="space-y-6">
+          {praKknItems.length > 0 ? (
+            <div className="rounded-2xl border border-line bg-surface/95 p-5 backdrop-blur-xs sm:p-6">
+              <div className="flex flex-col gap-1 border-b border-line pb-3 sm:flex-row sm:items-baseline sm:justify-between">
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  Agenda Pra-KKN (Sebelum {calendar.days[0]?.shortLabel ?? "5 Des"})
+                </h2>
+                <span className="text-xs text-ink-muted">
+                  {praKknItems.length} kegiatan persiapan tercatat
+                </span>
+              </div>
+              <div className="mt-3 divide-y divide-line">
+                {praKknItems.map((item) => (
+                  <button
+                    key={`pra-${item.id}`}
+                    type="button"
+                    onClick={() => setActiveItem(item)}
+                    className="grid w-full cursor-pointer grid-cols-1 gap-1.5 py-3 text-left transition-colors hover:bg-paper/60 sm:grid-cols-12 sm:items-center sm:gap-4"
+                  >
+                    <span className="font-mono-num text-xs font-medium text-maroon sm:col-span-3">
+                      {item.schedule || "Tahap Pra-KKN"}
+                    </span>
+                    <div className="sm:col-span-6">
+                      <p className="font-medium text-ink">{item.title}</p>
+                      <p className="text-xs text-ink-muted">
+                        {item.division.replace(/^Divisi\s+/i, "")}
+                        {item.pic ? ` · PJ: ${item.pic}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between text-xs sm:col-span-3 sm:justify-end sm:gap-3">
+                      <span className="text-ink-muted">{item.targetLocation}</span>
+                      <span className="font-semibold text-sage-deep">
+                        {item.status}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-2xs">
             <table className="w-full border-collapse text-left text-xs">
               <thead>

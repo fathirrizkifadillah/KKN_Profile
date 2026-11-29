@@ -301,7 +301,10 @@ export async function downloadWeeklyReportDocx(
                 "Jumlah Peserta KKN per Kelompok",
                 String(report.participantCount)
               ),
-              metaRow("Laporan berkala minggu ke", String(report.weekNumber)),
+              metaRow(
+                "Laporan berkala minggu ke",
+                report.weekNumber === 0 ? "Pra-KKN" : String(report.weekNumber)
+              ),
             ],
           }),
           ...sectionParagraphs(
@@ -383,8 +386,7 @@ export async function downloadWeeklyReportDocx(
   });
 
   const blob = await Packer.toBlob(doc);
-  triggerDownload(
-    blob,
-    `Laporan_Mingguan_Ke-${report.weekNumber}_KKN_111_Desa_Muncang.docx`
-  );
+  const label =
+    report.weekNumber === 0 ? "Pra-KKN" : `Ke-${report.weekNumber}`;
+  triggerDownload(blob, `Laporan_Mingguan_${label}_KKN_111_Desa_Muncang.docx`);
 }

@@ -22,6 +22,20 @@ function cloneInitialDb(): KknDatabase {
   return JSON.parse(JSON.stringify(INITIAL_DB)) as KknDatabase;
 }
 
+function ensurePraKknWeekly(
+  rows: WeeklyReport[],
+  fallbackRows: WeeklyReport[]
+): WeeklyReport[] {
+  const hasPra = rows.some((r) => r.weekNumber === 0);
+  if (hasPra) {
+    return [...rows].sort((a, b) => a.weekNumber - b.weekNumber);
+  }
+  const praSeed = fallbackRows.find((r) => r.weekNumber === 0);
+  return praSeed
+    ? [praSeed, ...rows].sort((a, b) => a.weekNumber - b.weekNumber)
+    : [...rows].sort((a, b) => a.weekNumber - b.weekNumber);
+}
+
 async function readLocalDb(): Promise<KknDatabase> {
   try {
     const raw = await fs.readFile(LOCAL_DB_PATH, "utf8");
@@ -42,7 +56,10 @@ async function readLocalDb(): Promise<KknDatabase> {
       journals: parsed.journals ?? fallback.journals,
       gallery: parsed.gallery ?? fallback.gallery,
       reports: parsed.reports ?? fallback.reports,
-      weeklyReports: parsed.weeklyReports ?? fallback.weeklyReports,
+      weeklyReports: ensurePraKknWeekly(
+        parsed.weeklyReports ?? fallback.weeklyReports,
+        fallback.weeklyReports
+      ),
       village: { ...fallback.village, ...(parsed.village ?? {}) },
     };
   } catch {
@@ -320,18 +337,21 @@ export async function getDatabase(): Promise<KknDatabase> {
 
     const weeklyReports: WeeklyReport[] =
       weeklyRes.data && weeklyRes.data.length > 0
-        ? weeklyRes.data.map((row) => ({
-            id: row.id,
-            weekNumber: row.week_number ?? 1,
-            periodRange: row.period_range ?? "",
-            participantCount: row.participant_count ?? 17,
-            programsExecuted: row.programs_executed ?? "Belum ada",
-            achievementLevel: row.achievement_level ?? "Belum ada",
-            obstaclesAndSolutions: row.obstacles_and_solutions ?? "Belum ada",
-            signDate: row.sign_date ?? "",
-            status: row.status === "Final" ? "Final" : "Draft",
-            updatedAt: String(row.updated_at ?? "").slice(0, 10),
-          }))
+        ? ensurePraKknWeekly(
+            weeklyRes.data.map((row) => ({
+              id: row.id,
+              weekNumber: row.week_number ?? 1,
+              periodRange: row.period_range ?? "",
+              participantCount: row.participant_count ?? 17,
+              programsExecuted: row.programs_executed ?? "Belum ada",
+              achievementLevel: row.achievement_level ?? "Belum ada",
+              obstaclesAndSolutions: row.obstacles_and_solutions ?? "Belum ada",
+              signDate: row.sign_date ?? "",
+              status: row.status === "Final" ? "Final" : "Draft",
+              updatedAt: String(row.updated_at ?? "").slice(0, 10),
+            })),
+            fallback.weeklyReports
+          )
         : fallback.weeklyReports;
 
     return {

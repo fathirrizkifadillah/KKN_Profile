@@ -458,7 +458,7 @@ export function AdminProkerTab({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Catatan Waktu / Tanggal
+                Tanggal Spesifik Pra-KKN / Catatan Waktu
               </label>
               <input
                 type="text"
@@ -466,7 +466,7 @@ export function AdminProkerTab({
                 onChange={(e) =>
                   setEditing({ ...editing, schedule: e.target.value })
                 }
-                placeholder="Contoh: Minggu 1 & 2"
+                placeholder="Contoh: 25 Nov 2026 atau 28 Nov & 5–7 Des"
                 className="h-10 w-full rounded-xl border border-line px-3 text-sm"
               />
             </div>
