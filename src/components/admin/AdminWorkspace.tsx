@@ -28,6 +28,7 @@ import {
 import { AdminMembersTab } from "@/components/admin/AdminMembersTab";
 import { AdminSettingsTab } from "@/components/admin/AdminSettingsTab";
 import { AdminVillageTab } from "@/components/admin/AdminVillageTab";
+import { AdminWeeklyReportsTab } from "@/components/admin/AdminWeeklyReportsTab";
 import type { AdminSession } from "@/lib/auth";
 import type { KknDatabase } from "@/types/kkn";
 
@@ -39,15 +40,17 @@ type AdminTab =
   | "proker"
   | "journals"
   | "gallery"
+  | "weekly"
   | "reports";
 
 const MENU: { key: AdminTab; label: string; icon: typeof House }[] = [
   { key: "overview", label: "Ringkasan", icon: House },
   { key: "members", label: "Anggota & IG", icon: UsersThree },
   { key: "proker", label: "Matriks & Proker", icon: Compass },
-  { key: "journals", label: "Jurnal Harian", icon: Notebook },
+  { key: "journals", label: "Jurnal & Logbook", icon: Notebook },
+  { key: "weekly", label: "Laporan Mingguan", icon: FilePdf },
   { key: "gallery", label: "Galeri Foto", icon: Images },
-  { key: "reports", label: "Arsip Laporan", icon: FilePdf },
+  { key: "reports", label: "Arsip Dokumen", icon: FilePdf },
   { key: "village", label: "Profil Desa", icon: MapTrifold },
   { key: "settings", label: "Pengaturan", icon: GearSix },
 ];
@@ -324,6 +327,17 @@ export function AdminWorkspace({
             <AdminGalleryTab
               items={db.gallery}
               onChange={(gallery) => setDb((prev) => ({ ...prev, gallery }))}
+              onNotify={notify}
+            />
+          ) : null}
+
+          {tab === "weekly" ? (
+            <AdminWeeklyReportsTab
+              settings={db.settings}
+              items={db.weeklyReports}
+              onChange={(weeklyReports) =>
+                setDb((prev) => ({ ...prev, weeklyReports }))
+              }
               onNotify={notify}
             />
           ) : null}

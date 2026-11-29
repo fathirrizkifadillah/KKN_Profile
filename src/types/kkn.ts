@@ -54,9 +54,14 @@ export interface SiteSettings {
   periodLabel: string;
   scheduleLabel: string;
   phase: KknPhase;
+  themeName: string;
   tagline: string;
   heroIntro: string;
   dplName: string;
+  dplShortName: string;
+  dplNip: string;
+  kordesName: string;
+  kordesNpm: string;
   villageName: string;
   districtName: string;
   regencyName: string;
@@ -176,6 +181,19 @@ export interface VillageProfile {
   verificationItems: VillageVerificationItem[];
 }
 
+export interface WeeklyReport {
+  id: string;
+  weekNumber: number;
+  periodRange: string;
+  participantCount: number;
+  programsExecuted: string;
+  achievementLevel: string;
+  obstaclesAndSolutions: string;
+  signDate: string;
+  status: "Draft" | "Final";
+  updatedAt: string;
+}
+
 export interface KknDatabase {
   settings: SiteSettings;
   members: Member[];
@@ -183,5 +201,6 @@ export interface KknDatabase {
   journals: JournalEntry[];
   gallery: GalleryItem[];
   reports: ReportDoc[];
+  weeklyReports: WeeklyReport[];
   village: VillageProfile;
 }

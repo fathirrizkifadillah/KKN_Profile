@@ -4,13 +4,17 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarBlank,
+  FileDoc,
   Images,
   MagnifyingGlassPlus,
   MapPin,
   Notebook,
+  Printer,
+  Table,
   X,
 } from "@phosphor-icons/react";
-import type { GalleryItem, JournalEntry } from "@/types/kkn";
+import { downloadDailyLogbookDocx } from "@/lib/export-lppm-docx";
+import type { GalleryItem, JournalEntry, SiteSettings } from "@/types/kkn";
 
 function formatDateId(dateStr: string): string {
   const parsed = new Date(dateStr);
@@ -22,17 +26,35 @@ function formatDateId(dateStr: string): string {
   }).format(parsed);
 }
 
+function formatDayDateId(dateStr: string): string {
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return new Intl.DateTimeFormat("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(parsed);
+}
+
 export function DocumentationHub({
+  settings,
   journals,
   gallery,
 }: {
+  settings: SiteSettings;
   journals: JournalEntry[];
   gallery: GalleryItem[];
 }) {
-  const [tab, setTab] = useState<"jurnal" | "galeri">("jurnal");
+  const [tab, setTab] = useState<"jurnal" | "logbook" | "galeri">("jurnal");
   const [locationFilter, setLocationFilter] = useState("Semua");
   const [activeJournal, setActiveJournal] = useState<JournalEntry | null>(null);
   const [activePhoto, setActivePhoto] = useState<GalleryItem | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  const chronologicalJournals = useMemo(() => {
+    return [...journals].sort((a, b) => a.date.localeCompare(b.date));
+  }, [journals]);
 
   const locations = useMemo(() => {
     const set = new Set<string>();
@@ -47,14 +69,23 @@ export function DocumentationHub({
     return gallery.filter((g) => g.location === locationFilter);
   }, [gallery, locationFilter]);
 
+  async function handleExportDocx() {
+    setExporting(true);
+    try {
+      await downloadDailyLogbookDocx(settings, journals);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-2">
+      <div className="flex flex-col gap-4 border-b border-line pb-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setTab("jurnal")}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-colors ${
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
               tab === "jurnal"
                 ? "bg-maroon text-paper"
                 : "border border-line bg-surface text-ink-muted hover:text-ink"
@@ -65,8 +96,20 @@ export function DocumentationHub({
           </button>
           <button
             type="button"
+            onClick={() => setTab("logbook")}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
+              tab === "logbook"
+                ? "bg-maroon text-paper"
+                : "border border-line bg-surface text-ink-muted hover:text-ink"
+            }`}
+          >
+            <Table size={17} />
+            <span>Logbook Harian (LPPM)</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setTab("galeri")}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-colors ${
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
               tab === "galeri"
                 ? "bg-maroon text-paper"
                 : "border border-line bg-surface text-ink-muted hover:text-ink"
@@ -92,6 +135,26 @@ export function DocumentationHub({
               ))}
             </select>
           </label>
+        ) : tab === "logbook" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={handleExportDocx}
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-maroon px-4 text-xs font-semibold text-paper transition-colors hover:bg-maroon-soft disabled:opacity-60"
+            >
+              <FileDoc size={16} weight="bold" />
+              <span>{exporting ? "Menyiapkan..." : "Unduh Word (.docx)"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink hover:border-maroon hover:text-maroon"
+            >
+              <Printer size={16} />
+              <span>Cetak / PDF</span>
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -111,7 +174,7 @@ export function DocumentationHub({
             {journals.map((entry) => (
               <article
                 key={entry.id}
-                className="overflow-hidden rounded-2xl border border-line bg-surface"
+                className="overflow-hidden rounded-2xl border border-line bg-surface/95 backdrop-blur-xs"
               >
                 <div className="grid grid-cols-1 lg:grid-cols-12">
                   {entry.coverImage ? (
@@ -170,6 +233,93 @@ export function DocumentationHub({
             ))}
           </div>
         )
+      ) : tab === "logbook" ? (
+        /* OFFICIAL LPPM DAILY LOGBOOK SHEET */
+        <div className="mx-auto max-w-4xl rounded-2xl border border-line bg-surface p-6 shadow-2xs sm:p-10">
+          <h2 className="text-center font-display text-xl font-bold tracking-wide text-ink sm:text-2xl">
+            KEGIATAN HARIAN KELOMPOK
+          </h2>
+
+          <dl className="mt-6 max-w-md space-y-1.5 text-sm">
+            {[
+              ["Kelompok", "111"],
+              ["Desa", settings.villageName.replace(/^Desa\s+/i, "")],
+              ["Kecamatan", settings.districtName.replace(/^Kecamatan\s+/i, "")],
+              ["Kabupaten", settings.regencyName.replace(/^Kabupaten\s+/i, "")],
+              ["Tema", settings.themeName || "Belum ditentukan"],
+            ].map(([label, val]) => (
+              <div key={label} className="grid grid-cols-12">
+                <dt className="col-span-4 text-ink-muted">{label}</dt>
+                <dd className="col-span-8 font-medium text-ink">: {val}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full border-collapse border border-ink/60 text-left text-sm">
+              <thead>
+                <tr className="bg-paper/70">
+                  <th className="w-56 border border-ink/60 px-4 py-3 text-center font-semibold text-ink">
+                    Hari / Tanggal
+                  </th>
+                  <th className="border border-ink/60 px-4 py-3 text-center font-semibold text-ink">
+                    Uraian Tentang Kegiatan
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {chronologicalJournals.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={2}
+                      className="border border-ink/60 px-4 py-6 text-center text-ink-muted"
+                    >
+                      Belum ada catatan kegiatan harian. Tambahkan dari Admin
+                      Dashboard menu Jurnal Harian.
+                    </td>
+                  </tr>
+                ) : (
+                  chronologicalJournals.map((entry) => (
+                    <tr key={entry.id}>
+                      <td className="border border-ink/60 px-4 py-3.5 align-top font-medium text-ink">
+                        {formatDayDateId(entry.date)}
+                      </td>
+                      <td className="border border-ink/60 px-4 py-3.5 align-top">
+                        <p className="font-semibold text-ink">{entry.title}</p>
+                        <p className="mt-1 whitespace-pre-line leading-relaxed text-ink-muted">
+                          {entry.content || entry.summary}
+                        </p>
+                      </td>
+                    </tr>
+                  ))
+                )}
+
+                <tr>
+                  <td colSpan={2} className="border border-ink/60 px-5 py-5">
+                    <p className="text-sm text-ink">
+                      Diperiksa oleh Pembimbing, tanggal : …………………………………
+                    </p>
+                    <p className="mt-3 text-sm text-ink">
+                      Komentar atau saran tentang kegiatan yang dilaksanakan :
+                    </p>
+                    <div className="mt-2 h-16 border-b border-dashed border-line-strong" />
+                    <p className="mt-5 text-sm text-ink">
+                      Tanda tangan Pembimbing :
+                    </p>
+                    <div className="mt-14">
+                      <p className="font-semibold text-ink">
+                        {settings.dplShortName || settings.dplName}
+                      </p>
+                      <p className="font-mono-num text-xs text-ink-muted">
+                        NIP. {settings.dplNip}
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : filteredGallery.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-12 text-center">
           <p className="font-display text-xl font-semibold text-ink">
@@ -244,47 +394,47 @@ export function DocumentationHub({
               className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-line bg-surface p-6 sm:p-8"
               onClick={(e) => e.stopPropagation()}
             >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-medium text-sage-deep">
-                  {activeJournal.category} &mdash;{" "}
-                  {formatDateId(activeJournal.date)} &mdash;{" "}
-                  {activeJournal.location}
-                </p>
-                <h3
-                  id="journal-modal-title"
-                  className="mt-1 font-display text-2xl font-semibold text-ink"
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium text-sage-deep">
+                    {activeJournal.category} &mdash;{" "}
+                    {formatDateId(activeJournal.date)} &mdash;{" "}
+                    {activeJournal.location}
+                  </p>
+                  <h3
+                    id="journal-modal-title"
+                    className="mt-1 font-display text-2xl font-semibold text-ink"
+                  >
+                    {activeJournal.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveJournal(null)}
+                  aria-label="Tutup jendela jurnal"
+                  className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line text-ink hover:bg-paper"
                 >
-                  {activeJournal.title}
-                </h3>
+                  <X size={18} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveJournal(null)}
-                aria-label="Tutup jendela jurnal"
-                className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line text-ink hover:bg-paper"
-              >
-                <X size={18} />
-              </button>
-            </div>
 
-            {activeJournal.coverImage ? (
-              <img
-                src={activeJournal.coverImage}
-                alt={activeJournal.title}
-                className="mt-5 h-64 w-full rounded-2xl object-cover"
-              />
-            ) : null}
+              {activeJournal.coverImage ? (
+                <img
+                  src={activeJournal.coverImage}
+                  alt={activeJournal.title}
+                  className="mt-5 h-64 w-full rounded-2xl object-cover"
+                />
+              ) : null}
 
-            <div className="mt-5 space-y-4 text-base leading-relaxed text-ink-muted">
-              {activeJournal.content.split("\n").map((para, i) => (
-                <p key={i}>{para}</p>
-              ))}
-            </div>
+              <div className="mt-5 space-y-4 text-base leading-relaxed text-ink-muted">
+                {activeJournal.content.split("\n").map((para, i) => (
+                  <p key={i}>{para}</p>
+                ))}
+              </div>
 
-            <p className="mt-6 border-t border-line pt-4 text-xs text-ink-muted">
-              Penulis: {activeJournal.author}
-            </p>
+              <p className="mt-6 border-t border-line pt-4 text-xs text-ink-muted">
+                Penulis: {activeJournal.author}
+              </p>
             </motion.div>
           </motion.div>
         ) : null}
@@ -311,36 +461,36 @@ export function DocumentationHub({
               className="max-h-[92dvh] w-full max-w-4xl overflow-hidden rounded-3xl border border-paper/20 bg-surface"
               onClick={(e) => e.stopPropagation()}
             >
-            <div className="relative bg-ink">
-              <img
-                src={activePhoto.imageUrl}
-                alt={activePhoto.title}
-                className="max-h-[68dvh] w-full object-contain"
-              />
-              <button
-                type="button"
-                onClick={() => setActivePhoto(null)}
-                aria-label="Tutup pratinjau foto"
-                className="absolute top-4 right-4 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-surface/90 text-ink hover:bg-surface"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="p-5 sm:p-6">
-              <p className="text-xs font-medium text-sage-deep">
-                {activePhoto.location} &mdash; {activePhoto.category} &mdash;{" "}
-                {formatDateId(activePhoto.takenDate)}
-              </p>
-              <h3
-                id="photo-modal-title"
-                className="mt-1 font-display text-xl font-semibold text-ink"
-              >
-                {activePhoto.title}
-              </h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
-                {activePhoto.caption}
-              </p>
-            </div>
+              <div className="relative bg-ink">
+                <img
+                  src={activePhoto.imageUrl}
+                  alt={activePhoto.title}
+                  className="max-h-[68dvh] w-full object-contain"
+                />
+                <button
+                  type="button"
+                  onClick={() => setActivePhoto(null)}
+                  aria-label="Tutup pratinjau foto"
+                  className="absolute top-4 right-4 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-surface/90 text-ink hover:bg-surface"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="p-5 sm:p-6">
+                <p className="text-xs font-medium text-sage-deep">
+                  {activePhoto.location} &mdash; {activePhoto.category} &mdash;{" "}
+                  {formatDateId(activePhoto.takenDate)}
+                </p>
+                <h3
+                  id="photo-modal-title"
+                  className="mt-1 font-display text-xl font-semibold text-ink"
+                >
+                  {activePhoto.title}
+                </h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                  {activePhoto.caption}
+                </p>
+              </div>
             </motion.div>
           </motion.div>
         ) : null}

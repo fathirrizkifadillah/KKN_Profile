@@ -107,6 +107,22 @@ create table if not exists public.report_docs (
 
 create index if not exists idx_reports_status on public.report_docs (status, published_date desc);
 
+-- 8. Weekly Reports (Laporan Mingguan Kelompok — Format LPPM Unsil)
+create table if not exists public.weekly_reports (
+  id text primary key,
+  week_number integer not null,
+  period_range text not null default '',
+  participant_count integer not null default 17,
+  programs_executed text not null default 'Belum ada',
+  achievement_level text not null default 'Belum ada',
+  obstacles_and_solutions text not null default 'Belum ada',
+  sign_date text not null default '',
+  status text not null default 'Draft',
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_weekly_reports_week on public.weekly_reports (week_number asc);
+
 -- ==============================================================================
 -- Row Level Security (RLS)
 -- Public visitors: read-only SELECT
@@ -119,6 +135,7 @@ alter table public.program_kerja enable row level security;
 alter table public.journal_entries enable row level security;
 alter table public.gallery_items enable row level security;
 alter table public.report_docs enable row level security;
+alter table public.weekly_reports enable row level security;
 
 -- Public read policies
 create policy "Public read site_settings" on public.site_settings for select using (true);
@@ -128,6 +145,7 @@ create policy "Public read program_kerja" on public.program_kerja for select usi
 create policy "Public read journal_entries" on public.journal_entries for select using (true);
 create policy "Public read gallery_items" on public.gallery_items for select using (true);
 create policy "Public read report_docs" on public.report_docs for select using (true);
+create policy "Public read weekly_reports" on public.weekly_reports for select using (true);
 
 -- Authenticated admin full access policies
 create policy "Admin write site_settings" on public.site_settings for all to authenticated using (true) with check (true);
@@ -137,6 +155,7 @@ create policy "Admin write program_kerja" on public.program_kerja for all to aut
 create policy "Admin write journal_entries" on public.journal_entries for all to authenticated using (true) with check (true);
 create policy "Admin write gallery_items" on public.gallery_items for all to authenticated using (true) with check (true);
 create policy "Admin write report_docs" on public.report_docs for all to authenticated using (true) with check (true);
+create policy "Admin write weekly_reports" on public.weekly_reports for all to authenticated using (true) with check (true);
 
 -- ==============================================================================
 -- Storage Bucket for Member Photos, Gallery, Journal Covers & PDF Reports

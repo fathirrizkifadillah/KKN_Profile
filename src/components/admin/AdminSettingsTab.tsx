@@ -115,7 +115,20 @@ export function AdminSettingsTab({
           />
         </div>
 
-        <div className="space-y-1.5 md:col-span-2">
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Tema KKN (untuk Kop Laporan LPPM)
+          </label>
+          <input
+            type="text"
+            value={form.themeName}
+            onChange={(e) => setForm({ ...form, themeName: e.target.value })}
+            placeholder="Contoh: Pemberdayaan Ekonomi Kreatif & Digitalisasi Desa"
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
           <label className="block text-sm font-medium text-ink">
             Tagline / Slogan Kelompok
           </label>
@@ -141,7 +154,7 @@ export function AdminSettingsTab({
 
         <div className="space-y-1.5">
           <label className="block text-sm font-medium text-ink">
-            Dosen Pembimbing Lapangan (DPL)
+            Dosen Pembimbing Lapangan (Gelar Lengkap)
           </label>
           <input
             type="text"
@@ -149,6 +162,50 @@ export function AdminSettingsTab({
             onChange={(e) => setForm({ ...form, dplName: e.target.value })}
             className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
           />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Nama DPL di Tanda Tangan Laporan &amp; NIP
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={form.dplShortName}
+              onChange={(e) =>
+                setForm({ ...form, dplShortName: e.target.value })
+              }
+              placeholder="Ir. Randi Rizal, Ph.D."
+              className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+            />
+            <input
+              type="text"
+              value={form.dplNip}
+              onChange={(e) => setForm({ ...form, dplNip: e.target.value })}
+              placeholder="NIP DPL"
+              className="font-mono-num h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Koordinator Desa (Nama &amp; NPM di Tanda Tangan)
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={form.kordesName}
+              onChange={(e) => setForm({ ...form, kordesName: e.target.value })}
+              className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+            />
+            <input
+              type="text"
+              value={form.kordesNpm}
+              onChange={(e) => setForm({ ...form, kordesNpm: e.target.value })}
+              className="font-mono-num h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+            />
+          </div>
         </div>
 
         <div className="space-y-1.5">

@@ -13,6 +13,7 @@ import type {
   ReportDoc,
   SiteSettings,
   VillageProfile,
+  WeeklyReport,
 } from "@/types/kkn";
 
 const LOCAL_DB_PATH = path.join(process.cwd(), "data", "kkn-db.json");
@@ -41,6 +42,7 @@ async function readLocalDb(): Promise<KknDatabase> {
       journals: parsed.journals ?? fallback.journals,
       gallery: parsed.gallery ?? fallback.gallery,
       reports: parsed.reports ?? fallback.reports,
+      weeklyReports: parsed.weeklyReports ?? fallback.weeklyReports,
       village: { ...fallback.village, ...(parsed.village ?? {}) },
     };
   } catch {
@@ -179,6 +181,21 @@ async function ensureSupabaseSeeded(): Promise<void> {
         })),
         { onConflict: "id", ignoreDuplicates: true }
       ),
+      supabase.from("weekly_reports").upsert(
+        seed.weeklyReports.map((w) => ({
+          id: w.id,
+          week_number: w.weekNumber,
+          period_range: w.periodRange,
+          participant_count: w.participantCount,
+          programs_executed: w.programsExecuted,
+          achievement_level: w.achievementLevel,
+          obstacles_and_solutions: w.obstaclesAndSolutions,
+          sign_date: w.signDate,
+          status: w.status,
+          updated_at: now,
+        })),
+        { onConflict: "id", ignoreDuplicates: true }
+      ),
     ]);
 
     supabaseSeedChecked = true;
@@ -203,6 +220,7 @@ export async function getDatabase(): Promise<KknDatabase> {
       journalsRes,
       galleryRes,
       reportsRes,
+      weeklyRes,
     ] = await Promise.all([
       supabase.from("site_settings").select("data").eq("id", "default").maybeSingle(),
       supabase.from("village_profile").select("data").eq("id", "default").maybeSingle(),
@@ -211,6 +229,7 @@ export async function getDatabase(): Promise<KknDatabase> {
       supabase.from("journal_entries").select("*").order("entry_date", { ascending: false }),
       supabase.from("gallery_items").select("*").order("taken_date", { ascending: false }),
       supabase.from("report_docs").select("*").order("published_date", { ascending: false }),
+      supabase.from("weekly_reports").select("*").order("week_number", { ascending: true }),
     ]);
 
     const fallback = cloneInitialDb();
@@ -299,6 +318,22 @@ export async function getDatabase(): Promise<KknDatabase> {
           }))
         : fallback.reports;
 
+    const weeklyReports: WeeklyReport[] =
+      weeklyRes.data && weeklyRes.data.length > 0
+        ? weeklyRes.data.map((row) => ({
+            id: row.id,
+            weekNumber: row.week_number ?? 1,
+            periodRange: row.period_range ?? "",
+            participantCount: row.participant_count ?? 17,
+            programsExecuted: row.programs_executed ?? "Belum ada",
+            achievementLevel: row.achievement_level ?? "Belum ada",
+            obstaclesAndSolutions: row.obstacles_and_solutions ?? "Belum ada",
+            signDate: row.sign_date ?? "",
+            status: row.status === "Final" ? "Final" : "Draft",
+            updatedAt: String(row.updated_at ?? "").slice(0, 10),
+          }))
+        : fallback.weeklyReports;
+
     return {
       settings: settingsRes.data?.data
         ? { ...fallback.settings, ...(settingsRes.data.data as Partial<SiteSettings>) }
@@ -311,6 +346,7 @@ export async function getDatabase(): Promise<KknDatabase> {
       journals,
       gallery,
       reports,
+      weeklyReports,
     };
   } catch {
     return readLocalDb();
@@ -600,4 +636,40 @@ export async function deleteReport(id: string): Promise<void> {
   const db = await readLocalDb();
   db.reports = db.reports.filter((r) => r.id !== id);
   await writeLocalDb(db);
+}
+
+export async function upsertWeeklyReport(
+  input: Omit<WeeklyReport, "updatedAt"> & { updatedAt?: string }
+): Promise<WeeklyReport> {
+  const item: WeeklyReport = {
+    ...input,
+    id: input.id && input.id.trim() ? input.id : `wk-0${input.weekNumber}`,
+    updatedAt: new Date().toISOString().slice(0, 10),
+  };
+
+  if (isSupabaseAdminConfigured()) {
+    const supabase = createServiceSupabase();
+    const { error } = await supabase.from("weekly_reports").upsert({
+      id: item.id,
+      week_number: item.weekNumber,
+      period_range: item.periodRange,
+      participant_count: item.participantCount,
+      programs_executed: item.programsExecuted,
+      achievement_level: item.achievementLevel,
+      obstacles_and_solutions: item.obstaclesAndSolutions,
+      sign_date: item.signDate,
+      status: item.status,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return item;
+  }
+
+  const db = await readLocalDb();
+  const idx = db.weeklyReports.findIndex((w) => w.id === item.id);
+  if (idx >= 0) db.weeklyReports[idx] = item;
+  else db.weeklyReports.push(item);
+  db.weeklyReports.sort((a, b) => a.weekNumber - b.weekNumber);
+  await writeLocalDb(db);
+  return item;
 }
