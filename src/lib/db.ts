@@ -436,11 +436,32 @@ export async function deleteMember(id: string): Promise<void> {
     const supabase = createServiceSupabase();
     const { error } = await supabase.from("members").delete().eq("id", id);
     if (error) throw new Error(error.message);
+
+    // Re-sequence remaining sort_order cleanly (1..N)
+    const { data: remaining } = await supabase
+      .from("members")
+      .select("id")
+      .order("sort_order", { ascending: true });
+
+    if (remaining && remaining.length > 0) {
+      const now = new Date().toISOString();
+      await Promise.all(
+        remaining.map((row, idx) =>
+          supabase
+            .from("members")
+            .update({ sort_order: idx + 1, updated_at: now })
+            .eq("id", row.id)
+        )
+      );
+    }
     return;
   }
 
   const db = await readLocalDb();
-  db.members = db.members.filter((m) => m.id !== id);
+  db.members = db.members
+    .filter((m) => m.id !== id)
+    .sort((a, b) => a.order - b.order)
+    .map((m, idx) => ({ ...m, order: idx + 1 }));
   await writeLocalDb(db);
 }
 

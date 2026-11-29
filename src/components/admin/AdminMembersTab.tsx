@@ -96,7 +96,10 @@ export function AdminMembersTab({
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Gagal menghapus anggota.");
-      onChange(members.filter((m) => m.id !== member.id));
+      const reindexed = members
+        .filter((m) => m.id !== member.id)
+        .map((m, idx) => ({ ...m, order: idx + 1 }));
+      onChange(reindexed);
       onNotify(`${member.name} telah dihapus.`);
     } catch (err) {
       onNotify(
@@ -106,16 +109,20 @@ export function AdminMembersTab({
     }
   }
 
+  const activeCount = members.filter((m) => !m.isVacant).length;
+  const vacantCount = members.length - activeCount;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold text-ink">
-            Anggota &amp; Kepanitiaan ({members.length} slot)
+            Anggota &amp; Kepanitiaan ({activeCount} anggota
+            {vacantCount > 0 ? `, ${vacantCount} kosong` : ""})
           </h2>
           <p className="text-sm text-ink-muted">
-            Unggah atau ganti foto anggota, lengkapi username Instagram, dan isi
-            slot Sekretaris 2 jika sudah ditetapkan.
+            Unggah atau ganti foto anggota, lengkapi username Instagram, dan
+            kelola susunan kepanitiaan kelompok.
           </p>
         </div>
         <button
@@ -355,10 +362,10 @@ export function AdminMembersTab({
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {members.map((m) => (
+            {members.map((m, idx) => (
               <tr key={m.id} className="hover:bg-paper/40">
                 <td className="font-mono-num px-4 py-3 text-xs text-ink-muted">
-                  {m.order}
+                  {idx + 1}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">

@@ -40,7 +40,9 @@ export default async function TimPage() {
                 <div className="flex justify-between gap-4 py-2">
                   <dt className="text-ink-muted">Anggota Terdaftar</dt>
                   <dd className="font-mono-num text-right font-medium text-maroon">
-                    {filledCount} dari {members.length} slot
+                    {filledCount === members.length
+                      ? `${filledCount} mahasiswa`
+                      : `${filledCount} dari ${members.length} slot`}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-4 py-2 last:pb-0">
