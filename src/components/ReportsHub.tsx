@@ -1,15 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowSquareOut,
   Clock,
-  FileDoc,
   FilePdf,
-  FileText,
-  Printer,
+  Notebook,
 } from "@phosphor-icons/react";
-import { downloadWeeklyReportDocx } from "@/lib/export-lppm-docx";
+import { buildKknCalendar } from "@/lib/schedule";
 import type { ReportDoc, SiteSettings, WeeklyReport } from "@/types/kkn";
 
 export function ReportsHub({
@@ -21,89 +20,61 @@ export function ReportsHub({
   weeklyReports: WeeklyReport[];
   reports: ReportDoc[];
 }) {
+  const calendar = useMemo(
+    () => buildKknCalendar(settings.startDate, settings.endDate),
+    [settings.startDate, settings.endDate]
+  );
+
   const [tab, setTab] = useState<"mingguan" | "arsip">("mingguan");
   const [selectedWeek, setSelectedWeek] = useState<number>(
     weeklyReports[0]?.weekNumber ?? 1
   );
-  const [exporting, setExporting] = useState(false);
 
   const activeWeekly =
     weeklyReports.find((w) => w.weekNumber === selectedWeek) ?? weeklyReports[0];
-
-  async function handleExportWeekly() {
-    if (!activeWeekly) return;
-    setExporting(true);
-    try {
-      await downloadWeeklyReportDocx(settings, activeWeekly);
-    } finally {
-      setExporting(false);
-    }
-  }
+  const matchedCalWeek = calendar.weeks.find(
+    (w) => w.weekNumber === activeWeekly?.weekNumber
+  );
 
   return (
     <div className="space-y-8">
       {/* Main Tab Switcher */}
-      <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setTab("mingguan")}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
-              tab === "mingguan"
-                ? "bg-maroon text-paper"
-                : "border border-line bg-surface text-ink-muted hover:text-ink"
-            }`}
-          >
-            <FileText size={17} />
-            <span>Laporan Mingguan LPPM ({weeklyReports.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("arsip")}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
-              tab === "arsip"
-                ? "bg-maroon text-paper"
-                : "border border-line bg-surface text-ink-muted hover:text-ink"
-            }`}
-          >
-            <FilePdf size={17} />
-            <span>Arsip Dokumen PDF ({reports.length})</span>
-          </button>
-        </div>
-
-        {tab === "mingguan" && activeWeekly ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={handleExportWeekly}
-              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-maroon px-4 text-xs font-semibold text-paper transition-colors hover:bg-maroon-soft disabled:opacity-60"
-            >
-              <FileDoc size={16} weight="bold" />
-              <span>
-                {exporting
-                  ? "Menyiapkan..."
-                  : `Unduh Word Minggu ${activeWeekly.weekNumber} (.docx)`}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink hover:border-maroon hover:text-maroon"
-            >
-              <Printer size={16} />
-              <span>Cetak / PDF</span>
-            </button>
-          </div>
-        ) : null}
+      <div className="flex flex-wrap gap-2 border-b border-line pb-5">
+        <button
+          type="button"
+          onClick={() => setTab("mingguan")}
+          className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
+            tab === "mingguan"
+              ? "bg-maroon text-paper"
+              : "border border-line bg-surface text-ink-muted hover:text-ink"
+          }`}
+        >
+          <Notebook size={17} />
+          <span>Rekap Mingguan ({weeklyReports.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("arsip")}
+          className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
+            tab === "arsip"
+              ? "bg-maroon text-paper"
+              : "border border-line bg-surface text-ink-muted hover:text-ink"
+          }`}
+        >
+          <FilePdf size={17} />
+          <span>Arsip Dokumen ({reports.length})</span>
+        </button>
       </div>
 
       {tab === "mingguan" ? (
         <div className="space-y-6">
-          {/* Week selector */}
+          {/* Dynamic Week Selector with Calendar Ranges */}
           <div className="flex flex-wrap items-center gap-2">
             {weeklyReports.map((wk) => {
               const active = wk.weekNumber === selectedWeek;
+              const calWk = calendar.weeks.find(
+                (w) => w.weekNumber === wk.weekNumber
+              );
               return (
                 <button
                   key={wk.id}
@@ -115,118 +86,104 @@ export function ReportsHub({
                       : "border-line bg-surface text-ink-muted hover:text-ink"
                   }`}
                 >
-                  Minggu ke-{wk.weekNumber} ({wk.status})
+                  Minggu {wk.weekNumber}
+                  {calWk ? ` · ${calWk.shortRange}` : ""}
                 </button>
               );
             })}
           </div>
 
-          {/* Official LPPM Weekly Report Sheet */}
-          {activeWeekly ? (
-            <article className="mx-auto max-w-4xl rounded-2xl border border-line bg-surface p-6 shadow-2xs sm:p-10">
-              <h2 className="text-center font-display text-xl font-bold tracking-wide text-ink sm:text-2xl">
-                LAPORAN MINGGUAN KELOMPOK
-              </h2>
-
-              <dl className="mt-6 space-y-1.5 text-sm">
-                <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-12">
-                  <dt className="text-ink-muted sm:col-span-5">Kelompok KKN</dt>
-                  <dd className="font-medium text-ink sm:col-span-7">: 111</dd>
-                </div>
-                <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-12">
-                  <dt className="text-ink-muted sm:col-span-5">Lokasi</dt>
-                  <dd className="font-medium text-ink sm:col-span-7">
-                    : {settings.villageName}, {settings.districtName},{" "}
-                    {settings.regencyName}
-                  </dd>
-                </div>
-                <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-12">
-                  <dt className="text-ink-muted sm:col-span-5">Tema KKN</dt>
-                  <dd className="font-medium text-ink sm:col-span-7">
-                    : {settings.themeName || "Belum ditentukan"}
-                  </dd>
-                </div>
-                <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-12">
-                  <dt className="text-ink-muted sm:col-span-5">
-                    Jumlah Peserta KKN per Kelompok
-                  </dt>
-                  <dd className="font-mono-num font-medium text-ink sm:col-span-7">
-                    : {activeWeekly.participantCount}
-                  </dd>
-                </div>
-                <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-12">
-                  <dt className="text-ink-muted sm:col-span-5">
-                    Laporan berkala minggu ke
-                  </dt>
-                  <dd className="font-mono-num font-medium text-ink sm:col-span-7">
-                    : {activeWeekly.weekNumber}
-                  </dd>
-                </div>
-              </dl>
-
-              <div className="mt-8 space-y-6 border-t border-line pt-6 text-sm">
-                <section>
-                  <h3 className="font-semibold text-ink">
-                    1. Program KKN yang telah dilaksanakan
-                  </h3>
-                  <p className="mt-2 whitespace-pre-line pl-4 leading-relaxed text-ink-muted">
-                    {activeWeekly.programsExecuted || "Belum ada"}
-                  </p>
-                </section>
-
-                <section>
-                  <h3 className="font-semibold text-ink">
-                    2. Tingkat pencapaian pelaksanaan program KKN
-                  </h3>
-                  <p className="mt-2 whitespace-pre-line pl-4 leading-relaxed text-ink-muted">
-                    {activeWeekly.achievementLevel || "Belum ada"}
-                  </p>
-                </section>
-
-                <section>
-                  <h3 className="font-semibold text-ink">
-                    3. Kendala dalam pelaksanaan program dan upaya pemecahan
-                    masalah (problem solving) yang dilakukan :
-                  </h3>
-                  <p className="mt-2 whitespace-pre-line pl-4 leading-relaxed text-ink-muted">
-                    {activeWeekly.obstaclesAndSolutions || "Belum ada"}
-                  </p>
-                </section>
-              </div>
-
-              <div className="mt-10 border-t border-line pt-6 text-sm">
-                <p className="text-right text-ink">
-                  Tasikmalaya, {activeWeekly.signDate || "………………… 2026"}
-                </p>
-                <p className="mt-4 text-center text-ink">Mengetahui,</p>
-
-                <div className="mt-5 grid grid-cols-1 gap-8 text-center sm:grid-cols-2">
-                  <div>
-                    <p className="text-ink">Dosen Pembimbing</p>
-                    <div className="mt-16">
-                      <p className="font-semibold text-ink">
-                        {settings.dplShortName || settings.dplName}
-                      </p>
-                      <p className="font-mono-num text-xs text-ink-muted">
-                        NIP. {settings.dplNip}
-                      </p>
-                    </div>
+          {/* Warm Editorial Non-Formal Weekly Recap */}
+          <AnimatePresence mode="wait">
+            {activeWeekly ? (
+              <motion.article
+                key={activeWeekly.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                className="mx-auto max-w-4xl overflow-hidden rounded-3xl border border-line bg-surface/95 backdrop-blur-xs"
+              >
+                <div className="border-b border-line bg-paper/70 px-6 py-6 sm:px-9 sm:py-7">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                    <span className="font-semibold text-maroon">
+                      Kilas Balik Minggu ke-{activeWeekly.weekNumber}
+                      {matchedCalWeek ? ` — ${matchedCalWeek.shortRange}` : ""}
+                    </span>
+                    <span>
+                      {settings.villageName} &middot; {activeWeekly.participantCount} anggota
+                    </span>
                   </div>
-                  <div>
-                    <p className="text-ink">Koordinator Desa</p>
-                    <div className="mt-16">
-                      <p className="font-semibold text-ink">
-                        {settings.kordesName}
-                      </p>
-                      <p className="font-mono-num text-xs text-ink-muted">
-                        NPM. {settings.kordesNpm}
-                      </p>
-                    </div>
-                  </div>
+                  <h2 className="mt-2 font-display text-2xl font-semibold text-ink sm:text-3xl">
+                    Rekap Kegiatan Minggu ke-{activeWeekly.weekNumber}
+                  </h2>
+                  {settings.themeName &&
+                  settings.themeName !== "Belum ditentukan" ? (
+                    <p className="mt-1 text-sm text-ink-muted">
+                      Tema: {settings.themeName}
+                    </p>
+                  ) : null}
                 </div>
-              </div>
-            </article>
-          ) : null}
+
+                <div className="divide-y divide-line px-6 py-2 sm:px-9">
+                  <section className="grid grid-cols-1 gap-2 py-6 sm:grid-cols-12 sm:gap-6">
+                    <div className="sm:col-span-4">
+                      <span className="font-mono-num text-xs text-sage-deep">
+                        01
+                      </span>
+                      <h3 className="mt-1 font-display text-lg font-semibold text-ink">
+                        Kegiatan yang Dijalankan
+                      </h3>
+                    </div>
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-ink-muted sm:col-span-8 sm:text-base">
+                      {activeWeekly.programsExecuted === "Belum ada"
+                        ? "Catatan kegiatan minggu ini akan diperbarui seiring berlangsungnya program di Desa Muncang."
+                        : activeWeekly.programsExecuted}
+                    </p>
+                  </section>
+
+                  <section className="grid grid-cols-1 gap-2 py-6 sm:grid-cols-12 sm:gap-6">
+                    <div className="sm:col-span-4">
+                      <span className="font-mono-num text-xs text-sage-deep">
+                        02
+                      </span>
+                      <h3 className="mt-1 font-display text-lg font-semibold text-ink">
+                        Capaian Minggu Ini
+                      </h3>
+                    </div>
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-ink-muted sm:col-span-8 sm:text-base">
+                      {activeWeekly.achievementLevel === "Belum ada"
+                        ? "Ringkasan capaian dan hasil lapangan akan tercatat setelah evaluasi akhir minggu."
+                        : activeWeekly.achievementLevel}
+                    </p>
+                  </section>
+
+                  <section className="grid grid-cols-1 gap-2 py-6 sm:grid-cols-12 sm:gap-6">
+                    <div className="sm:col-span-4">
+                      <span className="font-mono-num text-xs text-sage-deep">
+                        03
+                      </span>
+                      <h3 className="mt-1 font-display text-lg font-semibold text-ink">
+                        Tantangan &amp; Solusi Lapangan
+                      </h3>
+                    </div>
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-ink-muted sm:col-span-8 sm:text-base">
+                      {activeWeekly.obstaclesAndSolutions === "Belum ada"
+                        ? "Evaluasi kendala dan langkah penyesuaian tim akan dirangkum di sini."
+                        : activeWeekly.obstaclesAndSolutions}
+                    </p>
+                  </section>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-paper/45 px-6 py-4 text-xs text-ink-muted sm:px-9">
+                  <span>Status catatan: {activeWeekly.status}</span>
+                  <span>
+                    Pembaruan terakhir: {activeWeekly.updatedAt || "2026"}
+                  </span>
+                </div>
+              </motion.article>
+            ) : null}
+          </AnimatePresence>
         </div>
       ) : reports.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line-strong bg-surface/90 p-12 text-center backdrop-blur-xs">

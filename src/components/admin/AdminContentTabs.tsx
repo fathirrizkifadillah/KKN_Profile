@@ -1,13 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
+  FileDoc,
   PencilSimple,
   Plus,
   Trash,
   UploadSimple,
   X,
 } from "@phosphor-icons/react";
+import { downloadDailyLogbookDocx } from "@/lib/export-lppm-docx";
+import { buildKknCalendar } from "@/lib/schedule";
 import { DIVISIONS, MUNCANG_LOCATIONS } from "@/lib/seed-data";
 import type {
   GalleryCategory,
@@ -19,6 +22,7 @@ import type {
   ProkerStatus,
   ReportCategory,
   ReportDoc,
+  SiteSettings,
 } from "@/types/kkn";
 
 const ALL_DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
@@ -47,14 +51,20 @@ async function uploadMedia(
 }
 
 export function AdminProkerTab({
+  settings,
   items,
   onChange,
   onNotify,
 }: {
+  settings: SiteSettings;
   items: ProgramKerja[];
   onChange: (next: ProgramKerja[]) => void;
   onNotify: (msg: string, tone?: "ok" | "err") => void;
 }) {
+  const calendar = useMemo(
+    () => buildKknCalendar(settings.startDate, settings.endDate),
+    [settings.startDate, settings.endDate]
+  );
   const [editing, setEditing] = useState<
     (Omit<ProgramKerja, "id" | "createdAt"> & { id?: string; createdAt?: string; objectivesText: string }) | null
   >(null);
@@ -332,33 +342,37 @@ export function AdminProkerTab({
             <div className="space-y-2.5 md:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="block text-xs font-semibold text-ink">
-                  Jadwal Matriks Harian (Pra-KKN &amp; Hari 1–30)
+                  Jadwal Matriks Harian ({calendar.rangeLabel})
                 </label>
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
-                  {[
-                    { label: "M1 (1–7)", range: [1, 2, 3, 4, 5, 6, 7] },
-                    { label: "M2 (8–14)", range: [8, 9, 10, 11, 12, 13, 14] },
-                    { label: "M3 (15–21)", range: [15, 16, 17, 18, 19, 20, 21] },
-                    {
-                      label: "M4 (22–30)",
-                      range: [22, 23, 24, 25, 26, 27, 28, 29, 30],
-                    },
-                    { label: "H1–30", range: ALL_DAYS },
-                  ].map((preset) => (
+                  {calendar.weeks.map((wk) => (
                     <button
-                      key={preset.label}
+                      key={wk.weekNumber}
                       type="button"
                       onClick={() => {
+                        const wkNums = wk.days.map((d) => d.dayNumber);
                         const merged = Array.from(
-                          new Set([...editing.days, ...preset.range])
+                          new Set([...editing.days, ...wkNums])
                         ).sort((a, b) => a - b);
                         setEditing({ ...editing, days: merged });
                       }}
                       className="cursor-pointer rounded-lg border border-line bg-paper px-2 py-1 font-medium text-ink-muted hover:border-maroon hover:text-maroon"
                     >
-                      +{preset.label}
+                      +M{wk.weekNumber} ({wk.shortRange})
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditing({
+                        ...editing,
+                        days: calendar.days.map((d) => d.dayNumber),
+                      })
+                    }
+                    className="cursor-pointer rounded-lg border border-line bg-paper px-2 py-1 font-medium text-ink-muted hover:border-maroon hover:text-maroon"
+                  >
+                    +Semua ({calendar.days.length} hari)
+                  </button>
                   <button
                     type="button"
                     onClick={() =>
@@ -388,30 +402,39 @@ export function AdminProkerTab({
                   </button>
                   <span className="text-[11px] text-ink-muted">
                     Terpilih: {editing.praKkn ? "Pra-KKN + " : ""}
-                    {editing.days.length} hari
+                    {editing.days.length} hari (ubah rentang tanggal di menu Pengaturan)
                   </span>
                 </div>
 
-                <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10">
-                  {ALL_DAYS.map((day) => {
-                    const selected = editing.days.includes(day);
+                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7 md:grid-cols-9">
+                  {calendar.days.map((day) => {
+                    const selected = editing.days.includes(day.dayNumber);
                     return (
                       <button
-                        key={day}
+                        key={day.dayNumber}
                         type="button"
                         onClick={() => {
                           const next = selected
-                            ? editing.days.filter((d) => d !== day)
-                            : [...editing.days, day].sort((a, b) => a - b);
+                            ? editing.days.filter((d) => d !== day.dayNumber)
+                            : [...editing.days, day.dayNumber].sort((a, b) => a - b);
                           setEditing({ ...editing, days: next });
                         }}
-                        className={`font-mono-num h-8 cursor-pointer rounded-lg border text-xs font-medium transition-colors ${
+                        className={`flex h-11 cursor-pointer flex-col items-center justify-center rounded-lg border text-center transition-colors ${
                           selected
                             ? "border-maroon bg-maroon text-paper"
                             : "border-line bg-surface text-ink-muted hover:border-maroon/40 hover:text-ink"
                         }`}
                       >
-                        {day}
+                        <span className="font-mono-num text-xs font-semibold leading-none">
+                          {day.shortLabel}
+                        </span>
+                        <span
+                          className={`mt-0.5 text-[9px] leading-none ${
+                            selected ? "text-paper/75" : "text-ink-muted"
+                          }`}
+                        >
+                          {day.shortWeekday} · H{day.dayNumber}
+                        </span>
                       </button>
                     );
                   })}
@@ -557,10 +580,12 @@ export function AdminProkerTab({
 }
 
 export function AdminJournalsTab({
+  settings,
   items,
   onChange,
   onNotify,
 }: {
+  settings: SiteSettings;
   items: JournalEntry[];
   onChange: (next: JournalEntry[]) => void;
   onNotify: (msg: string, tone?: "ok" | "err") => void;
@@ -615,32 +640,42 @@ export function AdminJournalsTab({
       <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold text-ink">
-            Jurnal Harian ({items.length})
+            Jurnal &amp; Logbook Harian ({items.length})
           </h2>
           <p className="text-sm text-ink-muted">
-            Tulis catatan kegiatan harian KKN lengkap dengan foto sampul dan
-            lokasi kampung.
+            Tulis catatan kegiatan harian untuk web publik sekaligus ekspor
+            format resmi LPPM Unsil (.docx) kapan saja.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            setEditing({
-              title: "",
-              date: new Date().toISOString().slice(0, 10),
-              location: "Desa Muncang",
-              author: "Divisi PDD KKN 111",
-              category: "Kegiatan Harian",
-              summary: "",
-              content: "",
-              coverImage: "",
-            })
-          }
-          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-maroon px-4 text-sm font-semibold text-paper hover:bg-maroon-soft"
-        >
-          <Plus size={17} weight="bold" />
-          <span>Tulis jurnal baru</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => downloadDailyLogbookDocx(settings, items)}
+            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3.5 text-xs font-semibold text-maroon hover:bg-maroon-tint"
+          >
+            <FileDoc size={16} weight="bold" />
+            <span>Unduh Logbook LPPM (.docx)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setEditing({
+                title: "",
+                date: new Date().toISOString().slice(0, 10),
+                location: "Desa Muncang",
+                author: "Divisi PDD KKN 111",
+                category: "Kegiatan Harian",
+                summary: "",
+                content: "",
+                coverImage: "",
+              })
+            }
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-maroon px-4 text-sm font-semibold text-paper hover:bg-maroon-soft"
+          >
+            <Plus size={17} weight="bold" />
+            <span>Tulis jurnal baru</span>
+          </button>
+        </div>
       </div>
 
       {editing ? (

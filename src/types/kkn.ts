@@ -53,6 +53,8 @@ export interface SiteSettings {
   year: string;
   periodLabel: string;
   scheduleLabel: string;
+  startDate: string;
+  endDate: string;
   phase: KknPhase;
   themeName: string;
   tagline: string;

@@ -20,7 +20,7 @@ export default async function ProkerPage() {
             Matriks Kegiatan &amp; Program Kerja
           </h1>
           <p className="mt-3 max-w-[65ch] text-base leading-relaxed text-ink-muted">
-            Peta jadwal kegiatan harian (Pra-KKN &amp; Hari 1–30), penanggung
+            Peta jadwal kegiatan harian ({settings.scheduleLabel}), penanggung
             jawab, sasaran, luaran, dan progres program kerja KKN Kelompok 111
             di {settings.villageName}.
           </p>
@@ -28,7 +28,11 @@ export default async function ProkerPage() {
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <ProkerCatalog items={proker} />
+        <ProkerCatalog
+          items={proker}
+          startDate={settings.startDate}
+          endDate={settings.endDate}
+        />
       </section>
     </>
   );

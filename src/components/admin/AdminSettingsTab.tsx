@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { FloppyDisk } from "@phosphor-icons/react";
+import { formatScheduleRange } from "@/lib/schedule";
 import type { KknPhase, SiteSettings } from "@/types/kkn";
 
 export function AdminSettingsTab({
@@ -104,13 +105,51 @@ export function AdminSettingsTab({
 
         <div className="space-y-1.5">
           <label className="block text-sm font-medium text-ink">
-            Jadwal Pelaksanaan
+            Tanggal Mulai KKN (mengatur Matriks Harian)
+          </label>
+          <input
+            type="date"
+            value={form.startDate || "2026-12-05"}
+            onChange={(e) => {
+              const nextStart = e.target.value;
+              setForm({
+                ...form,
+                startDate: nextStart,
+                scheduleLabel: formatScheduleRange(nextStart, form.endDate),
+              });
+            }}
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Tanggal Selesai KKN (mengatur Matriks Harian)
+          </label>
+          <input
+            type="date"
+            value={form.endDate || "2026-12-31"}
+            onChange={(e) => {
+              const nextEnd = e.target.value;
+              setForm({
+                ...form,
+                endDate: nextEnd,
+                scheduleLabel: formatScheduleRange(form.startDate, nextEnd),
+              });
+            }}
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">
+            Teks Jadwal Pelaksanaan (tampil di Beranda)
           </label>
           <input
             type="text"
             value={form.scheduleLabel}
             onChange={(e) => setForm({ ...form, scheduleLabel: e.target.value })}
-            placeholder="Contoh: 1 - 31 Desember 2026"
+            placeholder="Contoh: 5–31 Desember 2026"
             className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
           />
         </div>

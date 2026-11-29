@@ -13,6 +13,7 @@ import {
   User,
   X,
 } from "@phosphor-icons/react";
+import { buildKknCalendar, type KknCalendarDay } from "@/lib/schedule";
 import { DIVISIONS } from "@/lib/seed-data";
 import type { ProgramKerja, ProkerStatus } from "@/types/kkn";
 
@@ -24,50 +25,68 @@ const STATUSES: ("Semua" | ProkerStatus)[] = [
   "Selesai",
 ];
 
-type DayRangeKey = "all" | "m1" | "m2" | "m3" | "m4";
-
-const DAY_RANGES: { key: DayRangeKey; label: string; days: number[] }[] = [
-  {
-    key: "all",
-    label: "Semua Hari (1–30)",
-    days: Array.from({ length: 30 }, (_, i) => i + 1),
-  },
-  { key: "m1", label: "Minggu 1 (H1–H7)", days: [1, 2, 3, 4, 5, 6, 7] },
-  { key: "m2", label: "Minggu 2 (H8–H14)", days: [8, 9, 10, 11, 12, 13, 14] },
-  { key: "m3", label: "Minggu 3 (H15–H21)", days: [15, 16, 17, 18, 19, 20, 21] },
-  {
-    key: "m4",
-    label: "Minggu 4 (H22–H30)",
-    days: [22, 23, 24, 25, 26, 27, 28, 29, 30],
-  },
-];
-
-function summarizeDays(days: number[], praKkn: boolean): string {
+function summarizeDates(
+  dayNumbers: number[],
+  praKkn: boolean,
+  allDays: KknCalendarDay[]
+): string {
+  const dayMap = new Map(allDays.map((d) => [d.dayNumber, d]));
   const parts: string[] = [];
   if (praKkn) parts.push("Pra-KKN");
-  if (days.length > 0) {
-    const sorted = [...days].sort((a, b) => a - b);
-    if (sorted.length === 30) {
-      parts.push("Hari 1–30");
-    } else if (sorted.length <= 5) {
-      parts.push(`Hari ${sorted.join(", ")}`);
+
+  const valid = [...dayNumbers]
+    .filter((n) => dayMap.has(n))
+    .sort((a, b) => a - b);
+
+  if (valid.length > 0) {
+    const first = dayMap.get(valid[0])!;
+    const last = dayMap.get(valid[valid.length - 1])!;
+    if (valid.length === allDays.length) {
+      parts.push(`${first.shortLabel} – ${last.shortLabel}`);
+    } else if (valid.length <= 3) {
+      parts.push(valid.map((n) => dayMap.get(n)!.shortLabel).join(", "));
     } else {
-      parts.push(`Hari ${sorted[0]}–${sorted[sorted.length - 1]} (${sorted.length} hari)`);
+      parts.push(
+        `${first.shortLabel} – ${last.shortLabel} (${valid.length} hari)`
+      );
     }
   }
   return parts.join(" · ") || "Belum dijadwalkan";
 }
 
-export function ProkerCatalog({ items }: { items: ProgramKerja[] }) {
+export function ProkerCatalog({
+  items,
+  startDate,
+  endDate,
+}: {
+  items: ProgramKerja[];
+  startDate?: string;
+  endDate?: string;
+}) {
+  const calendar = useMemo(
+    () => buildKknCalendar(startDate, endDate),
+    [startDate, endDate]
+  );
+
   const [view, setView] = useState<"matrix" | "cards">("matrix");
-  const [dayRange, setDayRange] = useState<DayRangeKey>("all");
+  const [weekFilter, setWeekFilter] = useState<"all" | number>("all");
   const [statusFilter, setStatusFilter] = useState<"Semua" | ProkerStatus>("Semua");
   const [divisionFilter, setDivisionFilter] = useState<string>("Semua");
   const [activeItem, setActiveItem] = useState<ProgramKerja | null>(null);
 
   const visibleDays = useMemo(() => {
-    return DAY_RANGES.find((r) => r.key === dayRange)?.days ?? DAY_RANGES[0].days;
-  }, [dayRange]);
+    if (weekFilter === "all") return calendar.days;
+    return (
+      calendar.weeks.find((w) => w.weekNumber === weekFilter)?.days ??
+      calendar.days
+    );
+  }, [calendar, weekFilter]);
+
+  const weekEndDaySet = useMemo(() => {
+    return new Set(
+      calendar.weeks.map((w) => w.days[w.days.length - 1]?.dayNumber)
+    );
+  }, [calendar.weeks]);
 
   const filtered = useMemo(() => {
     return items.filter((p) => {
@@ -169,33 +188,44 @@ export function ProkerCatalog({ items }: { items: ProgramKerja[] }) {
         </div>
       </div>
 
-      {/* Day Range Zoom Bar for Daily Matrix */}
+      {/* Dynamic Calendar Range Switcher */}
       {view === "matrix" ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-xs font-medium text-ink-muted">
-              Rentang Hari:
+              Rentang Tanggal:
             </span>
-            {DAY_RANGES.map((r) => {
-              const active = dayRange === r.key;
+            <button
+              type="button"
+              onClick={() => setWeekFilter("all")}
+              className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                weekFilter === "all"
+                  ? "border-maroon bg-maroon-tint text-maroon"
+                  : "border-line bg-surface text-ink-muted hover:text-ink"
+              }`}
+            >
+              Semua ({calendar.rangeLabel})
+            </button>
+            {calendar.weeks.map((wk) => {
+              const active = weekFilter === wk.weekNumber;
               return (
                 <button
-                  key={r.key}
+                  key={wk.weekNumber}
                   type="button"
-                  onClick={() => setDayRange(r.key)}
+                  onClick={() => setWeekFilter(wk.weekNumber)}
                   className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? "border-maroon bg-maroon-tint text-maroon"
                       : "border-line bg-surface text-ink-muted hover:text-ink"
                   }`}
                 >
-                  {r.label}
+                  {wk.label} ({wk.shortRange})
                 </button>
               );
             })}
           </div>
           <span className="text-xs text-ink-muted">
-            Geser tabel ke kanan untuk melihat seluruh hari
+            Geser tabel ke kanan untuk melihat seluruh tanggal
           </span>
         </div>
       ) : null}
@@ -211,12 +241,12 @@ export function ProkerCatalog({ items }: { items: ProgramKerja[] }) {
           </p>
         </div>
       ) : view === "matrix" ? (
-        /* DAILY MATRIX VIEW (Pra-KKN + Hari 1..30) */
+        /* DYNAMIC CALENDAR DAILY MATRIX */
         <div className="space-y-4">
           <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-2xs">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                {dayRange === "all" ? (
+                {weekFilter === "all" ? (
                   <tr className="border-b border-line bg-paper text-[11px] text-ink-muted">
                     <th
                       rowSpan={2}
@@ -230,30 +260,17 @@ export function ProkerCatalog({ items }: { items: ProgramKerja[] }) {
                     >
                       Pra
                     </th>
-                    <th
-                      colSpan={7}
-                      className="border-r border-line px-2 py-2 text-center font-semibold text-maroon"
-                    >
-                      Minggu 1 (Hari 1–7)
-                    </th>
-                    <th
-                      colSpan={7}
-                      className="border-r border-line px-2 py-2 text-center font-semibold text-sage-deep"
-                    >
-                      Minggu 2 (Hari 8–14)
-                    </th>
-                    <th
-                      colSpan={7}
-                      className="border-r border-line px-2 py-2 text-center font-semibold text-maroon"
-                    >
-                      Minggu 3 (Hari 15–21)
-                    </th>
-                    <th
-                      colSpan={9}
-                      className="border-r border-line px-2 py-2 text-center font-semibold text-sage-deep"
-                    >
-                      Minggu 4 (Hari 22–30)
-                    </th>
+                    {calendar.weeks.map((wk, wIdx) => (
+                      <th
+                        key={wk.weekNumber}
+                        colSpan={wk.days.length}
+                        className={`border-r border-line px-2 py-2 text-center font-semibold ${
+                          wIdx % 2 === 0 ? "text-maroon" : "text-sage-deep"
+                        }`}
+                      >
+                        {wk.label} ({wk.shortRange})
+                      </th>
+                    ))}
                     <th
                       rowSpan={2}
                       className="w-24 px-3 py-3 text-right font-semibold"
@@ -264,7 +281,7 @@ export function ProkerCatalog({ items }: { items: ProgramKerja[] }) {
                 ) : null}
 
                 <tr className="border-b border-line bg-paper/75 text-[11px] text-ink-muted">
-                  {dayRange !== "all" ? (
+                  {weekFilter !== "all" ? (
                     <>
                       <th className="sticky left-0 z-20 min-w-[240px] border-r border-line bg-paper px-4 py-3 font-semibold text-ink sm:min-w-[290px]">
                         Kegiatan, Divisi &amp; PJ
@@ -276,21 +293,30 @@ export function ProkerCatalog({ items }: { items: ProgramKerja[] }) {
                   ) : null}
 
                   {visibleDays.map((day) => {
-                    const isWeekEnd = day === 7 || day === 14 || day === 21 || day === 30;
+                    const isWeekEnd = weekEndDaySet.has(day.dayNumber);
+                    const isWeekendDay =
+                      day.shortWeekday === "Min" || day.shortWeekday === "Sab";
                     return (
                       <th
-                        key={day}
-                        title={`Hari ke-${day}`}
-                        className={`font-mono-num min-w-[30px] px-1 py-2 text-center font-medium ${
-                          isWeekEnd ? "border-r border-line" : "border-r border-line/45"
-                        }`}
+                        key={day.dayNumber}
+                        title={`Hari ke-${day.dayNumber} — ${day.shortWeekday}, ${day.shortLabel}`}
+                        className={`min-w-[34px] px-1 py-2 text-center font-medium ${
+                          isWeekEnd
+                            ? "border-r border-line"
+                            : "border-r border-line/45"
+                        } ${isWeekendDay ? "bg-maroon-tint/35" : ""}`}
                       >
-                        {day}
+                        <span className="font-mono-num block text-[11px] font-semibold text-ink">
+                          {day.dayOfMonth}
+                        </span>
+                        <span className="block text-[9px] text-ink-muted">
+                          {day.shortWeekday}
+                        </span>
                       </th>
                     );
                   })}
 
-                  {dayRange !== "all" ? (
+                  {weekFilter !== "all" ? (
                     <th className="w-24 px-3 py-3 text-right font-semibold">
                       Progres
                     </th>
@@ -343,23 +369,25 @@ export function ProkerCatalog({ items }: { items: ProgramKerja[] }) {
                         )}
                       </td>
 
-                      {/* Day 1..30 Cells */}
+                      {/* Calendar Day Cells */}
                       {visibleDays.map((day) => {
-                        const scheduled = daySet.has(day);
-                        const isWeekEnd =
-                          day === 7 || day === 14 || day === 21 || day === 30;
+                        const scheduled = daySet.has(day.dayNumber);
+                        const isWeekEnd = weekEndDaySet.has(day.dayNumber);
+                        const isWeekendDay =
+                          day.shortWeekday === "Min" ||
+                          day.shortWeekday === "Sab";
                         return (
                           <td
-                            key={day}
+                            key={day.dayNumber}
                             className={`px-0.5 py-3 text-center align-middle ${
                               isWeekEnd
                                 ? "border-r border-line"
                                 : "border-r border-line/40"
-                            }`}
+                            } ${isWeekendDay ? "bg-maroon-tint/20" : ""}`}
                           >
                             {scheduled ? (
                               <span
-                                title={`${item.title} — Hari ke-${day}`}
+                                title={`${item.title} — ${day.shortWeekday}, ${day.shortLabel} (Hari ke-${day.dayNumber})`}
                                 className={`mx-auto block h-5 w-5 rounded-xs ${barColor}`}
                               />
                             ) : null}
@@ -492,7 +520,11 @@ export function ProkerCatalog({ items }: { items: ProgramKerja[] }) {
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <CalendarBlank size={14} />
-                    {summarizeDays(item.days ?? [], Boolean(item.praKkn))}
+                    {summarizeDates(
+                      item.days ?? [],
+                      Boolean(item.praKkn),
+                      calendar.days
+                    )}
                   </span>
                 </div>
 
@@ -594,11 +626,12 @@ export function ProkerCatalog({ items }: { items: ProgramKerja[] }) {
                 <div className="flex items-start gap-2">
                   <CalendarBlank size={15} className="mt-0.5 text-sage-deep" />
                   <div>
-                    <dt className="text-ink-muted">Jadwal Harian</dt>
+                    <dt className="text-ink-muted">Jadwal Pelaksanaan</dt>
                     <dd className="mt-0.5 font-semibold text-ink">
-                      {summarizeDays(
+                      {summarizeDates(
                         activeItem.days ?? [],
-                        Boolean(activeItem.praKkn)
+                        Boolean(activeItem.praKkn),
+                        calendar.days
                       )}
                     </dd>
                   </div>

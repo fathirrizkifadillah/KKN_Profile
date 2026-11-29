@@ -5,7 +5,7 @@ import { getDatabase } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Laporan Mingguan & Arsip",
+  title: "Rekap Mingguan & Arsip",
 };
 
 export default async function LaporanPage() {
@@ -17,12 +17,12 @@ export default async function LaporanPage() {
       <section className="border-b border-line">
         <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
           <h1 className="font-display text-4xl font-semibold tracking-tight text-maroon sm:text-5xl">
-            Laporan Mingguan &amp; Arsip Dokumen
+            Rekap Mingguan &amp; Arsip
           </h1>
           <p className="mt-3 max-w-[65ch] text-base leading-relaxed text-ink-muted">
-            Laporan berkala mingguan KKN Kelompok 111 sesuai format resmi LPPM
-            Universitas Siliwangi (siap cetak PDF &amp; unduh Word `.docx`)
-            serta arsip dokumen publik desa.
+            Ringkasan perjalanan kegiatan mingguan KKN Kelompok 111 selama masa
+            pengabdian ({settings.scheduleLabel}) beserta arsip dokumen publik
+            desa.
           </p>
         </div>
       </section>

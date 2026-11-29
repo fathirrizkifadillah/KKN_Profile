@@ -4,16 +4,13 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarBlank,
-  FileDoc,
+  ClockCounterClockwise,
   Images,
   MagnifyingGlassPlus,
   MapPin,
   Notebook,
-  Printer,
-  Table,
   X,
 } from "@phosphor-icons/react";
-import { downloadDailyLogbookDocx } from "@/lib/export-lppm-docx";
 import type { GalleryItem, JournalEntry, SiteSettings } from "@/types/kkn";
 
 function formatDateId(dateStr: string): string {
@@ -46,11 +43,10 @@ export function DocumentationHub({
   journals: JournalEntry[];
   gallery: GalleryItem[];
 }) {
-  const [tab, setTab] = useState<"jurnal" | "logbook" | "galeri">("jurnal");
+  const [tab, setTab] = useState<"jurnal" | "linimasa" | "galeri">("jurnal");
   const [locationFilter, setLocationFilter] = useState("Semua");
   const [activeJournal, setActiveJournal] = useState<JournalEntry | null>(null);
   const [activePhoto, setActivePhoto] = useState<GalleryItem | null>(null);
-  const [exporting, setExporting] = useState(false);
 
   const chronologicalJournals = useMemo(() => {
     return [...journals].sort((a, b) => a.date.localeCompare(b.date));
@@ -69,15 +65,6 @@ export function DocumentationHub({
     return gallery.filter((g) => g.location === locationFilter);
   }, [gallery, locationFilter]);
 
-  async function handleExportDocx() {
-    setExporting(true);
-    try {
-      await downloadDailyLogbookDocx(settings, journals);
-    } finally {
-      setExporting(false);
-    }
-  }
-
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-4 border-b border-line pb-5 lg:flex-row lg:items-center lg:justify-between">
@@ -92,19 +79,19 @@ export function DocumentationHub({
             }`}
           >
             <Notebook size={17} />
-            <span>Jurnal Harian ({journals.length})</span>
+            <span>Cerita Harian ({journals.length})</span>
           </button>
           <button
             type="button"
-            onClick={() => setTab("logbook")}
+            onClick={() => setTab("linimasa")}
             className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
-              tab === "logbook"
+              tab === "linimasa"
                 ? "bg-maroon text-paper"
                 : "border border-line bg-surface text-ink-muted hover:text-ink"
             }`}
           >
-            <Table size={17} />
-            <span>Logbook Harian (LPPM)</span>
+            <ClockCounterClockwise size={17} />
+            <span>Linimasa Harian</span>
           </button>
           <button
             type="button"
@@ -135,26 +122,6 @@ export function DocumentationHub({
               ))}
             </select>
           </label>
-        ) : tab === "logbook" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={handleExportDocx}
-              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-maroon px-4 text-xs font-semibold text-paper transition-colors hover:bg-maroon-soft disabled:opacity-60"
-            >
-              <FileDoc size={16} weight="bold" />
-              <span>{exporting ? "Menyiapkan..." : "Unduh Word (.docx)"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-ink hover:border-maroon hover:text-maroon"
-            >
-              <Printer size={16} />
-              <span>Cetak / PDF</span>
-            </button>
-          </div>
         ) : null}
       </div>
 
@@ -162,11 +129,11 @@ export function DocumentationHub({
         journals.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-12 text-center">
             <p className="font-display text-xl font-semibold text-ink">
-              Belum ada catatan jurnal harian
+              Belum ada catatan cerita harian
             </p>
             <p className="mt-2 text-sm text-ink-muted">
-              Catatan kegiatan harian akan diterbitkan oleh pengurus melalui
-              Portal Admin sejak tahap Pra-KKN hingga selesai.
+              Catatan kegiatan harian akan diterbitkan oleh pengurus selama masa
+              pengabdian di {settings.villageName}.
             </p>
           </div>
         ) : (
@@ -233,92 +200,65 @@ export function DocumentationHub({
             ))}
           </div>
         )
-      ) : tab === "logbook" ? (
-        /* OFFICIAL LPPM DAILY LOGBOOK SHEET */
-        <div className="mx-auto max-w-4xl rounded-2xl border border-line bg-surface p-6 shadow-2xs sm:p-10">
-          <h2 className="text-center font-display text-xl font-bold tracking-wide text-ink sm:text-2xl">
-            KEGIATAN HARIAN KELOMPOK
-          </h2>
+      ) : tab === "linimasa" ? (
+        /* NON-FORMAL WARM EDITORIAL DAILY TIMELINE */
+        <div className="mx-auto max-w-4xl space-y-6">
+          <div className="border-b border-line pb-4">
+            <h2 className="font-display text-2xl font-semibold text-ink">
+              Jejak Harian KKN 111 di {settings.villageName}
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Catatan kronologis aktivitas tim dari hari ke hari ({settings.scheduleLabel}).
+            </p>
+          </div>
 
-          <dl className="mt-6 max-w-md space-y-1.5 text-sm">
-            {[
-              ["Kelompok", "111"],
-              ["Desa", settings.villageName.replace(/^Desa\s+/i, "")],
-              ["Kecamatan", settings.districtName.replace(/^Kecamatan\s+/i, "")],
-              ["Kabupaten", settings.regencyName.replace(/^Kabupaten\s+/i, "")],
-              ["Tema", settings.themeName || "Belum ditentukan"],
-            ].map(([label, val]) => (
-              <div key={label} className="grid grid-cols-12">
-                <dt className="col-span-4 text-ink-muted">{label}</dt>
-                <dd className="col-span-8 font-medium text-ink">: {val}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <div className="mt-6 overflow-x-auto">
-            <table className="w-full border-collapse border border-ink/60 text-left text-sm">
-              <thead>
-                <tr className="bg-paper/70">
-                  <th className="w-56 border border-ink/60 px-4 py-3 text-center font-semibold text-ink">
-                    Hari / Tanggal
-                  </th>
-                  <th className="border border-ink/60 px-4 py-3 text-center font-semibold text-ink">
-                    Uraian Tentang Kegiatan
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {chronologicalJournals.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={2}
-                      className="border border-ink/60 px-4 py-6 text-center text-ink-muted"
-                    >
-                      Belum ada catatan kegiatan harian. Tambahkan dari Admin
-                      Dashboard menu Jurnal Harian.
-                    </td>
-                  </tr>
-                ) : (
-                  chronologicalJournals.map((entry) => (
-                    <tr key={entry.id}>
-                      <td className="border border-ink/60 px-4 py-3.5 align-top font-medium text-ink">
+          {chronologicalJournals.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center text-sm text-ink-muted">
+              Belum ada jejak kegiatan yang tercatat.
+            </div>
+          ) : (
+            <ol className="relative space-y-6 border-l border-maroon/25 pl-6 sm:pl-8">
+              {chronologicalJournals.map((entry, idx) => (
+                <li key={entry.id} className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 -left-[29px] flex h-3 w-3 rounded-full border-2 border-paper bg-maroon sm:-left-[37px]"
+                  />
+                  <article className="rounded-2xl border border-line bg-surface/95 p-5 backdrop-blur-xs sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                      <span className="font-semibold text-maroon">
                         {formatDayDateId(entry.date)}
-                      </td>
-                      <td className="border border-ink/60 px-4 py-3.5 align-top">
-                        <p className="font-semibold text-ink">{entry.title}</p>
-                        <p className="mt-1 whitespace-pre-line leading-relaxed text-ink-muted">
+                      </span>
+                      <span>
+                        {entry.location} &mdash; Catatan #{idx + 1}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-col gap-4 sm:flex-row sm:items-start">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-display text-xl font-semibold text-ink">
+                          {entry.title}
+                        </h3>
+                        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-muted">
                           {entry.content || entry.summary}
                         </p>
-                      </td>
-                    </tr>
-                  ))
-                )}
-
-                <tr>
-                  <td colSpan={2} className="border border-ink/60 px-5 py-5">
-                    <p className="text-sm text-ink">
-                      Diperiksa oleh Pembimbing, tanggal : …………………………………
-                    </p>
-                    <p className="mt-3 text-sm text-ink">
-                      Komentar atau saran tentang kegiatan yang dilaksanakan :
-                    </p>
-                    <div className="mt-2 h-16 border-b border-dashed border-line-strong" />
-                    <p className="mt-5 text-sm text-ink">
-                      Tanda tangan Pembimbing :
-                    </p>
-                    <div className="mt-14">
-                      <p className="font-semibold text-ink">
-                        {settings.dplShortName || settings.dplName}
-                      </p>
-                      <p className="font-mono-num text-xs text-ink-muted">
-                        NIP. {settings.dplNip}
-                      </p>
+                        <p className="mt-3 text-xs text-ink-muted">
+                          Dokumentasi oleh {entry.author}
+                        </p>
+                      </div>
+                      {entry.coverImage ? (
+                        <img
+                          src={entry.coverImage}
+                          alt={entry.title}
+                          className="h-28 w-full shrink-0 rounded-xl object-cover sm:w-36"
+                        />
+                      ) : null}
                     </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+                  </article>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
       ) : filteredGallery.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-12 text-center">

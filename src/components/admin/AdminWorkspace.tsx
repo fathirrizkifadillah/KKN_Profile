@@ -309,6 +309,7 @@ export function AdminWorkspace({
 
           {tab === "proker" ? (
             <AdminProkerTab
+              settings={db.settings}
               items={db.proker}
               onChange={(proker) => setDb((prev) => ({ ...prev, proker }))}
               onNotify={notify}
@@ -317,6 +318,7 @@ export function AdminWorkspace({
 
           {tab === "journals" ? (
             <AdminJournalsTab
+              settings={db.settings}
               items={db.journals}
               onChange={(journals) => setDb((prev) => ({ ...prev, journals }))}
               onNotify={notify}
