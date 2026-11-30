@@ -335,7 +335,8 @@ export function AdminSettingsTab({
           </div>
           <div className="flex gap-2">
             <input
-              type="url"
+              type="text"
+              inputMode="url"
               value={form.poskoMapUrl ?? ""}
               onChange={(e) => handlePoskoMapChange(e.target.value)}
               placeholder="Tempel pin Google Maps (https://maps.app.goo.gl/... atau https://www.google.com/maps/...)"

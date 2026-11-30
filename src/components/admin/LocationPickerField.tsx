@@ -5,13 +5,13 @@ import { ArrowSquareOut, Link as LinkIcon, MapPin } from "@phosphor-icons/react"
 import {
   buildGoogleMapsSearchUrl,
   extractPlaceFromMapsUrl,
-  formatLocationValue,
   GENERAL_LOCATIONS,
   isOnlineLocation,
   isPresetLocation,
   isShortMapsUrl,
-  parseLocation,
+  joinLocationRaw,
   sanitizeMapsUrl,
+  splitLocationRaw,
 } from "@/lib/location";
 import { MUNCANG_LOCATIONS } from "@/lib/seed-data";
 
@@ -26,16 +26,17 @@ export function LocationPickerField({
   onChange: (nextValue: string) => void;
   placeholder?: string;
 }) {
-  const parsed = parseLocation(value);
+  const parsed = splitLocationRaw(value);
+  const validMapHref = sanitizeMapsUrl(parsed.mapUrl);
   const [resolving, setResolving] = useState(false);
   const [detectedPlace, setDetectedPlace] = useState("");
 
   const selectValue = isPresetLocation(parsed.label)
-    ? parsed.label
+    ? parsed.label.trim()
     : "__custom__";
 
   function updateParts(nextLabel: string, nextMapUrl: string) {
-    onChange(formatLocationValue(nextLabel, nextMapUrl));
+    onChange(joinLocationRaw(nextLabel, nextMapUrl));
   }
 
   async function handleMapUrlChange(rawUrl: string) {
@@ -91,16 +92,16 @@ export function LocationPickerField({
     <div className="space-y-2.5 md:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="block text-xs font-semibold text-ink">{label}</label>
-        {parsed.label && !isOnlineLocation(parsed.label) ? (
+        {parsed.label.trim() && !isOnlineLocation(parsed.label) ? (
           <a
-            href={parsed.mapUrl || buildGoogleMapsSearchUrl(parsed.label)}
+            href={validMapHref || buildGoogleMapsSearchUrl(parsed.label)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-[11px] font-medium text-maroon hover:underline"
           >
             <MapPin size={13} />
             <span>
-              {parsed.mapUrl ? "Lihat pin Google Maps" : "Cari lokasi di Google Maps"}
+              {validMapHref ? "Lihat pin Google Maps" : "Cari lokasi di Google Maps"}
             </span>
             <ArrowSquareOut size={12} />
           </a>
@@ -162,7 +163,8 @@ export function LocationPickerField({
             className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted"
           />
           <input
-            type="url"
+            type="text"
+            inputMode="url"
             value={parsed.mapUrl}
             onChange={(e) => handleMapUrlChange(e.target.value)}
             placeholder="Tempel link Google Maps (opsional — mis. https://maps.app.goo.gl/...)"

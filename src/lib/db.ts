@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
+import { normalizeLocationValue } from "@/lib/location";
 import { INITIAL_DB } from "@/lib/seed-data";
 import { isSupabaseAdminConfigured, isSupabaseConfigured } from "@/lib/supabase/config";
 import { createServerSupabase, createServiceSupabase } from "@/lib/supabase/server";
@@ -490,6 +491,7 @@ export async function upsertProker(
 ): Promise<ProgramKerja> {
   const item: ProgramKerja = {
     ...input,
+    targetLocation: normalizeLocationValue(input.targetLocation) || "Desa Muncang",
     id: input.id && input.id.trim() ? input.id : createId("pk"),
     createdAt: input.createdAt || new Date().toISOString().slice(0, 10),
   };
@@ -546,6 +548,7 @@ export async function upsertJournal(
 ): Promise<JournalEntry> {
   const item: JournalEntry = {
     ...input,
+    location: normalizeLocationValue(input.location) || "Desa Muncang",
     id: input.id && input.id.trim() ? input.id : createId("jr"),
     createdAt: input.createdAt || new Date().toISOString().slice(0, 10),
   };
@@ -596,6 +599,7 @@ export async function upsertGalleryItem(
 ): Promise<GalleryItem> {
   const item: GalleryItem = {
     ...input,
+    location: normalizeLocationValue(input.location) || "Desa Muncang",
     id: input.id && input.id.trim() ? input.id : createId("gl"),
     createdAt: input.createdAt || new Date().toISOString().slice(0, 10),
   };

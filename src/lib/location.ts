@@ -34,16 +34,32 @@ export function sanitizeMapsUrl(raw: string): string {
   }
 }
 
-export function parseLocation(raw?: string | null): ParsedLocation {
-  const text = (raw ?? "").trim();
+export function splitLocationRaw(raw?: string | null): ParsedLocation {
+  const text = raw ?? "";
   if (!text) return { label: "", mapUrl: "" };
-  const idx = text.indexOf(MAP_MARKER);
+  const idx = text.lastIndexOf(MAP_MARKER);
   if (idx === -1) {
     return { label: text, mapUrl: "" };
   }
-  const label = text.slice(0, idx).trim();
-  const mapUrl = sanitizeMapsUrl(text.slice(idx + MAP_MARKER.length).trim());
-  return { label: label || "Lokasi Tersemat", mapUrl };
+  return {
+    label: text.slice(0, idx),
+    mapUrl: text.slice(idx + MAP_MARKER.length),
+  };
+}
+
+export function joinLocationRaw(label: string, mapUrl?: string): string {
+  const safeLabel = label.replaceAll(MAP_MARKER, " ");
+  const safeUrl = mapUrl ?? "";
+  if (!safeUrl) return safeLabel;
+  return `${safeLabel}${MAP_MARKER}${safeUrl}`;
+}
+
+export function parseLocation(raw?: string | null): ParsedLocation {
+  const { label, mapUrl } = splitLocationRaw(raw);
+  const cleanLabel = label.trim();
+  const cleanUrl = sanitizeMapsUrl(mapUrl);
+  if (!cleanLabel && !cleanUrl) return { label: "", mapUrl: "" };
+  return { label: cleanLabel || "Lokasi Tersemat", mapUrl: cleanUrl };
 }
 
 export function formatLocationValue(label: string, mapUrl?: string): string {
@@ -51,6 +67,11 @@ export function formatLocationValue(label: string, mapUrl?: string): string {
   const cleanUrl = sanitizeMapsUrl((mapUrl ?? "").trim());
   if (!cleanUrl) return cleanLabel;
   return `${cleanLabel || "Lokasi Tersemat"}${MAP_MARKER}${cleanUrl}`;
+}
+
+export function normalizeLocationValue(raw?: string | null): string {
+  const { label, mapUrl } = splitLocationRaw(raw);
+  return formatLocationValue(label, mapUrl);
 }
 
 export function isPresetLocation(label: string): boolean {
