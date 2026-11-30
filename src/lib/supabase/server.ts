@@ -2,6 +2,9 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 
+const noStoreFetch = (input: RequestInfo | URL, init?: RequestInit) =>
+  fetch(input, { ...init, cache: "no-store" });
+
 export async function createServerSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -13,6 +16,9 @@ export async function createServerSupabase() {
   const cookieStore = await cookies();
 
   return createServerClient(url, anonKey, {
+    global: {
+      fetch: noStoreFetch,
+    },
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -45,6 +51,9 @@ export function createServiceSupabase() {
   }
 
   return createSupabaseClient(url, serviceKey, {
+    global: {
+      fetch: noStoreFetch,
+    },
     auth: {
       persistSession: false,
       autoRefreshToken: false,

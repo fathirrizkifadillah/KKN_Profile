@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowUpRight,
   CalendarBlank,
   ClockCounterClockwise,
   Images,
@@ -11,6 +12,8 @@ import {
   Notebook,
   X,
 } from "@phosphor-icons/react";
+import { LocationLink } from "@/components/LocationLink";
+import { parseLocation } from "@/lib/location";
 import type { GalleryItem, JournalEntry, SiteSettings } from "@/types/kkn";
 
 function formatDateId(dateStr: string): string {
@@ -73,14 +76,16 @@ export function DocumentationHub({
   const locations = useMemo(() => {
     const set = new Set<string>();
     gallery.forEach((g) => {
-      if (g.location) set.add(g.location);
+      const loc = parseLocation(g.location).label;
+      if (loc) set.add(loc);
     });
     return ["Semua", ...Array.from(set)];
   }, [gallery]);
 
   const filteredGallery = useMemo(() => {
     return gallery.filter((g) => {
-      if (locationFilter !== "Semua" && g.location !== locationFilter) {
+      const loc = parseLocation(g.location).label;
+      if (locationFilter !== "Semua" && loc !== locationFilter) {
         return false;
       }
       if (phaseFilter === "Semua") return true;
@@ -103,7 +108,7 @@ export function DocumentationHub({
             }`}
           >
             <Notebook size={17} />
-            <span>Cerita Harian ({journals.length})</span>
+            <span>Cerita Harian ({filteredJournals.length})</span>
           </button>
           <button
             type="button"
@@ -127,7 +132,7 @@ export function DocumentationHub({
             }`}
           >
             <Images size={17} />
-            <span>Galeri Foto ({gallery.length})</span>
+            <span>Galeri Foto ({filteredGallery.length})</span>
           </button>
         </div>
 
@@ -179,11 +184,14 @@ export function DocumentationHub({
         filteredJournals.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-12 text-center">
             <p className="font-display text-xl font-semibold text-ink">
-              Belum ada catatan pada babak {phaseFilter}
+              {journals.length === 0
+                ? "Belum ada cerita harian"
+                : `Belum ada catatan pada babak ${phaseFilter}`}
             </p>
             <p className="mt-2 text-sm text-ink-muted">
-              Pilih filter lain atau tambahkan catatan baru melalui Portal Admin
-              Pengurus.
+              {journals.length === 0
+                ? "Catatan kegiatan harian akan tampil di sini setelah ditambahkan melalui Portal Admin Pengurus."
+                : "Pilih filter lain atau tambahkan catatan baru melalui Portal Admin Pengurus."}
             </p>
           </div>
         ) : (
@@ -218,10 +226,7 @@ export function DocumentationHub({
                           <CalendarBlank size={14} />
                           {formatDateId(entry.date)}
                         </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <MapPin size={14} />
-                          {entry.location}
-                        </span>
+                        <LocationLink rawLocation={entry.location} />
                       </div>
 
                       <h2 className="mt-3 font-display text-2xl font-semibold text-ink">
@@ -279,8 +284,9 @@ export function DocumentationHub({
                       <span className="font-semibold text-maroon">
                         {formatDayDateId(entry.date)}
                       </span>
-                      <span>
-                        {entry.location} &mdash; Catatan #{idx + 1}
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <LocationLink rawLocation={entry.location} showIcon={false} />
+                        <span>&mdash; Catatan #{idx + 1}</span>
                       </span>
                     </div>
 
@@ -313,11 +319,14 @@ export function DocumentationHub({
       ) : filteredGallery.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-12 text-center">
           <p className="font-display text-xl font-semibold text-ink">
-            Belum ada foto untuk wilayah ini
+            {gallery.length === 0
+              ? "Belum ada foto di galeri"
+              : "Belum ada foto pada filter ini"}
           </p>
           <p className="mt-2 text-sm text-ink-muted">
-            Pilih wilayah lain atau tambahkan dokumentasi foto baru dari Portal
-            Admin.
+            {gallery.length === 0
+              ? "Dokumentasi foto kegiatan dapat ditambahkan melalui Portal Admin Pengurus."
+              : "Pilih babak atau wilayah lain, atau tambahkan foto baru dari Portal Admin."}
           </p>
         </div>
       ) : (
@@ -344,9 +353,11 @@ export function DocumentationHub({
               </button>
               <figcaption className="p-5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-sage-deep">
-                    {item.location}
-                  </span>
+                  <LocationLink
+                    rawLocation={item.location}
+                    showIcon={false}
+                    className="font-medium text-sage-deep"
+                  />
                   <span className="text-ink-muted">
                     {formatDateId(item.takenDate)}
                   </span>
@@ -386,10 +397,15 @@ export function DocumentationHub({
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-xs font-medium text-sage-deep">
-                    {activeJournal.category} &mdash;{" "}
-                    {formatDateId(activeJournal.date)} &mdash;{" "}
-                    {activeJournal.location}
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-sage-deep">
+                    <span>
+                      {activeJournal.category} &mdash;{" "}
+                      {formatDateId(activeJournal.date)} &mdash;
+                    </span>
+                    <LocationLink
+                      rawLocation={activeJournal.location}
+                      showIcon={false}
+                    />
                   </p>
                   <h3
                     id="journal-modal-title"
@@ -467,10 +483,30 @@ export function DocumentationHub({
                 </button>
               </div>
               <div className="p-5 sm:p-6">
-                <p className="text-xs font-medium text-sage-deep">
-                  {activePhoto.location} &mdash; {activePhoto.category} &mdash;{" "}
-                  {formatDateId(activePhoto.takenDate)}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-sage-deep">
+                    <LocationLink
+                      rawLocation={activePhoto.location}
+                      showIcon={false}
+                    />
+                    <span>
+                      &mdash; {activePhoto.category} &mdash;{" "}
+                      {formatDateId(activePhoto.takenDate)}
+                    </span>
+                  </p>
+                  {parseLocation(activePhoto.location).mapUrl ? (
+                    <a
+                      href={parseLocation(activePhoto.location).mapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full border border-maroon/25 bg-maroon-tint/50 px-3 py-1 text-[11px] font-semibold text-maroon hover:bg-maroon hover:text-paper"
+                    >
+                      <MapPin size={13} />
+                      <span>Buka Google Maps</span>
+                      <ArrowUpRight size={12} weight="bold" />
+                    </a>
+                  ) : null}
+                </div>
                 <h3
                   id="photo-modal-title"
                   className="mt-1 font-display text-xl font-semibold text-ink"

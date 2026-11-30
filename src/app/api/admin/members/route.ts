@@ -1,7 +1,7 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { deleteMember, upsertMember } from "@/lib/db";
+import { revalidateAllSitePaths } from "@/lib/revalidate";
 import type { Member } from "@/types/kkn";
 
 export async function POST(request: Request) {
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Omit<Member, "id"> & { id?: string };
     const saved = await upsertMember(body);
-    revalidatePath("/", "layout");
+    revalidateAllSitePaths();
     return NextResponse.json({ ok: true, data: saved });
   } catch (err) {
     return NextResponse.json(
@@ -37,7 +37,7 @@ export async function DELETE(request: Request) {
 
   try {
     await deleteMember(id);
-    revalidatePath("/", "layout");
+    revalidateAllSitePaths();
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(

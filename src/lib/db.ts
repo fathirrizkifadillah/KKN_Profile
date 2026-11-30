@@ -252,7 +252,7 @@ export async function getDatabase(): Promise<KknDatabase> {
     const fallback = cloneInitialDb();
 
     const members: Member[] =
-      membersRes.data && membersRes.data.length > 0
+      !membersRes.error && Array.isArray(membersRes.data)
         ? membersRes.data.map((row) => ({
             id: row.id,
             order: row.sort_order ?? 0,
@@ -268,7 +268,7 @@ export async function getDatabase(): Promise<KknDatabase> {
         : fallback.members;
 
     const proker: ProgramKerja[] =
-      prokerRes.data && prokerRes.data.length > 0
+      !prokerRes.error && Array.isArray(prokerRes.data)
         ? prokerRes.data.map((row) => ({
             id: row.id,
             title: row.title,
@@ -291,7 +291,7 @@ export async function getDatabase(): Promise<KknDatabase> {
         : fallback.proker;
 
     const journals: JournalEntry[] =
-      journalsRes.data && journalsRes.data.length > 0
+      !journalsRes.error && Array.isArray(journalsRes.data)
         ? journalsRes.data.map((row) => ({
             id: row.id,
             title: row.title,
@@ -307,7 +307,7 @@ export async function getDatabase(): Promise<KknDatabase> {
         : fallback.journals;
 
     const gallery: GalleryItem[] =
-      galleryRes.data && galleryRes.data.length > 0
+      !galleryRes.error && Array.isArray(galleryRes.data)
         ? galleryRes.data.map((row) => ({
             id: row.id,
             title: row.title,
@@ -321,7 +321,7 @@ export async function getDatabase(): Promise<KknDatabase> {
         : fallback.gallery;
 
     const reports: ReportDoc[] =
-      reportsRes.data && reportsRes.data.length > 0
+      !reportsRes.error && Array.isArray(reportsRes.data)
         ? reportsRes.data.map((row) => ({
             id: row.id,
             title: row.title,
@@ -336,7 +336,7 @@ export async function getDatabase(): Promise<KknDatabase> {
         : fallback.reports;
 
     const weeklyReports: WeeklyReport[] =
-      weeklyRes.data && weeklyRes.data.length > 0
+      !weeklyRes.error && Array.isArray(weeklyRes.data) && weeklyRes.data.length > 0
         ? ensurePraKknWeekly(
             weeklyRes.data.map((row) => ({
               id: row.id,

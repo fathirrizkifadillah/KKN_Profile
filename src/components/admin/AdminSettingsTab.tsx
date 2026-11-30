@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { FloppyDisk } from "@phosphor-icons/react";
+import { ArrowSquareOut, FloppyDisk } from "@phosphor-icons/react";
+import {
+  buildGoogleMapsSearchUrl,
+  isShortMapsUrl,
+  sanitizeMapsUrl,
+} from "@/lib/location";
 import { formatScheduleRange } from "@/lib/schedule";
 import type { KknPhase, SiteSettings } from "@/types/kkn";
 
@@ -16,6 +21,31 @@ export function AdminSettingsTab({
 }) {
   const [form, setForm] = useState<SiteSettings>(settings);
   const [saving, setSaving] = useState(false);
+  const [resolvingMap, setResolvingMap] = useState(false);
+
+  async function handlePoskoMapChange(raw: string) {
+    setForm((prev) => ({ ...prev, poskoMapUrl: raw }));
+    const cleaned = sanitizeMapsUrl(raw);
+    if (!cleaned || !isShortMapsUrl(cleaned)) return;
+    setResolvingMap(true);
+    try {
+      const res = await fetch("/api/admin/maps-resolve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: cleaned }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { resolvedUrl?: string };
+        if (json.resolvedUrl) {
+          setForm((prev) => ({ ...prev, poskoMapUrl: json.resolvedUrl }));
+        }
+      }
+    } catch {
+      // Keep pasted link intact
+    } finally {
+      setResolvingMap(false);
+    }
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -281,6 +311,51 @@ export function AdminSettingsTab({
             onChange={(e) => setForm({ ...form, poskoNote: e.target.value })}
             className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
           />
+        </div>
+
+        <div className="space-y-1.5 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="block text-sm font-medium text-ink">
+              Tautan Google Maps Posko / Lokasi (opsional — tampil di halaman Kontak)
+            </label>
+            <a
+              href={
+                form.poskoMapUrl
+                  ? sanitizeMapsUrl(form.poskoMapUrl) ||
+                    buildGoogleMapsSearchUrl(form.poskoAddress)
+                  : buildGoogleMapsSearchUrl(form.poskoAddress)
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-maroon hover:underline"
+            >
+              <span>Buka Google Maps</span>
+              <ArrowSquareOut size={13} />
+            </a>
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="url"
+              value={form.poskoMapUrl ?? ""}
+              onChange={(e) => handlePoskoMapChange(e.target.value)}
+              placeholder="Tempel pin Google Maps (https://maps.app.goo.gl/... atau https://www.google.com/maps/...)"
+              className="h-10 flex-1 rounded-xl border border-line bg-surface px-3 text-sm"
+            />
+            {form.poskoMapUrl ? (
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, poskoMapUrl: "" })}
+                className="h-10 cursor-pointer rounded-xl border border-line bg-surface px-3 text-xs text-ink-muted hover:text-red-700"
+              >
+                Reset
+              </button>
+            ) : null}
+          </div>
+          {resolvingMap ? (
+            <p className="text-xs text-ink-muted">
+              Menghubungkan pin Google Maps...
+            </p>
+          ) : null}
         </div>
 
         <div className="space-y-1.5">

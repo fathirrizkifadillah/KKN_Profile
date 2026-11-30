@@ -7,6 +7,7 @@ import {
   UsersThree,
 } from "@phosphor-icons/react/dist/ssr";
 import { LogoPhilosophyExplorer } from "@/components/LogoPhilosophyExplorer";
+import { LocationLink } from "@/components/LocationLink";
 import { HeritageMarquee } from "@/components/motion/HeritageMarquee";
 import { InteractiveCollage } from "@/components/motion/InteractiveCollage";
 import { ScrollReveal, SpringCard } from "@/components/motion/ScrollReveal";
@@ -285,36 +286,42 @@ export default async function HomePage() {
             </div>
 
             <div className="mt-5 space-y-4">
-              {proker.slice(0, 3).map((item) => (
-                <SpringCard
-                  key={item.id}
-                  className="rounded-2xl border border-line bg-surface/92 p-5 backdrop-blur-xs"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-maroon">
-                      {item.status}
-                    </span>
-                    <span className="text-ink-muted">{item.division}</span>
-                  </div>
-                  <h3 className="mt-2 font-display text-lg font-semibold text-ink">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
-                    {item.summary}
-                  </p>
-                  <div className="mt-4 flex items-center gap-3">
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-paper-deep">
-                      <div
-                        className="h-full rounded-full bg-sage"
-                        style={{ width: `${item.progress}%` }}
-                      />
+              {proker.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-line-strong bg-surface/80 p-8 text-center text-sm text-ink-muted">
+                  Belum ada agenda program kerja yang dipublikasikan.
+                </div>
+              ) : (
+                proker.slice(0, 3).map((item) => (
+                  <SpringCard
+                    key={item.id}
+                    className="rounded-2xl border border-line bg-surface/92 p-5 backdrop-blur-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-maroon">
+                        {item.status}
+                      </span>
+                      <span className="text-ink-muted">{item.division}</span>
                     </div>
-                    <span className="font-mono-num text-xs font-medium text-ink">
-                      {item.progress}%
-                    </span>
-                  </div>
-                </SpringCard>
-              ))}
+                    <h3 className="mt-2 font-display text-lg font-semibold text-ink">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                      {item.summary}
+                    </p>
+                    <div className="mt-4 flex items-center gap-3">
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-paper-deep">
+                        <div
+                          className="h-full rounded-full bg-sage"
+                          style={{ width: `${item.progress}%` }}
+                        />
+                      </div>
+                      <span className="font-mono-num text-xs font-medium text-ink">
+                        {item.progress}%
+                      </span>
+                    </div>
+                  </SpringCard>
+                ))
+              )}
             </div>
           </div>
 
@@ -336,24 +343,30 @@ export default async function HomePage() {
               </Link>
             </div>
 
-            <div className="mt-5 divide-y divide-line rounded-2xl border border-line bg-surface/92 px-5 backdrop-blur-xs">
-              {journals.slice(0, 2).map((j) => (
-                <article key={j.id} className="py-5">
-                  <div className="flex items-center gap-2 text-xs text-ink-muted">
-                    <CalendarBlank size={14} />
-                    <span>{j.date}</span>
-                    <span>&mdash;</span>
-                    <span>{j.location}</span>
-                  </div>
-                  <h3 className="mt-1.5 font-display text-lg font-semibold text-ink">
-                    {j.title}
-                  </h3>
-                  <p className="mt-1 text-sm leading-relaxed text-ink-muted">
-                    {j.summary}
-                  </p>
-                </article>
-              ))}
-            </div>
+            {journals.length === 0 ? (
+              <div className="mt-5 rounded-2xl border border-dashed border-line-strong bg-surface/80 p-8 text-center text-sm text-ink-muted">
+                Belum ada catatan jurnal terbaru yang diterbitkan.
+              </div>
+            ) : (
+              <div className="mt-5 divide-y divide-line rounded-2xl border border-line bg-surface/92 px-5 backdrop-blur-xs">
+                {journals.slice(0, 2).map((j) => (
+                  <article key={j.id} className="py-5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                      <CalendarBlank size={14} />
+                      <span>{j.date}</span>
+                      <span>&mdash;</span>
+                      <LocationLink rawLocation={j.location} showIcon={false} />
+                    </div>
+                    <h3 className="mt-1.5 font-display text-lg font-semibold text-ink">
+                      {j.title}
+                    </h3>
+                    <p className="mt-1 text-sm leading-relaxed text-ink-muted">
+                      {j.summary}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            )}
 
             {gallery.length > 0 ? (
               <div className="mt-4 grid grid-cols-3 gap-3">

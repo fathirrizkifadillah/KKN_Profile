@@ -1,7 +1,7 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { upsertWeeklyReport } from "@/lib/db";
+import { revalidateAllSitePaths } from "@/lib/revalidate";
 import type { WeeklyReport } from "@/types/kkn";
 
 export async function POST(request: Request) {
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
       updatedAt?: string;
     };
     const saved = await upsertWeeklyReport(body);
-    revalidatePath("/", "layout");
+    revalidateAllSitePaths();
     return NextResponse.json({ ok: true, data: saved });
   } catch (err) {
     return NextResponse.json(

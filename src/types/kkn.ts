@@ -69,6 +69,7 @@ export interface SiteSettings {
   regencyName: string;
   provinceName: string;
   poskoAddress: string;
+  poskoMapUrl?: string;
   poskoNote: string;
   email: string;
   instagramHandle: string;

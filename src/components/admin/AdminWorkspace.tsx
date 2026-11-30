@@ -77,6 +77,11 @@ export function AdminWorkspace({
     }, 3500);
   }
 
+  function commitDb(updater: (prev: KknDatabase) => KknDatabase) {
+    setDb(updater);
+    router.refresh();
+  }
+
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/admin/login");
@@ -286,7 +291,7 @@ export function AdminWorkspace({
           {tab === "settings" ? (
             <AdminSettingsTab
               settings={db.settings}
-              onSaved={(settings) => setDb((prev) => ({ ...prev, settings }))}
+              onSaved={(settings) => commitDb((prev) => ({ ...prev, settings }))}
               onNotify={notify}
             />
           ) : null}
@@ -294,7 +299,7 @@ export function AdminWorkspace({
           {tab === "members" ? (
             <AdminMembersTab
               members={db.members}
-              onChange={(members) => setDb((prev) => ({ ...prev, members }))}
+              onChange={(members) => commitDb((prev) => ({ ...prev, members }))}
               onNotify={notify}
             />
           ) : null}
@@ -302,7 +307,7 @@ export function AdminWorkspace({
           {tab === "village" ? (
             <AdminVillageTab
               village={db.village}
-              onSaved={(village) => setDb((prev) => ({ ...prev, village }))}
+              onSaved={(village) => commitDb((prev) => ({ ...prev, village }))}
               onNotify={notify}
             />
           ) : null}
@@ -311,7 +316,7 @@ export function AdminWorkspace({
             <AdminProkerTab
               settings={db.settings}
               items={db.proker}
-              onChange={(proker) => setDb((prev) => ({ ...prev, proker }))}
+              onChange={(proker) => commitDb((prev) => ({ ...prev, proker }))}
               onNotify={notify}
             />
           ) : null}
@@ -320,7 +325,7 @@ export function AdminWorkspace({
             <AdminJournalsTab
               settings={db.settings}
               items={db.journals}
-              onChange={(journals) => setDb((prev) => ({ ...prev, journals }))}
+              onChange={(journals) => commitDb((prev) => ({ ...prev, journals }))}
               onNotify={notify}
             />
           ) : null}
@@ -328,7 +333,7 @@ export function AdminWorkspace({
           {tab === "gallery" ? (
             <AdminGalleryTab
               items={db.gallery}
-              onChange={(gallery) => setDb((prev) => ({ ...prev, gallery }))}
+              onChange={(gallery) => commitDb((prev) => ({ ...prev, gallery }))}
               onNotify={notify}
             />
           ) : null}
@@ -338,7 +343,7 @@ export function AdminWorkspace({
               settings={db.settings}
               items={db.weeklyReports}
               onChange={(weeklyReports) =>
-                setDb((prev) => ({ ...prev, weeklyReports }))
+                commitDb((prev) => ({ ...prev, weeklyReports }))
               }
               onNotify={notify}
             />
@@ -347,7 +352,7 @@ export function AdminWorkspace({
           {tab === "reports" ? (
             <AdminReportsTab
               items={db.reports}
-              onChange={(reports) => setDb((prev) => ({ ...prev, reports }))}
+              onChange={(reports) => commitDb((prev) => ({ ...prev, reports }))}
               onNotify={notify}
             />
           ) : null}

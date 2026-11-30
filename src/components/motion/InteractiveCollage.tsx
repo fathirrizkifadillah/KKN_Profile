@@ -1,13 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CaretLeft,
   CaretRight,
+  Images,
   MagnifyingGlassPlus,
   X,
 } from "@phosphor-icons/react";
+import { parseLocation } from "@/lib/location";
 import type { GalleryItem } from "@/types/kkn";
 
 interface SlidePhoto {
@@ -17,30 +20,6 @@ interface SlidePhoto {
   label: string;
   sublabel: string;
 }
-
-const DEFAULT_PHOTOS: SlidePhoto[] = [
-  {
-    id: "muncang-1",
-    src: "/images/muncang/pemandangan-1.jpg",
-    alt: "Sawah dan perbukitan wilayah Desa Muncang",
-    label: "Bentang Alam Priangan Timur",
-    sublabel: "Perbukitan hijau dan aliran Sungai Cilongan, Kecamatan Sodonghilir",
-  },
-  {
-    id: "muncang-2",
-    src: "/images/muncang/pemandangan-2.jpg",
-    alt: "Terasering sawah hijau di Desa Muncang, Sodonghilir",
-    label: "Terasering Sawah Muncang",
-    sublabel: "138,45 Ha lahan sawah lereng pada ketinggian ±481 mdpl",
-  },
-  {
-    id: "muncang-3",
-    src: "/images/muncang/pemandangan-3.jpg",
-    alt: "Jalan pedesaan dan rumah warga Desa Muncang pada sore hari",
-    label: "Suasana Kampung & Jalan Desa",
-    sublabel: "Kehangatan permukiman dan kearifan lokal masyarakat Sunda",
-  },
-];
 
 const AUTO_SLIDE_MS = 3800;
 
@@ -57,21 +36,18 @@ export function InteractiveCollage({
   galleryItems?: GalleryItem[];
 }) {
   const photos = useMemo<SlidePhoto[]>(() => {
-    if (galleryItems.length >= 3) {
-      return galleryItems.slice(0, 8).map((g) => ({
-        id: g.id,
-        src: g.imageUrl,
-        alt: g.title,
-        label: g.title,
-        sublabel: g.caption || g.location,
-      }));
-    }
-    return DEFAULT_PHOTOS;
+    return galleryItems.slice(0, 8).map((g) => ({
+      id: g.id,
+      src: g.imageUrl,
+      alt: g.title,
+      label: g.title,
+      sublabel: g.caption || parseLocation(g.location).label,
+    }));
   }, [galleryItems]);
 
   const total = photos.length;
-  // Start with index 1 centered (just like GAMBAR 2 in center, GAMBAR 1 left, GAMBAR 3 right)
-  const [activeIdx, setActiveIdx] = useState(total >= 2 ? 1 : 0);
+  const [activeIdx, setActiveIdx] = useState(total >= 3 ? 1 : 0);
+  const safeActiveIdx = total > 0 ? activeIdx % total : 0;
   const [isPaused, setIsPaused] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
@@ -86,7 +62,7 @@ export function InteractiveCollage({
 
   // Keyboard navigation in Lightbox
   useEffect(() => {
-    if (lightboxIdx === null) return;
+    if (lightboxIdx === null || total === 0) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") setLightboxIdx(null);
       if (e.key === "ArrowRight") {
@@ -102,12 +78,38 @@ export function InteractiveCollage({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lightboxIdx, total]);
 
+  if (total === 0) {
+    return (
+      <div className="mx-auto flex h-[340px] w-full max-w-md flex-col items-center justify-center rounded-3xl border border-line bg-maroon-grid p-8 text-center text-paper sm:h-[400px]">
+        <img
+          src="/images/logo-kelompok.png"
+          alt="Logo KKN 111 Desa Muncang"
+          className="h-28 w-28 object-contain"
+        />
+        <p className="mt-5 font-display text-2xl font-semibold">
+          KKN 111 Desa Muncang
+        </p>
+        <p className="mt-1.5 text-sm text-paper/80">
+          One Identity, One Purpose, One Journey.
+        </p>
+        <Link
+          href="/dokumentasi"
+          className="mt-6 inline-flex items-center gap-2 rounded-full border border-paper/30 bg-paper/10 px-4 py-2 text-xs font-medium text-paper transition-colors hover:bg-paper/20"
+        >
+          <Images size={15} />
+          <span>Ruang Galeri Dokumentasi</span>
+        </Link>
+      </div>
+    );
+  }
+
   function step(delta: number) {
     setActiveIdx((prev) => (prev + delta + total) % total);
   }
 
-  const activePhoto = photos[activeIdx % total];
-  const lightboxPhoto = lightboxIdx !== null ? photos[lightboxIdx] : null;
+  const activePhoto = photos[safeActiveIdx];
+  const lightboxPhoto =
+    lightboxIdx !== null ? photos[lightboxIdx % total] : null;
 
   return (
     <>
@@ -122,19 +124,21 @@ export function InteractiveCollage({
           className="relative flex h-[340px] w-full items-center justify-center sm:h-[420px]"
         >
           {/* Left Arrow */}
-          <button
-            type="button"
-            onClick={() => step(-1)}
-            aria-label="Geser ke foto sebelumnya"
-            className="absolute left-0 z-40 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-line bg-surface/90 text-maroon shadow-sm backdrop-blur-xs transition-all hover:scale-105 hover:border-maroon hover:bg-maroon hover:text-paper active:scale-95 sm:left-1 sm:h-11 sm:w-11"
-          >
-            <CaretLeft size={20} weight="bold" />
-          </button>
+          {total > 1 ? (
+            <button
+              type="button"
+              onClick={() => step(-1)}
+              aria-label="Geser ke foto sebelumnya"
+              className="absolute left-0 z-40 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-line bg-surface/90 text-maroon shadow-sm backdrop-blur-xs transition-all hover:scale-105 hover:border-maroon hover:bg-maroon hover:text-paper active:scale-95 sm:left-1 sm:h-11 sm:w-11"
+            >
+              <CaretLeft size={20} weight="bold" />
+            </button>
+          ) : null}
 
           {/* Overlapping Sliding Cards */}
           <div className="relative flex h-full w-full items-center justify-center overflow-visible">
             {photos.map((photo, idx) => {
-              const offset = getCircularOffset(idx, activeIdx, total);
+              const offset = getCircularOffset(idx, safeActiveIdx, total);
               const isCenter = offset === 0;
               const isLeft = offset === -1;
               const isRight = offset === 1;
@@ -229,34 +233,38 @@ export function InteractiveCollage({
           </div>
 
           {/* Right Arrow */}
-          <button
-            type="button"
-            onClick={() => step(1)}
-            aria-label="Geser ke foto berikutnya"
-            className="absolute right-0 z-40 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-line bg-surface/90 text-maroon shadow-sm backdrop-blur-xs transition-all hover:scale-105 hover:border-maroon hover:bg-maroon hover:text-paper active:scale-95 sm:right-1 sm:h-11 sm:w-11"
-          >
-            <CaretRight size={20} weight="bold" />
-          </button>
+          {total > 1 ? (
+            <button
+              type="button"
+              onClick={() => step(1)}
+              aria-label="Geser ke foto berikutnya"
+              className="absolute right-0 z-40 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-line bg-surface/90 text-maroon shadow-sm backdrop-blur-xs transition-all hover:scale-105 hover:border-maroon hover:bg-maroon hover:text-paper active:scale-95 sm:right-1 sm:h-11 sm:w-11"
+            >
+              <CaretRight size={20} weight="bold" />
+            </button>
+          ) : null}
         </div>
 
         {/* Caption & Minimal Slide Indicators */}
         <div className="mt-2 flex w-full max-w-md flex-col items-center gap-2 text-center">
-          <div className="flex items-center gap-1.5">
-            {photos.map((p, idx) => {
-              const active = idx === activeIdx;
-              return (
-                <button
-                  key={`dot-${p.id}`}
-                  type="button"
-                  onClick={() => setActiveIdx(idx)}
-                  aria-label={`Pilih foto ${p.label}`}
-                  className={`h-1.5 cursor-pointer rounded-full transition-all duration-300 ${
-                    active ? "w-7 bg-maroon" : "w-2 bg-line-strong hover:bg-maroon/40"
-                  }`}
-                />
-              );
-            })}
-          </div>
+          {total > 1 ? (
+            <div className="flex items-center gap-1.5">
+              {photos.map((p, idx) => {
+                const active = idx === safeActiveIdx;
+                return (
+                  <button
+                    key={`dot-${p.id}`}
+                    type="button"
+                    onClick={() => setActiveIdx(idx)}
+                    aria-label={`Pilih foto ${p.label}`}
+                    className={`h-1.5 cursor-pointer rounded-full transition-all duration-300 ${
+                      active ? "w-7 bg-maroon" : "w-2 bg-line-strong hover:bg-maroon/40"
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          ) : null}
           <p className="text-xs font-medium text-maroon">{activePhoto.label}</p>
           <p className="text-[11px] text-ink-muted">
             Klik foto di tengah untuk membuka ukuran penuh

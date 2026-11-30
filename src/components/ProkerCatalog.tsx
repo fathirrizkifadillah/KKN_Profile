@@ -13,6 +13,8 @@ import {
   User,
   X,
 } from "@phosphor-icons/react";
+import { LocationLink } from "@/components/LocationLink";
+import { parseLocation } from "@/lib/location";
 import { buildKknCalendar, type KknCalendarDay } from "@/lib/schedule";
 import { DIVISIONS } from "@/lib/seed-data";
 import type { ProgramKerja, ProkerStatus } from "@/types/kkn";
@@ -237,7 +239,9 @@ export function ProkerCatalog({
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line-strong bg-surface/90 p-12 text-center">
           <p className="font-display text-xl font-semibold text-ink">
-            Belum ada kegiatan pada filter ini
+            {items.length === 0
+              ? "Belum ada agenda program kerja"
+              : "Belum ada kegiatan pada filter ini"}
           </p>
           <p className="mt-2 text-sm text-ink-muted">
             Daftar kegiatan &amp; jadwal harian dapat ditambahkan kapan saja
@@ -276,7 +280,9 @@ export function ProkerCatalog({
                       </p>
                     </div>
                     <div className="flex items-center justify-between text-xs sm:col-span-3 sm:justify-end sm:gap-3">
-                      <span className="text-ink-muted">{item.targetLocation}</span>
+                      <span className="text-ink-muted">
+                        {parseLocation(item.targetLocation).label || "Lokasi fleksibel"}
+                      </span>
                       <span className="font-semibold text-sage-deep">
                         {item.status}
                       </span>
@@ -558,10 +564,7 @@ export function ProkerCatalog({
 
               <div className="mt-6 space-y-3 border-t border-line pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin size={14} />
-                    {item.targetLocation}
-                  </span>
+                  <LocationLink rawLocation={item.targetLocation} />
                   <span className="inline-flex items-center gap-1.5">
                     <CalendarBlank size={14} />
                     {summarizeDates(
@@ -663,7 +666,10 @@ export function ProkerCatalog({
                   <div>
                     <dt className="text-ink-muted">Lokasi</dt>
                     <dd className="mt-0.5 font-semibold text-ink">
-                      {activeItem.targetLocation}
+                      <LocationLink
+                        rawLocation={activeItem.targetLocation}
+                        showIcon={false}
+                      />
                     </dd>
                   </div>
                 </div>

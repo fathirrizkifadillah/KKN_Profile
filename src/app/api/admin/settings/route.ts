@@ -1,7 +1,7 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { updateSettings } from "@/lib/db";
+import { revalidateAllSitePaths } from "@/lib/revalidate";
 import type { SiteSettings } from "@/types/kkn";
 
 export async function PUT(request: Request) {
@@ -13,7 +13,7 @@ export async function PUT(request: Request) {
   try {
     const body = (await request.json()) as SiteSettings;
     const saved = await updateSettings(body);
-    revalidatePath("/", "layout");
+    revalidateAllSitePaths();
     return NextResponse.json({ ok: true, data: saved });
   } catch (err) {
     return NextResponse.json(

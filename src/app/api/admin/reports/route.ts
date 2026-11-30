@@ -1,7 +1,7 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { deleteReport, upsertReport } from "@/lib/db";
+import { revalidateAllSitePaths } from "@/lib/revalidate";
 import type { ReportDoc } from "@/types/kkn";
 
 export async function POST(request: Request) {
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
       createdAt?: string;
     };
     const saved = await upsertReport(body);
-    revalidatePath("/", "layout");
+    revalidateAllSitePaths();
     return NextResponse.json({ ok: true, data: saved });
   } catch (err) {
     return NextResponse.json(
@@ -40,7 +40,7 @@ export async function DELETE(request: Request) {
 
   try {
     await deleteReport(id);
-    revalidatePath("/", "layout");
+    revalidateAllSitePaths();
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(

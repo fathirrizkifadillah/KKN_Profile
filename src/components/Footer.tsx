@@ -6,9 +6,11 @@ import {
   MapPin,
   TiktokLogo,
 } from "@phosphor-icons/react/dist/ssr";
+import { sanitizeMapsUrl } from "@/lib/location";
 import type { SiteSettings } from "@/types/kkn";
 
 export function Footer({ settings }: { settings: SiteSettings }) {
+  const poskoHref = sanitizeMapsUrl(settings.poskoMapUrl || "");
   return (
     <footer className="bg-maroon-grid mt-24 border-t border-paper/15 text-paper">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
@@ -141,10 +143,22 @@ export function Footer({ settings }: { settings: SiteSettings }) {
                 <span>TikTok {settings.tiktokHandle}</span>
               </a>
 
-              <p className="flex items-start gap-2.5 text-paper/75">
-                <MapPin size={18} weight="regular" className="mt-0.5 shrink-0" />
-                <span>{settings.poskoAddress}</span>
-              </p>
+              {poskoHref ? (
+                <a
+                  href={poskoHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-start gap-2.5 text-paper/85 hover:text-paper hover:underline"
+                >
+                  <MapPin size={18} weight="regular" className="mt-0.5 shrink-0" />
+                  <span>{settings.poskoAddress}</span>
+                </a>
+              ) : (
+                <p className="flex items-start gap-2.5 text-paper/75">
+                  <MapPin size={18} weight="regular" className="mt-0.5 shrink-0" />
+                  <span>{settings.poskoAddress}</span>
+                </p>
+              )}
             </div>
 
             <div className="mt-6">

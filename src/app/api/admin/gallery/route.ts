@@ -1,7 +1,7 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { deleteGalleryItem, upsertGalleryItem } from "@/lib/db";
+import { revalidateAllSitePaths } from "@/lib/revalidate";
 import type { GalleryItem } from "@/types/kkn";
 
 export async function POST(request: Request) {
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
       createdAt?: string;
     };
     const saved = await upsertGalleryItem(body);
-    revalidatePath("/", "layout");
+    revalidateAllSitePaths();
     return NextResponse.json({ ok: true, data: saved });
   } catch (err) {
     return NextResponse.json(
@@ -40,7 +40,7 @@ export async function DELETE(request: Request) {
 
   try {
     await deleteGalleryItem(id);
-    revalidatePath("/", "layout");
+    revalidateAllSitePaths();
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(

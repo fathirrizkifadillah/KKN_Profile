@@ -9,9 +9,11 @@ import {
   UploadSimple,
   X,
 } from "@phosphor-icons/react";
+import { LocationPickerField } from "@/components/admin/LocationPickerField";
 import { downloadDailyLogbookDocx } from "@/lib/export-lppm-docx";
+import { parseLocation } from "@/lib/location";
 import { buildKknCalendar } from "@/lib/schedule";
-import { DIVISIONS, MUNCANG_LOCATIONS } from "@/lib/seed-data";
+import { DIVISIONS } from "@/lib/seed-data";
 import type {
   GalleryCategory,
   GalleryItem,
@@ -24,8 +26,6 @@ import type {
   ReportDoc,
   SiteSettings,
 } from "@/types/kkn";
-
-const ALL_DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
 
 function deriveWeeksFromDays(days: number[], praKkn: boolean): MatrixWeek[] {
   const result: MatrixWeek[] = [];
@@ -126,12 +126,19 @@ export function AdminProkerTab({
 
   async function handleDelete(item: ProgramKerja) {
     if (!confirm(`Hapus program kerja "${item.title}"?`)) return;
-    const res = await fetch(`/api/admin/proker?id=${encodeURIComponent(item.id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/admin/proker?id=${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Gagal menghapus program kerja.");
       onChange(items.filter((i) => i.id !== item.id));
       onNotify("Program kerja dihapus.");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Gagal menghapus program kerja.",
+        "err"
+      );
     }
   }
 
@@ -442,21 +449,16 @@ export function AdminProkerTab({
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-ink">
-                Target Lokasi
-              </label>
-              <input
-                type="text"
-                value={editing.targetLocation}
-                onChange={(e) =>
-                  setEditing({ ...editing, targetLocation: e.target.value })
-                }
-                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
-              />
-            </div>
+            <LocationPickerField
+              label="Target Lokasi (Desa Muncang / Custom + Google Maps)"
+              value={editing.targetLocation}
+              onChange={(nextVal) =>
+                setEditing({ ...editing, targetLocation: nextVal })
+              }
+              placeholder="Contoh: Desa Muncang, SDN 1 Muncang, atau Kampus Unsil"
+            />
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 md:col-span-2">
               <label className="block text-xs font-semibold text-ink">
                 Tanggal Spesifik Pra-KKN / Catatan Waktu
               </label>
@@ -522,58 +524,66 @@ export function AdminProkerTab({
       ) : null}
 
       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-full bg-maroon-tint px-2.5 py-0.5 font-medium text-maroon">
-                  {item.status}
-                </span>
-                <span className="font-mono-num text-ink-muted">
-                  {item.progress}%
-                </span>
-                <span className="text-ink-muted">{item.division}</span>
+        {items.map((item) => {
+          const loc = parseLocation(item.targetLocation);
+          return (
+            <div
+              key={item.id}
+              className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded-full bg-maroon-tint px-2.5 py-0.5 font-medium text-maroon">
+                    {item.status}
+                  </span>
+                  <span className="font-mono-num text-ink-muted">
+                    {item.progress}%
+                  </span>
+                  <span className="text-ink-muted">{item.division}</span>
+                  {loc.mapUrl ? (
+                    <span className="rounded-full bg-sage-tint px-2 py-0.5 text-[11px] font-medium text-sage-deep">
+                      Maps tertaut
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-1 font-semibold text-ink">{item.title}</p>
+                <p className="text-xs text-ink-muted">
+                  {loc.label || "Lokasi belum diisi"}
+                  {item.praKkn ? " — Pra-KKN" : ""}
+                  {item.days && item.days.length > 0
+                    ? ` — ${item.days.length} hari (${
+                        item.days.length <= 5
+                          ? `H${item.days.join(", H")}`
+                          : `H${item.days[0]}–H${item.days[item.days.length - 1]}`
+                      })`
+                    : ""}
+                </p>
               </div>
-              <p className="mt-1 font-semibold text-ink">{item.title}</p>
-              <p className="text-xs text-ink-muted">
-                {item.targetLocation}
-                {item.praKkn ? " — Pra-KKN" : ""}
-                {item.days && item.days.length > 0
-                  ? ` — ${item.days.length} hari (${
-                      item.days.length <= 5
-                        ? `H${item.days.join(", H")}`
-                        : `H${item.days[0]}–H${item.days[item.days.length - 1]}`
-                    })`
-                  : ""}
-              </p>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditing({
+                      ...item,
+                      objectivesText: item.objectives.join("\n"),
+                    })
+                  }
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium hover:border-maroon hover:text-maroon"
+                >
+                  <PencilSimple size={14} />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(item)}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
+                >
+                  <Trash size={14} />
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() =>
-                  setEditing({
-                    ...item,
-                    objectivesText: item.objectives.join("\n"),
-                  })
-                }
-                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium hover:border-maroon hover:text-maroon"
-              >
-                <PencilSimple size={14} />
-                <span>Edit</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDelete(item)}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
-              >
-                <Trash size={14} />
-              </button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -626,12 +636,19 @@ export function AdminJournalsTab({
 
   async function handleDelete(item: JournalEntry) {
     if (!confirm(`Hapus jurnal "${item.title}"?`)) return;
-    const res = await fetch(`/api/admin/journals?id=${encodeURIComponent(item.id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/admin/journals?id=${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Gagal menghapus jurnal.");
       onChange(items.filter((i) => i.id !== item.id));
       onNotify("Jurnal dihapus.");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Gagal menghapus jurnal.",
+        "err"
+      );
     }
   }
 
@@ -725,25 +742,6 @@ export function AdminJournalsTab({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Lokasi Kampung / Desa
-              </label>
-              <select
-                value={editing.location}
-                onChange={(e) =>
-                  setEditing({ ...editing, location: e.target.value })
-                }
-                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
-              >
-                {MUNCANG_LOCATIONS.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-ink">
                 Kategori
               </label>
               <input
@@ -756,7 +754,7 @@ export function AdminJournalsTab({
               />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 md:col-span-2">
               <label className="block text-xs font-semibold text-ink">
                 Penulis
               </label>
@@ -767,6 +765,15 @@ export function AdminJournalsTab({
                 className="h-10 w-full rounded-xl border border-line px-3 text-sm"
               />
             </div>
+
+            <LocationPickerField
+              label="Lokasi Kegiatan (Custom / Desa Muncang + Google Maps)"
+              value={editing.location}
+              onChange={(nextVal) =>
+                setEditing({ ...editing, location: nextVal })
+              }
+              placeholder="Contoh: Kampus 1 Universitas Siliwangi, Kopi Sarasa Tasikmalaya, atau Desa Muncang"
+            />
 
             <div className="space-y-1.5 md:col-span-2">
               <label className="block text-xs font-semibold text-ink">
@@ -798,11 +805,18 @@ export function AdminJournalsTab({
               />
             </div>
 
-            <div className="space-y-1.5 md:col-span-2">
+            <div className="space-y-2 md:col-span-2">
               <label className="block text-xs font-semibold text-ink">
                 Foto Sampul (opsional)
               </label>
               <div className="flex flex-wrap items-center gap-3">
+                {editing.coverImage ? (
+                  <img
+                    src={editing.coverImage}
+                    alt="Pratinjau foto sampul"
+                    className="h-16 w-24 rounded-xl object-cover ring-1 ring-line"
+                  />
+                ) : null}
                 <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-maroon/30 bg-surface px-3 text-xs font-semibold text-maroon hover:bg-maroon-tint">
                   <UploadSimple size={15} weight="bold" />
                   <span>{uploading ? "Mengunggah..." : "Unggah gambar"}</span>
@@ -833,9 +847,15 @@ export function AdminJournalsTab({
                   />
                 </label>
                 {editing.coverImage ? (
-                  <span className="text-xs text-ink-muted">
-                    Tersimpan: {editing.coverImage}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditing({ ...editing, coverImage: "" })
+                    }
+                    className="h-9 cursor-pointer rounded-lg border border-line bg-surface px-3 text-xs text-ink-muted hover:text-red-700"
+                  >
+                    Hapus foto sampul
+                  </button>
                 ) : null}
               </div>
             </div>
@@ -861,36 +881,41 @@ export function AdminJournalsTab({
       ) : null}
 
       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div>
-              <p className="text-xs text-ink-muted">
-                {item.date} &mdash; {item.location} &mdash; {item.category}
-              </p>
-              <p className="mt-0.5 font-semibold text-ink">{item.title}</p>
+        {items.map((item) => {
+          const loc = parseLocation(item.location);
+          return (
+            <div
+              key={item.id}
+              className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <p className="text-xs text-ink-muted">
+                  {item.date} &mdash; {loc.label || "Lokasi belum diisi"} &mdash;{" "}
+                  {item.category}
+                  {loc.mapUrl ? " · Maps tertaut" : ""}
+                </p>
+                <p className="mt-0.5 font-semibold text-ink">{item.title}</p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setEditing(item)}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium hover:border-maroon hover:text-maroon"
+                >
+                  <PencilSimple size={14} />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(item)}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
+                >
+                  <Trash size={14} />
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setEditing(item)}
-                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium hover:border-maroon hover:text-maroon"
-              >
-                <PencilSimple size={14} />
-                <span>Edit</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDelete(item)}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
-              >
-                <Trash size={14} />
-              </button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -929,9 +954,11 @@ export function AdminGalleryTab({
       if (!res.ok) throw new Error(json.error || "Gagal menyimpan foto.");
       const saved = json.data as GalleryItem;
       const exists = items.some((i) => i.id === saved.id);
-      onChange(
-        exists ? items.map((i) => (i.id === saved.id ? saved : i)) : [saved, ...items]
-      );
+      const next = exists
+        ? items.map((i) => (i.id === saved.id ? saved : i))
+        : [saved, ...items];
+      next.sort((a, b) => b.takenDate.localeCompare(a.takenDate));
+      onChange(next);
       setEditing(null);
       onNotify("Foto berhasil ditambahkan ke galeri.");
     } catch (err) {
@@ -943,12 +970,19 @@ export function AdminGalleryTab({
 
   async function handleDelete(item: GalleryItem) {
     if (!confirm(`Hapus foto "${item.title}" dari galeri?`)) return;
-    const res = await fetch(`/api/admin/gallery?id=${encodeURIComponent(item.id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/admin/gallery?id=${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Gagal menghapus foto galeri.");
       onChange(items.filter((i) => i.id !== item.id));
       onNotify("Foto galeri dihapus.");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Gagal menghapus foto.",
+        "err"
+      );
     }
   }
 
@@ -1043,6 +1077,15 @@ export function AdminGalleryTab({
                     }}
                   />
                 </label>
+                {editing.imageUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditing({ ...editing, imageUrl: "" })}
+                    className="h-10 cursor-pointer rounded-xl border border-line bg-surface px-3 text-xs text-ink-muted hover:text-red-700"
+                  >
+                    Hapus pratinjau
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -1076,25 +1119,6 @@ export function AdminGalleryTab({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Wilayah Kampung
-              </label>
-              <select
-                value={editing.location}
-                onChange={(e) =>
-                  setEditing({ ...editing, location: e.target.value })
-                }
-                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
-              >
-                {MUNCANG_LOCATIONS.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-ink">
                 Kategori
               </label>
               <select
@@ -1120,6 +1144,15 @@ export function AdminGalleryTab({
                 ))}
               </select>
             </div>
+
+            <LocationPickerField
+              label="Lokasi Foto (Custom / Wilayah Desa Muncang + Google Maps)"
+              value={editing.location}
+              onChange={(nextVal) =>
+                setEditing({ ...editing, location: nextVal })
+              }
+              placeholder="Contoh: Kampus 1 Universitas Siliwangi, Kopi Sarasa, atau Kampung Muncang"
+            />
 
             <div className="space-y-1.5 md:col-span-2">
               <label className="block text-xs font-semibold text-ink">
@@ -1157,39 +1190,45 @@ export function AdminGalleryTab({
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="overflow-hidden rounded-2xl border border-line bg-surface"
-          >
-            <img
-              src={item.imageUrl}
-              alt={item.title}
-              className="h-40 w-full object-cover"
-            />
-            <div className="p-4">
-              <p className="text-xs text-sage-deep">{item.location}</p>
-              <p className="mt-0.5 font-semibold text-ink">{item.title}</p>
-              <div className="mt-3 flex justify-end gap-1.5 border-t border-line pt-3">
-                <button
-                  type="button"
-                  onClick={() => setEditing(item)}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium"
-                >
-                  <PencilSimple size={14} />
-                  <span>Edit</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(item)}
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
-                >
-                  <Trash size={14} />
-                </button>
+        {items.map((item) => {
+          const loc = parseLocation(item.location);
+          return (
+            <div
+              key={item.id}
+              className="overflow-hidden rounded-2xl border border-line bg-surface"
+            >
+              <img
+                src={item.imageUrl}
+                alt={item.title}
+                className="h-40 w-full object-cover"
+              />
+              <div className="p-4">
+                <p className="text-xs text-sage-deep">
+                  {loc.label || "Lokasi belum diisi"}
+                  {loc.mapUrl ? " · Maps tertaut" : ""}
+                </p>
+                <p className="mt-0.5 font-semibold text-ink">{item.title}</p>
+                <div className="mt-3 flex justify-end gap-1.5 border-t border-line pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(item)}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium"
+                  >
+                    <PencilSimple size={14} />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(item)}
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
+                  >
+                    <Trash size={14} />
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -1224,9 +1263,11 @@ export function AdminReportsTab({
       if (!res.ok) throw new Error(json.error || "Gagal menyimpan laporan.");
       const saved = json.data as ReportDoc;
       const exists = items.some((i) => i.id === saved.id);
-      onChange(
-        exists ? items.map((i) => (i.id === saved.id ? saved : i)) : [saved, ...items]
-      );
+      const next = exists
+        ? items.map((i) => (i.id === saved.id ? saved : i))
+        : [saved, ...items];
+      next.sort((a, b) => b.publishedDate.localeCompare(a.publishedDate));
+      onChange(next);
       setEditing(null);
       onNotify("Dokumen laporan berhasil disimpan.");
     } catch (err) {
@@ -1238,12 +1279,19 @@ export function AdminReportsTab({
 
   async function handleDelete(item: ReportDoc) {
     if (!confirm(`Hapus dokumen "${item.title}"?`)) return;
-    const res = await fetch(`/api/admin/reports?id=${encodeURIComponent(item.id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/admin/reports?id=${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Gagal menghapus dokumen.");
       onChange(items.filter((i) => i.id !== item.id));
       onNotify("Dokumen dihapus.");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Gagal menghapus dokumen.",
+        "err"
+      );
     }
   }
 
