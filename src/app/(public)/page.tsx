@@ -4,6 +4,7 @@ import {
   Compass,
   FileText,
   MapPin,
+  MapTrifold,
   UsersThree,
 } from "@phosphor-icons/react/dist/ssr";
 import { LogoPhilosophyExplorer } from "@/components/LogoPhilosophyExplorer";
@@ -248,6 +249,13 @@ export default async function HomePage() {
                     className="inline-flex h-11 items-center rounded-full bg-maroon px-5 text-sm font-medium text-paper transition-all hover:-translate-y-0.5 hover:bg-maroon-soft active:scale-[0.98]"
                   >
                     Baca Data &amp; Referensi Lengkap
+                  </Link>
+                  <Link
+                    href="/desa#peta-digital"
+                    className="inline-flex h-11 items-center gap-2 rounded-full border border-maroon/30 bg-surface px-5 text-sm font-medium text-maroon transition-all hover:-translate-y-0.5 hover:border-maroon hover:bg-maroon-tint active:scale-[0.98]"
+                  >
+                    <MapTrifold size={17} weight="duotone" />
+                    <span>Jelajahi Peta Digital</span>
                   </Link>
                 </div>
               </div>

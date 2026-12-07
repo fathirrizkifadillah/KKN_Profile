@@ -6,8 +6,11 @@ import {
   ArrowSquareOut,
   CheckCircle,
   Clock,
+  MapTrifold,
   WarningCircle,
 } from "@phosphor-icons/react";
+
+const PETA_DIGITAL_URL = "https://peta-muncang.vedora.my.id/";
 import {
   MUNCANG_LOCATIONS,
   VILLAGE_REFERENCES,
@@ -86,93 +89,140 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
         >
 
       {activeTab === "ringkasan" ? (
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-          <div className="space-y-6 lg:col-span-7">
-            <div className="rounded-2xl border border-line bg-surface p-6 sm:p-8">
-              <h2 className="font-display text-2xl font-semibold text-ink">
-                Data Umum Desa Muncang
-              </h2>
-              <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-ink-muted">
-                {village.overview}
-              </p>
-
-              <dl className="mt-6 divide-y divide-line border-t border-line text-sm">
-                {[
-                  ["Nama Desa", "Muncang"],
-                  ["Kecamatan / Kabupaten", "Sodonghilir, Kabupaten Tasikmalaya"],
-                  ["Provinsi", "Jawa Barat"],
-                  ["Kode Wilayah Desa", village.villageCode],
-                  ["Luas Wilayah (Perda No. 4 Tahun 2024)", `${village.areaKm2} (${village.areaHa})`],
-                  ["Persentase Terhadap Kecamatan", village.districtSharePct],
-                  ["Karakteristik Geografis", village.topography],
-                  ["Ketinggian Wilayah", village.elevationMdpl],
-                  ["Jarak ke Ibu Kota Kecamatan", village.distanceDistrictKm],
-                  ["Jarak ke Ibu Kota Kabupaten", village.distanceRegencyKm],
-                  ["Luas Lahan Sawah (Podes 2021)", village.riceFieldHa],
-                  ["Aliran Sungai Utama", village.riverName],
-                ].map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-12"
-                  >
-                    <dt className="text-ink-muted sm:col-span-6">{label}</dt>
-                    <dd className="font-medium text-ink sm:col-span-6 sm:text-right">
-                      {value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-
-            <div className="rounded-2xl border border-sage/30 bg-sage-tint/50 p-6">
-              <h3 className="font-display text-lg font-semibold text-ink">
-                Catatan Perbedaan Data Luas Wilayah
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-                Publikasi BPS tahun 2022 sebelumnya mencatat luas Desa Muncang
-                sebesar <strong className="text-ink">9,27 km²</strong>, sedangkan
-                publikasi BPS 2024 (referensi 2023) mencatat{" "}
-                <strong className="text-ink">8,52 km²</strong> berdasarkan
-                Peraturan Daerah Kabupaten Tasikmalaya Nomor 4 Tahun 2024. Portal
-                ini mengacu pada data terbaru (8,52 km²) dengan tetap
-                mencantumkan sumber dan tahun referensi secara terbuka.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-6 lg:col-span-5">
-            <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-              <div className="border-b border-line px-5 py-4">
-                <h3 className="font-display text-lg font-semibold text-ink">
-                  Peta Wilayah Desa Muncang
-                </h3>
-                <p className="text-xs text-ink-muted">
-                  Kecamatan Sodonghilir, Kabupaten Tasikmalaya, Jawa Barat
-                </p>
+        <div className="space-y-8">
+          {/* Full-Width Interactive Digital Map of Desa Muncang */}
+          <section
+            id="peta-digital"
+            className="scroll-mt-24 overflow-hidden rounded-3xl border border-line bg-surface shadow-2xs"
+          >
+            <div className="flex flex-col gap-4 border-b border-line px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-maroon-tint text-maroon">
+                  <MapTrifold size={20} weight="duotone" />
+                </span>
+                <div>
+                  <h2 className="font-display text-xl font-semibold text-ink sm:text-2xl">
+                    Peta Digital Interaktif Desa Muncang
+                  </h2>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-muted sm:text-sm">
+                    Eksplorasi batas 9 dusun, 33 titik fasilitas umum (sekolah,
+                    masjid, pemerintahan, kesehatan, infrastruktur), mode satelit,
+                    dan alat ukur wilayah hasil pemetaan KKN 111.
+                  </p>
+                </div>
               </div>
+              <a
+                href={PETA_DIGITAL_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-maroon px-4 text-xs font-semibold text-paper transition-colors hover:bg-maroon-soft sm:px-5 sm:text-sm"
+              >
+                <span>Buka Layar Penuh</span>
+                <ArrowSquareOut size={16} weight="bold" />
+              </a>
+            </div>
+
+            <div className="relative bg-paper">
               <iframe
-                title="Peta Desa Muncang, Sodonghilir, Tasikmalaya"
-                src="https://www.google.com/maps?q=Desa+Muncang+Sodonghilir+Tasikmalaya&output=embed"
+                title="Peta Digital Desa Muncang — Kecamatan Sodonghilir, Kabupaten Tasikmalaya"
+                src={PETA_DIGITAL_URL}
                 loading="lazy"
-                className="h-80 w-full border-0"
+                allow="geolocation"
+                className="h-[520px] w-full border-0 sm:h-[600px] lg:h-[640px]"
               />
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-              <img
-                src="/images/muncang/pemandangan-2.jpg"
-                alt="Hamparan sawah terasering Desa Muncang"
-                className="h-56 w-full object-cover"
-              />
-              <div className="p-5">
-                <h3 className="font-medium text-ink">
-                  Lanskap Lereng &amp; Persawahan
+            <div className="flex flex-col gap-1.5 border-t border-line bg-paper/60 px-5 py-3.5 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-7">
+              <span>
+                Acuan batas poligon BIG 2023 (&plusmn;8,97 km&sup2;); angka tabel
+                administratif BPS/Perda 2024: {village.areaKm2}.
+              </span>
+              <a
+                href={PETA_DIGITAL_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-maroon hover:underline"
+              >
+                peta-muncang.vedora.my.id &rarr;
+              </a>
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <div className="rounded-2xl border border-line bg-surface p-6 sm:p-8">
+                <h2 className="font-display text-2xl font-semibold text-ink">
+                  Data Umum Desa Muncang
+                </h2>
+                <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-ink-muted">
+                  {village.overview}
+                </p>
+
+                <dl className="mt-6 divide-y divide-line border-t border-line text-sm">
+                  {[
+                    ["Nama Desa", "Muncang"],
+                    ["Kecamatan / Kabupaten", "Sodonghilir, Kabupaten Tasikmalaya"],
+                    ["Provinsi", "Jawa Barat"],
+                    ["Kode Wilayah Desa", village.villageCode],
+                    [
+                      "Luas Wilayah (Perda No. 4 Tahun 2024)",
+                      `${village.areaKm2} (${village.areaHa})`,
+                    ],
+                    ["Persentase Terhadap Kecamatan", village.districtSharePct],
+                    ["Karakteristik Geografis", village.topography],
+                    ["Ketinggian Wilayah", village.elevationMdpl],
+                    ["Jarak ke Ibu Kota Kecamatan", village.distanceDistrictKm],
+                    ["Jarak ke Ibu Kota Kabupaten", village.distanceRegencyKm],
+                    ["Luas Lahan Sawah (Podes 2021)", village.riceFieldHa],
+                    ["Aliran Sungai Utama", village.riverName],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-12"
+                    >
+                      <dt className="text-ink-muted sm:col-span-6">{label}</dt>
+                      <dd className="font-medium text-ink sm:col-span-6 sm:text-right">
+                        {value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </div>
+
+            <div className="space-y-6 lg:col-span-5">
+              <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+                <img
+                  src="/images/muncang/pemandangan-2.jpg"
+                  alt="Hamparan sawah terasering Desa Muncang"
+                  className="h-56 w-full object-cover"
+                />
+                <div className="p-5">
+                  <h3 className="font-medium text-ink">
+                    Lanskap Lereng &amp; Persawahan
+                  </h3>
+                  <p className="mt-1 text-sm leading-relaxed text-ink-muted">
+                    Lahan sawah tercatat seluas {village.riceFieldHa} (Podes 2021).
+                    Rincian menyeluruh penggunaan lahan non-sawah (ladang,
+                    perkebunan, hutan, dan permukiman) akan dilengkapi melalui
+                    verifikasi bersama Pemerintah Desa.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-sage/30 bg-sage-tint/50 p-6">
+                <h3 className="font-display text-lg font-semibold text-ink">
+                  Catatan Perbedaan Data Luas Wilayah
                 </h3>
-                <p className="mt-1 text-sm leading-relaxed text-ink-muted">
-                  Lahan sawah tercatat seluas {village.riceFieldHa} (Podes 2021).
-                  Rincian menyeluruh penggunaan lahan non-sawah (ladang,
-                  perkebunan, hutan, dan permukiman) akan dilengkapi melalui
-                  verifikasi bersama Pemerintah Desa.
+                <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                  Publikasi BPS tahun 2022 mencatat luas Desa Muncang sebesar{" "}
+                  <strong className="text-ink">9,27 km&sup2;</strong>, publikasi
+                  BPS 2024 (Perda Kabupaten Tasikmalaya No. 4 Tahun 2024) mencatat{" "}
+                  <strong className="text-ink">8,52 km&sup2;</strong>, sedangkan
+                  perhitungan poligon geospasial BIG 2023 pada peta digital sebesar{" "}
+                  <strong className="text-ink">&plusmn;8,97 km&sup2;</strong>.
+                  Portal ini mengacu pada data tabel terbaru (8,52 km&sup2;) dengan
+                  tetap mencantumkan sumber referensi secara terbuka.
                 </p>
               </div>
             </div>
