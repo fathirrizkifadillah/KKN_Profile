@@ -9,17 +9,121 @@ export const DIVISIONS: DivisionName[] = [
   "Divisi Konsumsi",
 ];
 
+export interface MuncangDusunInfo {
+  name: string;
+  areaKm2: string;
+  sharePct: string;
+  elevationAvg: string;
+  roadKm: string;
+  kampungs: string[];
+}
+
+export const MUNCANG_DUSUN: MuncangDusunInfo[] = [
+  {
+    name: "Dusun Muncang",
+    areaKm2: "1,50 km²",
+    sharePct: "16,8%",
+    elevationAvg: "386 mdpl",
+    roadKm: "2,22 km",
+    kampungs: ["Kp. Muncang", "Kp. Cantayan", "Kp. Picungpugur", "Kp. Andir"],
+  },
+  {
+    name: "Dusun Cipende",
+    areaKm2: "1,33 km²",
+    sharePct: "14,8%",
+    elevationAvg: "528 mdpl",
+    roadKm: "4,14 km",
+    kampungs: [
+      "Kp. Cipende",
+      "Kp. Sudi",
+      "Kp. Desakolot",
+      "Kp. Bojongjaya",
+      "Kp. Cipulus",
+    ],
+  },
+  {
+    name: "Dusun Sindangjaya",
+    areaKm2: "0,75 km²",
+    sharePct: "8,4%",
+    elevationAvg: "445 mdpl",
+    roadKm: "2,33 km",
+    kampungs: ["Kp. Situanyar", "Kp. Cisindang"],
+  },
+  {
+    name: "Dusun Ciroyom",
+    areaKm2: "1,93 km²",
+    sharePct: "21,5%",
+    elevationAvg: "374 mdpl",
+    roadKm: "2,74 km",
+    kampungs: ["Kp. Ciroyom", "Kp. Kaduagung"],
+  },
+  {
+    name: "Dusun Parakantilu",
+    areaKm2: "0,79 km²",
+    sharePct: "8,8%",
+    elevationAvg: "317 mdpl",
+    roadKm: "2,99 km",
+    kampungs: ["Kp. Parakantilu"],
+  },
+  {
+    name: "Dusun Cininda",
+    areaKm2: "0,75 km²",
+    sharePct: "8,4%",
+    elevationAvg: "354 mdpl",
+    roadKm: "2,20 km",
+    kampungs: ["Kp. Cininda"],
+  },
+  {
+    name: "Dusun Cipicung",
+    areaKm2: "0,76 km²",
+    sharePct: "8,4%",
+    elevationAvg: "414 mdpl",
+    roadKm: "1,88 km",
+    kampungs: ["Kp. Cipicung"],
+  },
+  {
+    name: "Dusun Nagrog",
+    areaKm2: "0,41 km²",
+    sharePct: "4,6%",
+    elevationAvg: "467 mdpl",
+    roadKm: "1,55 km",
+    kampungs: ["Kp. Nagrog"],
+  },
+  {
+    name: "Dusun Cihaseum",
+    areaKm2: "0,75 km²",
+    sharePct: "8,3%",
+    elevationAvg: "329 mdpl",
+    roadKm: "1,34 km",
+    kampungs: ["Kp. Cihaseum"],
+  },
+];
+
+export const MUNCANG_KAMPUNG: string[] = [
+  "Kampung Muncang",
+  "Kampung Cantayan",
+  "Kampung Picungpugur",
+  "Kampung Andir",
+  "Kampung Cipende",
+  "Kampung Sudi",
+  "Kampung Desakolot",
+  "Kampung Bojongjaya",
+  "Kampung Cipulus",
+  "Kampung Situanyar",
+  "Kampung Cisindang",
+  "Kampung Ciroyom",
+  "Kampung Kaduagung",
+  "Kampung Parakantilu",
+  "Kampung Cininda",
+  "Kampung Cipicung",
+  "Kampung Nagrog",
+  "Kampung Cihaseum",
+];
+
 export const MUNCANG_LOCATIONS: string[] = [
   "Desa Muncang",
-  "Kampung Muncang",
-  "Kampung Parakantilu",
-  "Kampung Ciroyom",
-  "Kampung Desakolot",
-  "Kampung Nagrog",
-  "Kampung Cipende",
-  "Kampung Situanyar",
-  "Kampung Cininda",
-  "Kampung Sudi",
+  ...MUNCANG_DUSUN.map((d) => d.name),
+  ...MUNCANG_KAMPUNG,
 ];
 
 export const LOGO_PHILOSOPHY = [
@@ -55,16 +159,43 @@ export const LOGO_PHILOSOPHY = [
 
 export const VILLAGE_SCHOOLS = {
   sd: [
-    { name: "SDN 1 Muncang", location: "Kampung Muncang" },
-    { name: "SDN 2 Muncang", location: "Kampung Parakantilu" },
-    { name: "SDN Kaduagung", location: "Kampung Ciroyom" },
-    { name: "SDN Mekarjaya", location: "Kampung Desakolot" },
-    { name: "SDN Nagrog", location: "Kampung Nagrog" },
+    { name: "SDN 1 Muncang (NPSN 20210289)", location: "Kp. Muncang, Dusun Muncang" },
+    { name: "SDN 2 Muncang (NPSN 20210288)", location: "Kp. Cininda / Parakantilu, Dusun Cininda" },
+    { name: "SDN Kaduagung (NPSN 20210094)", location: "Kp. Kaduagung / Ciroyom, Dusun Ciroyom" },
+    { name: "SDN Mekarjaya (NPSN 20210038)", location: "Kp. Sudi / Desakolot, Dusun Cipende" },
+    { name: "SDN Nagrog (NPSN 20210284)", location: "Kp. Nagrog, Dusun Nagrog" },
   ],
   others: [
-    { name: "SMPN 2 Sodonghilir", location: "Jalan Raya Muncang", level: "SMP Negeri" },
-    { name: "MIS Cipende", location: "Kampung Cipende RT 005/RW 005", level: "Madrasah Ibtidaiyah" },
-    { name: "SMK Al-Mukhtara", location: "Kampung Situanyar RT 002/RW 007", level: "SMK" },
+    {
+      name: "SMPN 2 Sodonghilir (NPSN 20210818)",
+      location: "Jl. Raya Muncang, Dusun Cipende",
+      level: "SMP Negeri · Akreditasi A",
+    },
+    {
+      name: "SMK Al-Mukhtara (NPSN 69937714)",
+      location: "Kp. Situanyar, Dusun Sindangjaya",
+      level: "SMK Swasta",
+    },
+    {
+      name: "MI Cipende (NPSN 60708239)",
+      location: "Kp. Cipende RT 005/RW 005, Dusun Cipende",
+      level: "Madrasah Ibtidaiyah Swasta",
+    },
+    {
+      name: "TK Terpadu Al Hidayah (NPSN 69992273)",
+      location: "Kp. Cininda, Dusun Cininda",
+      level: "Taman Kanak-Kanak",
+    },
+    {
+      name: "RA Nurul Khoir (NPSN 69884405)",
+      location: "Kp. Cantayan, Dusun Muncang",
+      level: "Raudhatul Athfal",
+    },
+    {
+      name: "Madrasah Al-Ikhlas & Madrasah Parakantilu",
+      location: "Kp. Muncang & Kp. Parakantilu",
+      level: "Madrasah (OSM Tercatat)",
+    },
   ],
 };
 
@@ -714,7 +845,7 @@ export const INITIAL_DB: KknDatabase = {
         detail: "Pemutakhiran jumlah sekolah, siswa, dan tenaga pendidik tahun berjalan",
         status: "Sedang Konfirmasi",
         fieldNotes:
-          "Daftar sekolah terkonfirmasi dari direktori Kemendikdasmen: SDN 1 Muncang (NPSN 20210289), SDN 2 Muncang (NPSN 20210288), SDN Kaduagung, SDN Mekarjaya, SDN Nagrog, SMPN 2 Sodonghilir (NPSN 20210818, Akreditasi A), MIS Cipende, SMK Al-Mukhtara (NPSN 69937714), serta PAUD/RA (12 titik pendidikan terpetakan di Peta Digital). Jumlah siswa & guru aktif tahun berjalan akan diperbarui di lapangan.",
+          "12 titik pendidikan telah dipetakan & terkonfirmasi dari Kemendikdasmen/OSM: SDN 1 Muncang (20210289), SDN 2 Muncang (20210288), SDN Kaduagung (20210094), SDN Mekarjaya (20210038), SDN Nagrog (20210284), SMPN 2 Sodonghilir (20210818, Akreditasi A), SMK Al-Mukhtara (69937714), MI Cipende (60708239), TK Terpadu Al Hidayah (69992273), RA Nurul Khoir (69884405), Madrasah Al-Ikhlas, dan Madrasah Parakantilu. Jumlah siswa & guru aktif tahun berjalan akan diperbarui di lapangan.",
       },
       {
         id: "vf-06",
@@ -722,14 +853,15 @@ export const INITIAL_DB: KknDatabase = {
         detail: "Kondisi Pustu, Posyandu, serta jumlah bidan, perawat, dan tenaga kesehatan",
         status: "Sedang Konfirmasi",
         fieldNotes:
-          "Data BPS & jejaring UPTD Puskesmas Sodonghilir mencatat 1 Puskesmas Pembantu (Pustu Muncang, berdiri 4 April 1973) dan 7 unit Posyandu (0 Puskesmas induk di desa). Kondisi terbaru serta jumlah bidan desa & kader aktif akan dikonfirmasi langsung.",
+          "Data BPS & jejaring UPTD Puskesmas Sodonghilir mencatat 1 Puskesmas Pembantu (Pustu Muncang di Kp. Muncang, berdiri 4 April 1973) dan 7 unit Posyandu (0 Puskesmas induk di desa). Kondisi terbaru serta jumlah bidan desa & kader aktif akan dikonfirmasi langsung.",
       },
       {
         id: "vf-07",
         topic: "Data sarana olahraga",
         detail: "Inventarisasi lapangan sepak bola, voli, bulu tangkis, dan fasilitas olahraga warga",
-        status: "Belum Diverifikasi",
-        fieldNotes: "",
+        status: "Sedang Konfirmasi",
+        fieldNotes:
+          "1 sarana olahraga telah tercatat di Peta Digital (OSM): Fikri Futsal (Gedung Futsal Cipende, Kp. Cipende — Dusun Cipende). Inventarisasi lapangan sepak bola, voli, dan fasilitas olahraga di dusun lainnya akan dilengkapi lewat survei lapangan.",
       },
       {
         id: "vf-08",

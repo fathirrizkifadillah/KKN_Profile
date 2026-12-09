@@ -13,7 +13,7 @@ import {
   sanitizeMapsUrl,
   splitLocationRaw,
 } from "@/lib/location";
-import { MUNCANG_LOCATIONS } from "@/lib/seed-data";
+import { MUNCANG_DUSUN, MUNCANG_KAMPUNG } from "@/lib/seed-data";
 
 export function LocationPickerField({
   label,
@@ -134,8 +134,16 @@ export function LocationPickerField({
                 </option>
               ))}
             </optgroup>
-            <optgroup label="Wilayah Desa Muncang">
-              {MUNCANG_LOCATIONS.map((loc) => (
+            <optgroup label="Desa &amp; 9 Dusun (Peta Digital)">
+              <option value="Desa Muncang">Desa Muncang</option>
+              {MUNCANG_DUSUN.map((d) => (
+                <option key={d.name} value={d.name}>
+                  {d.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="18 Kampung Terpetakan">
+              {MUNCANG_KAMPUNG.map((loc) => (
                 <option key={loc} value={loc}>
                   {loc}
                 </option>

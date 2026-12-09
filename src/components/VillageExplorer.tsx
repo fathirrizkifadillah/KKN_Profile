@@ -12,7 +12,8 @@ import {
 
 const PETA_DIGITAL_URL = "https://peta-muncang.vedora.my.id/";
 import {
-  MUNCANG_LOCATIONS,
+  MUNCANG_DUSUN,
+  MUNCANG_KAMPUNG,
   VILLAGE_REFERENCES,
   VILLAGE_SCHOOLS,
 } from "@/lib/seed-data";
@@ -492,24 +493,45 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
                 </p>
 
                 <h4 className="mt-5 text-sm font-semibold text-ink">
-                  Kampung / Lokasi Teridentifikasi
+                  9 Dusun pada Peta Digital (OSM &ndash; BIG 2023)
                 </h4>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {MUNCANG_LOCATIONS.filter((l) => l !== "Desa Muncang").map(
-                    (kampung) => (
-                      <span
-                        key={kampung}
-                        className="rounded-full border border-line bg-paper px-3 py-1 text-xs text-ink"
-                      >
-                        {kampung}
-                      </span>
-                    )
-                  )}
+                <div className="mt-2.5 divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper/45 text-xs">
+                  {MUNCANG_DUSUN.map((d) => (
+                    <div
+                      key={d.name}
+                      className="flex flex-col gap-0.5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div>
+                        <p className="font-semibold text-ink">{d.name}</p>
+                        <p className="text-[11px] text-ink-muted">
+                          {d.kampungs.join(", ")}
+                        </p>
+                      </div>
+                      <p className="font-mono-num shrink-0 text-[11px] text-sage-deep sm:text-right">
+                        {d.areaKm2} &middot; {d.elevationAvg}
+                      </p>
+                    </div>
+                  ))}
                 </div>
-                <p className="mt-3 text-xs text-ink-muted">
-                  Daftar di atas merupakan lokasi yang teridentifikasi dari
-                  direktori pendidikan dan berita lokal, bukan daftar resmi
-                  keseluruhan 26 kampung.
+
+                <h4 className="mt-5 text-sm font-semibold text-ink">
+                  18 Kampung Terpetakan di Peta Digital
+                </h4>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {MUNCANG_KAMPUNG.map((kampung) => (
+                    <span
+                      key={kampung}
+                      className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs text-ink"
+                    >
+                      {kampung}
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-ink-muted">
+                  Daftar 9 dusun &amp; 18 kampung di atas disinkronkan langsung
+                  dengan Peta Digital Desa Muncang (OSM, Kemendikdasmen &amp;
+                  BIG 2023). Daftar lengkap 26 kampung dan kepastian status
+                  kedusunan terbaru tetap menunggu arsip resmi Pemerintah Desa.
                 </p>
               </div>
             </div>
