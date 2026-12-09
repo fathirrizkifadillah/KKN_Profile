@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarBlank,
@@ -15,17 +15,31 @@ import {
 } from "@phosphor-icons/react";
 import { LocationLink } from "@/components/LocationLink";
 import { parseLocation } from "@/lib/location";
+import {
+  normalizeProkerStatus,
+  PROGRAM_TIERS,
+  PROKER_STATUS_OPTIONS,
+  resolveProgramTier,
+} from "@/lib/proker-format";
 import { buildKknCalendar, type KknCalendarDay } from "@/lib/schedule";
 import { DIVISIONS } from "@/lib/seed-data";
-import type { ProgramKerja, ProkerStatus } from "@/types/kkn";
+import type { ProgramKerja, ProgramTier, ProkerStatus } from "@/types/kkn";
 
-const STATUSES: ("Semua" | ProkerStatus)[] = [
-  "Semua",
-  "Pra-KKN",
-  "Direncanakan",
-  "Berjalan",
-  "Selesai",
-];
+const TIER_FILTERS: ("Semua" | ProgramTier)[] = ["Semua", ...PROGRAM_TIERS];
+
+function statusTone(rawStatus: string): { bar: string; text: string } {
+  const s = normalizeProkerStatus(rawStatus);
+  if (s === "Selesai") {
+    return { bar: "bg-sage-deep", text: "text-sage-deep" };
+  }
+  if (s === "Sedang Berjalan") {
+    return { bar: "bg-maroon", text: "text-maroon" };
+  }
+  if (s === "Gagal / Tidak Jadi") {
+    return { bar: "bg-red-700/65", text: "text-red-700" };
+  }
+  return { bar: "bg-maroon/40", text: "text-ink-muted" };
+}
 
 function summarizeDates(
   dayNumbers: number[],
@@ -72,6 +86,7 @@ export function ProkerCatalog({
 
   const [view, setView] = useState<"matrix" | "cards">("matrix");
   const [weekFilter, setWeekFilter] = useState<"all" | number>("all");
+  const [tierFilter, setTierFilter] = useState<"Semua" | ProgramTier>("Semua");
   const [statusFilter, setStatusFilter] = useState<"Semua" | ProkerStatus>("Semua");
   const [divisionFilter, setDivisionFilter] = useState<string>("Semua");
   const [activeItem, setActiveItem] = useState<ProgramKerja | null>(null);
@@ -92,22 +107,42 @@ export function ProkerCatalog({
 
   const filtered = useMemo(() => {
     return items.filter((p) => {
-      if (statusFilter !== "Semua" && p.status !== statusFilter) return false;
+      if (tierFilter !== "Semua" && resolveProgramTier(p.category) !== tierFilter) {
+        return false;
+      }
+      if (
+        statusFilter !== "Semua" &&
+        normalizeProkerStatus(p.status) !== statusFilter
+      ) {
+        return false;
+      }
       if (divisionFilter !== "Semua" && p.division !== divisionFilter) return false;
       return true;
     });
-  }, [items, statusFilter, divisionFilter]);
+  }, [items, tierFilter, statusFilter, divisionFilter]);
+
+  const groupedByTier = useMemo(() => {
+    const tiersToShow = tierFilter === "Semua" ? PROGRAM_TIERS : [tierFilter];
+    return tiersToShow
+      .map((tier) => ({
+        tier,
+        items: filtered.filter((p) => resolveProgramTier(p.category) === tier),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [filtered, tierFilter]);
 
   const praKknItems = useMemo(() => {
-    return filtered.filter((p) => p.praKkn || p.status === "Pra-KKN");
+    return filtered.filter(
+      (p) => p.praKkn || normalizeProkerStatus(p.status) === "Pra-KKN"
+    );
   }, [filtered]);
 
   return (
     <div className="space-y-6">
       {/* Top Toolbar */}
       <div className="flex flex-col gap-4 border-b border-line pb-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full border border-line bg-surface p-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="inline-flex w-fit rounded-full border border-line bg-surface p-1">
             <button
               type="button"
               onClick={() => setView("matrix")}
@@ -136,39 +171,62 @@ export function ProkerCatalog({
 
           <span className="hidden h-5 w-px bg-line sm:inline-block" />
 
-          {STATUSES.map((st) => {
-            const count =
-              st === "Semua"
-                ? items.length
-                : items.filter((p) => p.status === st).length;
-            const active = statusFilter === st;
-            return (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`relative cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? "text-paper"
-                    : "border border-line bg-surface text-ink-muted hover:text-ink"
-                }`}
-              >
-                {active ? (
-                  <motion.span
-                    layoutId="proker-status-pill"
-                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                    className="absolute inset-0 -z-10 rounded-full bg-maroon"
-                  />
-                ) : null}
-                <span>
-                  {st} ({count})
-                </span>
-              </button>
-            );
-          })}
+          <div className="no-scrollbar -mx-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+            {TIER_FILTERS.map((tr) => {
+              const count =
+                tr === "Semua"
+                  ? items.length
+                  : items.filter((p) => resolveProgramTier(p.category) === tr)
+                      .length;
+              const active = tierFilter === tr;
+              const shortLabel =
+                tr === "Semua"
+                  ? "Semua"
+                  : tr.replace(/^Program\s+/i, "");
+              return (
+                <button
+                  key={tr}
+                  type="button"
+                  onClick={() => setTierFilter(tr)}
+                  className={`relative shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "text-paper"
+                      : "border border-line bg-surface text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="proker-tier-pill"
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                      className="absolute inset-0 -z-10 rounded-full bg-maroon"
+                    />
+                  ) : null}
+                  <span>
+                    {shortLabel} ({count})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Saring berdasarkan status"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "Semua" | ProkerStatus)
+            }
+            className="h-9 rounded-full border border-line bg-surface px-3.5 py-0 text-xs font-medium leading-9 text-ink focus:border-maroon focus:outline-none"
+          >
+            <option value="Semua">Semua Status</option>
+            {PROKER_STATUS_OPTIONS.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+
           <select
             aria-label="Saring berdasarkan divisi"
             value={divisionFilter}
@@ -375,95 +433,98 @@ export function ProkerCatalog({
               </thead>
 
               <tbody className="divide-y divide-line">
-                {filtered.map((item, idx) => {
-                  const daySet = new Set(item.days ?? []);
-                  const barColor =
-                    item.status === "Selesai"
-                      ? "bg-sage-deep"
-                      : item.status === "Berjalan"
-                      ? "bg-maroon"
-                      : "bg-maroon/40";
-
-                  return (
-                    <tr
-                      key={item.id}
-                      onClick={() => setActiveItem(item)}
-                      className="group cursor-pointer transition-colors hover:bg-paper/60"
-                    >
-                      <td className="sticky left-0 z-10 w-[144px] min-w-[144px] max-w-[156px] border-r border-line bg-surface px-2.5 py-2.5 align-top transition-colors group-hover:bg-paper sm:w-auto sm:min-w-[260px] sm:max-w-none sm:px-4 sm:py-3.5">
-                        <div className="flex items-start gap-1.5 sm:gap-2.5">
-                          <span className="font-mono-num mt-0.5 hidden text-[11px] text-ink-muted sm:inline">
-                            {String(idx + 1).padStart(2, "0")}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="font-display text-xs font-semibold leading-snug text-ink sm:text-sm">
-                              {item.title}
-                            </p>
-                            <p className="mt-0.5 line-clamp-2 text-[10px] text-ink-muted sm:line-clamp-none sm:text-[11px]">
-                              {item.division.replace(/^Divisi\s+/i, "")}
-                              {item.pic ? ` · PJ: ${item.pic}` : ""}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Pra-KKN Cell */}
-                      <td className="border-r border-line px-1.5 py-3 text-center align-middle">
-                        {item.praKkn ? (
-                          <span
-                            title={`${item.title} — Pra-KKN`}
-                            className={`mx-auto block h-5 w-5 rounded-xs ${barColor}`}
-                          />
-                        ) : (
-                          <span className="text-line-strong">&ndash;</span>
-                        )}
-                      </td>
-
-                      {/* Calendar Day Cells */}
-                      {visibleDays.map((day) => {
-                        const scheduled = daySet.has(day.dayNumber);
-                        const isWeekEnd = weekEndDaySet.has(day.dayNumber);
-                        const isWeekendDay =
-                          day.shortWeekday === "Min" ||
-                          day.shortWeekday === "Sab";
-                        return (
-                          <td
-                            key={day.dayNumber}
-                            className={`px-0.5 py-3 text-center align-middle ${
-                              isWeekEnd
-                                ? "border-r border-line"
-                                : "border-r border-line/40"
-                            } ${isWeekendDay ? "bg-maroon-tint/20" : ""}`}
-                          >
-                            {scheduled ? (
-                              <span
-                                title={`${item.title} — ${day.shortWeekday}, ${day.shortLabel} (Hari ke-${day.dayNumber})`}
-                                className={`mx-auto block h-5 w-5 rounded-xs ${barColor}`}
-                              />
-                            ) : null}
-                          </td>
-                        );
-                      })}
-
-                      <td className="px-3 py-3 text-right align-middle">
-                        <p
-                          className={`text-[11px] font-semibold ${
-                            item.status === "Selesai"
-                              ? "text-sage-deep"
-                              : item.status === "Berjalan"
-                              ? "text-maroon"
-                              : "text-ink-muted"
-                          }`}
-                        >
-                          {item.status}
-                        </p>
-                        <p className="font-mono-num text-[11px] text-ink-muted">
-                          {item.progress}%
-                        </p>
+                {groupedByTier.map((group) => (
+                  <Fragment key={group.tier}>
+                    <tr className="bg-paper/90">
+                      <td
+                        colSpan={visibleDays.length + 3}
+                        className="sticky left-0 z-10 px-3 py-2 text-[11px] font-semibold tracking-wide text-maroon sm:px-4"
+                      >
+                        {group.tier}{" "}
+                        <span className="font-normal text-ink-muted">
+                          &middot; {group.items.length} kegiatan
+                        </span>
                       </td>
                     </tr>
-                  );
-                })}
+                    {group.items.map((item, idx) => {
+                      const daySet = new Set(item.days ?? []);
+                      const statusLabel = normalizeProkerStatus(item.status);
+                      const tone = statusTone(item.status);
+
+                      return (
+                        <tr
+                          key={item.id}
+                          onClick={() => setActiveItem(item)}
+                          className="group cursor-pointer transition-colors hover:bg-paper/60"
+                        >
+                          <td className="sticky left-0 z-10 w-[144px] min-w-[144px] max-w-[156px] border-r border-line bg-surface px-2.5 py-2.5 align-top transition-colors group-hover:bg-paper sm:w-auto sm:min-w-[260px] sm:max-w-none sm:px-4 sm:py-3.5">
+                            <div className="flex items-start gap-1.5 sm:gap-2.5">
+                              <span className="font-mono-num mt-0.5 hidden text-[11px] text-ink-muted sm:inline">
+                                {String(idx + 1).padStart(2, "0")}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="font-display text-xs font-semibold leading-snug text-ink sm:text-sm">
+                                  {item.title}
+                                </p>
+                                <p className="mt-0.5 line-clamp-2 text-[10px] text-ink-muted sm:line-clamp-none sm:text-[11px]">
+                                  {item.division.replace(/^Divisi\s+/i, "")}
+                                  {item.pic ? ` · PJ: ${item.pic}` : ""}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Pra-KKN Cell */}
+                          <td className="border-r border-line px-1.5 py-3 text-center align-middle">
+                            {item.praKkn ? (
+                              <span
+                                title={`${item.title} — Pra-KKN`}
+                                className={`mx-auto block h-5 w-5 rounded-xs ${tone.bar}`}
+                              />
+                            ) : (
+                              <span className="text-line-strong">&ndash;</span>
+                            )}
+                          </td>
+
+                          {/* Calendar Day Cells */}
+                          {visibleDays.map((day) => {
+                            const scheduled = daySet.has(day.dayNumber);
+                            const isWeekEnd = weekEndDaySet.has(day.dayNumber);
+                            const isWeekendDay =
+                              day.shortWeekday === "Min" ||
+                              day.shortWeekday === "Sab";
+                            return (
+                              <td
+                                key={day.dayNumber}
+                                className={`px-0.5 py-3 text-center align-middle ${
+                                  isWeekEnd
+                                    ? "border-r border-line"
+                                    : "border-r border-line/40"
+                                } ${isWeekendDay ? "bg-maroon-tint/20" : ""}`}
+                              >
+                                {scheduled ? (
+                                  <span
+                                    title={`${item.title} — ${day.shortWeekday}, ${day.shortLabel} (Hari ke-${day.dayNumber})`}
+                                    className={`mx-auto block h-5 w-5 rounded-xs ${tone.bar}`}
+                                  />
+                                ) : null}
+                              </td>
+                            );
+                          })}
+
+                          <td className="px-3 py-3 text-right align-middle">
+                            <p className={`text-[11px] font-semibold ${tone.text}`}>
+                              {statusLabel}
+                            </p>
+                            <p className="font-mono-num text-[11px] text-ink-muted">
+                              {item.progress}%
+                            </p>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
               </tbody>
             </table>
           </div>
@@ -472,7 +533,7 @@ export function ProkerCatalog({
             <div className="flex flex-wrap items-center gap-4">
               <span className="inline-flex items-center gap-2">
                 <span className="h-3.5 w-3.5 rounded-xs bg-maroon/40" />
-                Direncanakan / Pra-KKN
+                Belum Berjalan / Pra-KKN
               </span>
               <span className="inline-flex items-center gap-2">
                 <span className="h-3.5 w-3.5 rounded-xs bg-maroon" />
@@ -482,114 +543,136 @@ export function ProkerCatalog({
                 <span className="h-3.5 w-3.5 rounded-xs bg-sage-deep" />
                 Selesai
               </span>
+              <span className="inline-flex items-center gap-2">
+                <span className="h-3.5 w-3.5 rounded-xs bg-red-700/65" />
+                Gagal / Tidak Jadi
+              </span>
             </div>
             <span>Klik salah satu baris kegiatan untuk melihat rincian lengkap.</span>
           </div>
         </div>
       ) : (
-        /* DETAIL CARDS VIEW */
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {filtered.map((item) => (
-            <article
-              key={item.id}
-              className="flex flex-col justify-between rounded-2xl border border-line bg-surface/95 p-6 backdrop-blur-xs sm:p-7"
-            >
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`font-semibold ${
-                        item.status === "Selesai"
-                          ? "text-sage-deep"
-                          : item.status === "Berjalan"
-                          ? "text-maroon"
-                          : "text-ink-muted"
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                    <span className="text-line-strong">/</span>
-                    <span className="text-ink-muted">{item.category}</span>
-                  </div>
-                  <span className="text-ink-muted">{item.division}</span>
-                </div>
-
-                <h2 className="mt-3 font-display text-2xl font-semibold text-ink">
-                  {item.title}
+        /* DETAIL CARDS VIEW GROUPED BY 50% / 40% / 10% TIER */
+        <div className="space-y-8">
+          {groupedByTier.map((group) => (
+            <section key={group.tier} className="space-y-4">
+              <div className="flex items-baseline justify-between border-b border-line pb-2.5">
+                <h2 className="font-display text-xl font-semibold text-maroon">
+                  {group.tier}
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-                  {item.summary}
-                </p>
-
-                <dl className="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-line bg-paper/60 p-3.5 text-xs sm:grid-cols-2">
-                  {item.pic ? (
-                    <div>
-                      <dt className="text-ink-muted">Penanggung Jawab</dt>
-                      <dd className="mt-0.5 font-medium text-ink">{item.pic}</dd>
-                    </div>
-                  ) : null}
-                  {item.targetAudience ? (
-                    <div>
-                      <dt className="text-ink-muted">Sasaran</dt>
-                      <dd className="mt-0.5 font-medium text-ink">
-                        {item.targetAudience}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {item.output ? (
-                    <div className="sm:col-span-2">
-                      <dt className="text-ink-muted">Target Luaran</dt>
-                      <dd className="mt-0.5 font-medium text-sage-deep">
-                        {item.output}
-                      </dd>
-                    </div>
-                  ) : null}
-                </dl>
-
-                {item.objectives.length > 0 ? (
-                  <ul className="mt-4 space-y-2 border-t border-line pt-4 text-sm text-ink">
-                    {item.objectives.map((obj, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <CheckCircle
-                          size={16}
-                          weight="fill"
-                          className="mt-0.5 shrink-0 text-sage"
-                        />
-                        <span className="text-ink-muted">{obj}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+                <span className="text-xs text-ink-muted">
+                  {group.items.length} kegiatan
+                </span>
               </div>
 
-              <div className="mt-6 space-y-3 border-t border-line pt-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-                  <LocationLink rawLocation={item.targetLocation} />
-                  <span className="inline-flex items-center gap-1.5">
-                    <CalendarBlank size={14} />
-                    {summarizeDates(
-                      item.days ?? [],
-                      Boolean(item.praKkn),
-                      calendar.days
-                    )}
-                  </span>
-                </div>
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                {group.items.map((item) => {
+                  const statusLabel = normalizeProkerStatus(item.status);
+                  const tone = statusTone(item.status);
+                  return (
+                    <article
+                      key={item.id}
+                      className="flex flex-col justify-between rounded-2xl border border-line bg-surface/95 p-6 backdrop-blur-xs sm:p-7"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3 text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className={`font-semibold ${tone.text}`}>
+                              {statusLabel}
+                            </span>
+                            <span className="text-line-strong">/</span>
+                            <span className="text-ink-muted">
+                              {resolveProgramTier(item.category)}
+                            </span>
+                          </div>
+                          <span className="text-ink-muted">{item.division}</span>
+                        </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-paper-deep">
-                    <div
-                      className="h-full rounded-full bg-maroon transition-all"
-                      style={{
-                        width: `${Math.min(100, Math.max(0, item.progress))}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="font-mono-num text-xs font-semibold text-ink">
-                    {item.progress}%
-                  </span>
-                </div>
+                        <h3 className="mt-3 font-display text-2xl font-semibold text-ink">
+                          {item.title}
+                        </h3>
+                        <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+                          {item.summary}
+                        </p>
+
+                        <dl className="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-line bg-paper/60 p-3.5 text-xs sm:grid-cols-2">
+                          {item.pic ? (
+                            <div>
+                              <dt className="text-ink-muted">Penggagas / PJ</dt>
+                              <dd className="mt-0.5 font-medium text-ink">
+                                {item.pic}
+                              </dd>
+                            </div>
+                          ) : null}
+                          {item.targetAudience ? (
+                            <div>
+                              <dt className="text-ink-muted">Peserta / Sasaran</dt>
+                              <dd className="mt-0.5 font-medium text-ink">
+                                {item.targetAudience}
+                              </dd>
+                            </div>
+                          ) : null}
+                          {item.output ? (
+                            <div className="sm:col-span-2">
+                              <dt className="text-ink-muted">
+                                Target Luaran / Keterangan
+                              </dt>
+                              <dd className="mt-0.5 font-medium text-sage-deep">
+                                {item.output}
+                              </dd>
+                            </div>
+                          ) : null}
+                        </dl>
+
+                        {item.objectives.length > 0 ? (
+                          <ul className="mt-4 space-y-2 border-t border-line pt-4 text-sm text-ink">
+                            {item.objectives.map((obj, idx) => (
+                              <li key={idx} className="flex items-start gap-2">
+                                <CheckCircle
+                                  size={16}
+                                  weight="fill"
+                                  className="mt-0.5 shrink-0 text-sage"
+                                />
+                                <span className="text-ink-muted">{obj}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+
+                      <div className="mt-6 space-y-3 border-t border-line pt-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                          <LocationLink rawLocation={item.targetLocation} />
+                          <span className="inline-flex items-center gap-1.5">
+                            <CalendarBlank size={14} />
+                            {item.schedule ||
+                              summarizeDates(
+                                item.days ?? [],
+                                Boolean(item.praKkn),
+                                calendar.days
+                              )}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-paper-deep">
+                            <div
+                              className="h-full rounded-full bg-maroon transition-all"
+                              style={{
+                                width: `${Math.min(100, Math.max(0, item.progress))}%`,
+                              }}
+                            />
+                          </div>
+                          <span className="font-mono-num text-xs font-semibold text-ink">
+                            {item.progress}%
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
-            </article>
+            </section>
           ))}
         </div>
       )}

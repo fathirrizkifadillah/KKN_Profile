@@ -20,9 +20,13 @@ export default async function ProkerPage() {
             Matriks Kegiatan &amp; Program Kerja
           </h1>
           <p className="mt-3 max-w-[65ch] text-base leading-relaxed text-ink-muted">
-            Peta jadwal kegiatan harian ({settings.scheduleLabel}), penanggung
-            jawab, sasaran, luaran, dan progres program kerja KKN Kelompok 111
-            di {settings.villageName}.
+            Matriks jadwal kegiatan ({settings.scheduleLabel})
+            {settings.themeName && settings.themeName !== "Belum ditentukan"
+              ? ` bertema "${settings.themeName}"`
+              : ""}{" "}
+            yang dikelompokkan dalam Program Utama (50%), Program Pendukung
+            (40%), dan Program Tambahan (10%) KKN Kelompok 111 di{" "}
+            {settings.villageName}.
           </p>
         </div>
       </section>

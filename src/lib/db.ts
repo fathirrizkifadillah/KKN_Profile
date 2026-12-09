@@ -2,6 +2,12 @@ import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
 import { normalizeLocationValue } from "@/lib/location";
+import {
+  decodeProkerObjectives,
+  encodeProkerObjectives,
+  normalizeProkerStatus,
+  resolveProgramTier,
+} from "@/lib/proker-format";
 import { INITIAL_DB } from "@/lib/seed-data";
 import { isSupabaseAdminConfigured, isSupabaseConfigured } from "@/lib/supabase/config";
 import { createServerSupabase, createServiceSupabase } from "@/lib/supabase/server";
@@ -45,15 +51,23 @@ async function readLocalDb(): Promise<KknDatabase> {
     return {
       settings: { ...fallback.settings, ...(parsed.settings ?? {}) },
       members: parsed.members ?? fallback.members,
-      proker: (parsed.proker ?? fallback.proker).map((p) => ({
-        ...p,
-        pic: p.pic ?? "",
-        targetAudience: p.targetAudience ?? "Masyarakat Desa Muncang",
-        output: p.output ?? "",
-        weeks: Array.isArray(p.weeks) && p.weeks.length > 0 ? p.weeks : ["Pra-KKN"],
-        days: Array.isArray(p.days) ? p.days : [1, 2, 3],
-        praKkn: typeof p.praKkn === "boolean" ? p.praKkn : true,
-      })),
+      proker: (parsed.proker ?? fallback.proker).map((p) => {
+        const decoded = decodeProkerObjectives(p.objectives);
+        return {
+          ...p,
+          category: resolveProgramTier(p.category),
+          status: normalizeProkerStatus(p.status),
+          pic: p.pic ?? "",
+          targetAudience: p.targetAudience ?? "Masyarakat Desa Muncang",
+          output: p.output ?? "",
+          weeks: Array.isArray(p.weeks) && p.weeks.length > 0 ? p.weeks : ["Pra-KKN"],
+          days: Array.isArray(p.days) ? p.days : [1, 2, 3],
+          praKkn: typeof p.praKkn === "boolean" ? p.praKkn : true,
+          budget: p.budget ?? decoded.budget,
+          budgetSource: p.budgetSource ?? decoded.budgetSource,
+          objectives: decoded.objectives,
+        };
+      }),
       journals: parsed.journals ?? fallback.journals,
       gallery: parsed.gallery ?? fallback.gallery,
       reports: parsed.reports ?? fallback.reports,
@@ -270,25 +284,30 @@ export async function getDatabase(): Promise<KknDatabase> {
 
     const proker: ProgramKerja[] =
       !prokerRes.error && Array.isArray(prokerRes.data)
-        ? prokerRes.data.map((row) => ({
-            id: row.id,
-            title: row.title,
-            category: row.category,
-            division: row.division,
-            pic: row.pic ?? "",
-            targetAudience: row.target_audience ?? "Masyarakat Desa Muncang",
-            output: row.output ?? "",
-            weeks: Array.isArray(row.weeks) ? row.weeks : ["Pra-KKN"],
-            days: Array.isArray(row.days) ? row.days : [],
-            praKkn: typeof row.pra_kkn === "boolean" ? row.pra_kkn : true,
-            status: row.status,
-            progress: row.progress ?? 0,
-            targetLocation: row.target_location ?? "Desa Muncang",
-            schedule: row.schedule ?? "",
-            summary: row.summary ?? "",
-            objectives: Array.isArray(row.objectives) ? row.objectives : [],
-            createdAt: row.created_at ?? "",
-          }))
+        ? prokerRes.data.map((row) => {
+            const decoded = decodeProkerObjectives(row.objectives);
+            return {
+              id: row.id,
+              title: row.title,
+              category: resolveProgramTier(row.category),
+              division: row.division,
+              pic: row.pic ?? "",
+              targetAudience: row.target_audience ?? "Masyarakat Desa Muncang",
+              output: row.output ?? "",
+              weeks: Array.isArray(row.weeks) ? row.weeks : ["Pra-KKN"],
+              days: Array.isArray(row.days) ? row.days : [],
+              praKkn: typeof row.pra_kkn === "boolean" ? row.pra_kkn : true,
+              status: normalizeProkerStatus(row.status),
+              progress: row.progress ?? 0,
+              targetLocation: row.target_location ?? "Desa Muncang",
+              schedule: row.schedule ?? "",
+              budget: decoded.budget,
+              budgetSource: decoded.budgetSource,
+              summary: row.summary ?? "",
+              objectives: decoded.objectives,
+              createdAt: row.created_at ?? "",
+            };
+          })
         : fallback.proker;
 
     const journals: JournalEntry[] =
@@ -491,7 +510,12 @@ export async function upsertProker(
 ): Promise<ProgramKerja> {
   const item: ProgramKerja = {
     ...input,
+    category: resolveProgramTier(input.category),
+    status: normalizeProkerStatus(input.status),
     targetLocation: normalizeLocationValue(input.targetLocation) || "Desa Muncang",
+    budget: (input.budget ?? "").trim(),
+    budgetSource: (input.budgetSource ?? "").trim(),
+    objectives: Array.isArray(input.objectives) ? input.objectives : [],
     id: input.id && input.id.trim() ? input.id : createId("pk"),
     createdAt: input.createdAt || new Date().toISOString().slice(0, 10),
   };
@@ -514,7 +538,11 @@ export async function upsertProker(
       target_location: item.targetLocation,
       schedule: item.schedule,
       summary: item.summary,
-      objectives: item.objectives,
+      objectives: encodeProkerObjectives(
+        item.objectives,
+        item.budget,
+        item.budgetSource
+      ),
       created_at: item.createdAt,
       updated_at: new Date().toISOString(),
     });

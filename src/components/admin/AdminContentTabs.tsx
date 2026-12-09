@@ -10,8 +10,18 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { LocationPickerField } from "@/components/admin/LocationPickerField";
-import { downloadDailyLogbookDocx } from "@/lib/export-lppm-docx";
+import {
+  downloadDailyLogbookDocx,
+  downloadProgramMatrixDocx,
+  downloadProgramPlanDocx,
+} from "@/lib/export-lppm-docx";
 import { parseLocation } from "@/lib/location";
+import {
+  normalizeProkerStatus,
+  PROGRAM_TIERS,
+  PROKER_STATUS_OPTIONS,
+  resolveProgramTier,
+} from "@/lib/proker-format";
 import { buildKknCalendar } from "@/lib/schedule";
 import { DIVISIONS } from "@/lib/seed-data";
 import type {
@@ -95,8 +105,10 @@ export function AdminProkerTab({
         schedule:
           editing.schedule ||
           (sortedDays.length > 0
-            ? `Hari ${sortedDays[0]}–${sortedDays[sortedDays.length - 1]}`
+            ? `${sortedDays.length} hari (Hari ${sortedDays[0]}–${sortedDays[sortedDays.length - 1]})`
             : "Pra-KKN"),
+        budget: editing.budget ?? "",
+        budgetSource: editing.budgetSource ?? "",
         summary: editing.summary,
         objectives: editing.objectivesText
           .split("\n")
@@ -144,43 +156,64 @@ export function AdminProkerTab({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-line pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="text-xl font-bold text-ink">
             Matriks Kegiatan &amp; Program Kerja ({items.length})
           </h2>
           <p className="text-sm text-ink-muted">
-            Tambahkan kegiatan, pilih hari pelaksanaan (Pra-KKN &amp; Hari
-            1–30), PJ, sasaran, luaran, dan progresnya.
+            Kelompokkan kegiatan ke Program Utama (50%), Pendukung (40%), &amp;
+            Tambahan (10%); siap tayang di web &amp; ekspor Word (.docx) resmi
+            LPPM.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            setEditing({
-              title: "",
-              category: "Pendidikan",
-              division: DIVISIONS[0],
-              pic: "",
-              targetAudience: "Masyarakat Desa Muncang",
-              output: "",
-              weeks: ["M1"],
-              days: [1],
-              praKkn: false,
-              status: "Direncanakan",
-              progress: 0,
-              targetLocation: "Desa Muncang",
-              schedule: "Hari 1",
-              summary: "",
-              objectives: [],
-              objectivesText: "",
-            })
-          }
-          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-maroon px-4 text-sm font-semibold text-paper hover:bg-maroon-soft"
-        >
-          <Plus size={17} weight="bold" />
-          <span>Tambah kegiatan</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => downloadProgramMatrixDocx(settings, items)}
+            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3 text-xs font-semibold text-maroon hover:bg-maroon-tint"
+          >
+            <FileDoc size={16} weight="bold" />
+            <span>Unduh Matriks (.docx)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadProgramPlanDocx(settings, items)}
+            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-sage/40 bg-surface px-3 text-xs font-semibold text-sage-deep hover:bg-sage-tint"
+          >
+            <FileDoc size={16} weight="bold" />
+            <span>Unduh Rencana (.docx)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setEditing({
+                title: "",
+                category: "Program Utama (50%)",
+                division: DIVISIONS[0],
+                pic: "",
+                targetAudience: "Masyarakat Desa Muncang",
+                output: "",
+                weeks: ["M1"],
+                days: [1],
+                praKkn: false,
+                status: "Belum Berjalan",
+                progress: 0,
+                targetLocation: "Desa Muncang",
+                schedule: "",
+                budget: "",
+                budgetSource: "",
+                summary: "",
+                objectives: [],
+                objectivesText: "",
+              })
+            }
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-maroon px-4 text-sm font-semibold text-paper hover:bg-maroon-soft"
+          >
+            <Plus size={17} weight="bold" />
+            <span>Tambah kegiatan</span>
+          </button>
+        </div>
       </div>
 
       {editing ? (
@@ -204,7 +237,7 @@ export function AdminProkerTab({
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-1.5 md:col-span-2">
               <label className="block text-xs font-semibold text-ink">
-                Judul Program Kerja
+                Judul / Jenis Kegiatan
               </label>
               <input
                 type="text"
@@ -217,10 +250,10 @@ export function AdminProkerTab({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Kategori
+                Kelompok Program (50% / 40% / 10%)
               </label>
               <select
-                value={editing.category}
+                value={resolveProgramTier(editing.category)}
                 onChange={(e) =>
                   setEditing({
                     ...editing,
@@ -229,17 +262,9 @@ export function AdminProkerTab({
                 }
                 className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
               >
-                {[
-                  "Pra-KKN",
-                  "Pendidikan",
-                  "Ekonomi & UMKM",
-                  "Kesehatan",
-                  "Lingkungan",
-                  "Sosial & Keagamaan",
-                  "Digitalisasi",
-                ].map((c) => (
-                  <option key={c} value={c}>
-                    {c}
+                {PROGRAM_TIERS.map((tier) => (
+                  <option key={tier} value={tier}>
+                    {tier}
                   </option>
                 ))}
               </select>
@@ -266,10 +291,10 @@ export function AdminProkerTab({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Status
+                Status (Keterangan Matriks)
               </label>
               <select
-                value={editing.status}
+                value={normalizeProkerStatus(editing.status)}
                 onChange={(e) =>
                   setEditing({
                     ...editing,
@@ -278,7 +303,7 @@ export function AdminProkerTab({
                 }
                 className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
               >
-                {["Pra-KKN", "Direncanakan", "Berjalan", "Selesai"].map((s) => (
+                {PROKER_STATUS_OPTIONS.map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
@@ -305,20 +330,20 @@ export function AdminProkerTab({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Penanggung Jawab (PJ / Koordinator)
+                Pencetus Ide / Inisiator / PJ
               </label>
               <input
                 type="text"
                 value={editing.pic}
                 onChange={(e) => setEditing({ ...editing, pic: e.target.value })}
-                placeholder="Contoh: Amanda Dwi Fani"
+                placeholder="Contoh: Amanda Dwi Fani / Divisi Acara"
                 className="h-10 w-full rounded-xl border border-line px-3 text-sm"
               />
             </div>
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Sasaran Kegiatan
+                Peserta / Sasaran Kegiatan
               </label>
               <input
                 type="text"
@@ -331,9 +356,39 @@ export function AdminProkerTab({
               />
             </div>
 
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Biaya Kegiatan (opsional &mdash; khusus ekspor Rencana .docx)
+              </label>
+              <input
+                type="text"
+                value={editing.budget ?? ""}
+                onChange={(e) =>
+                  setEditing({ ...editing, budget: e.target.value })
+                }
+                placeholder="Contoh: Rp 350.000 (tidak tampil di web publik)"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Sumber Biaya (opsional &mdash; khusus ekspor Rencana .docx)
+              </label>
+              <input
+                type="text"
+                value={editing.budgetSource ?? ""}
+                onChange={(e) =>
+                  setEditing({ ...editing, budgetSource: e.target.value })
+                }
+                placeholder="Contoh: Kas Kelompok / Swadaya"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
             <div className="space-y-1.5 md:col-span-2">
               <label className="block text-xs font-semibold text-ink">
-                Target Luaran (Output)
+                Target Luaran / Keterangan Tambahan
               </label>
               <input
                 type="text"
@@ -341,7 +396,7 @@ export function AdminProkerTab({
                 onChange={(e) =>
                   setEditing({ ...editing, output: e.target.value })
                 }
-                placeholder="Contoh: Modul edukasi, peta potensi UMKM, laporan sosialisasi"
+                placeholder="Contoh: Peta digital desa, modul edukasi, dokumentasi kegiatan"
                 className="h-10 w-full rounded-xl border border-line px-3 text-sm"
               />
             </div>
@@ -539,12 +594,20 @@ export function AdminProkerTab({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="rounded-full bg-maroon-tint px-2.5 py-0.5 font-medium text-maroon">
-                    {item.status}
+                    {resolveProgramTier(item.category)}
+                  </span>
+                  <span className="rounded-full border border-line bg-paper px-2.5 py-0.5 font-medium text-ink">
+                    {normalizeProkerStatus(item.status)}
                   </span>
                   <span className="font-mono-num text-ink-muted">
                     {item.progress}%
                   </span>
                   <span className="text-ink-muted">{item.division}</span>
+                  {item.budget ? (
+                    <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] text-ink-muted">
+                      Biaya: {item.budget}
+                    </span>
+                  ) : null}
                   {loc.mapUrl ? (
                     <span className="rounded-full bg-sage-tint px-2 py-0.5 text-[11px] font-medium text-sage-deep">
                       Maps tertaut

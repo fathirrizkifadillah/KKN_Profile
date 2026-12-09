@@ -5,14 +5,29 @@ import {
   BorderStyle,
   Document,
   Packer,
+  PageOrientation,
   Paragraph,
+  ShadingType,
   Table,
   TableCell,
   TableRow,
   TextRun,
+  VerticalAlign,
   WidthType,
 } from "docx";
-import type { JournalEntry, SiteSettings, WeeklyReport } from "@/types/kkn";
+import { parseLocation } from "@/lib/location";
+import {
+  normalizeProkerStatus,
+  PROGRAM_TIERS,
+  resolveProgramTier,
+} from "@/lib/proker-format";
+import { buildKknCalendar } from "@/lib/schedule";
+import type {
+  JournalEntry,
+  ProgramKerja,
+  SiteSettings,
+  WeeklyReport,
+} from "@/types/kkn";
 
 const FONT = "Times New Roman";
 const SIZE = 24; // 12pt in half-points
@@ -389,4 +404,545 @@ export async function downloadWeeklyReportDocx(
   const label =
     report.weekNumber === 0 ? "Pra-KKN" : `Ke-${report.weekNumber}`;
   triggerDownload(blob, `Laporan_Mingguan_${label}_KKN_111_Desa_Muncang.docx`);
+}
+
+function smallRun(
+  text: string,
+  opts?: { bold?: boolean; italics?: boolean; size?: number }
+) {
+  return new TextRun({
+    text,
+    font: FONT,
+    size: opts?.size ?? 16, // 8pt default for dense landscape matrices
+    bold: opts?.bold,
+    italics: opts?.italics,
+  });
+}
+
+function upperClean(value: string, prefixRe?: RegExp): string {
+  const cleaned = prefixRe ? value.replace(prefixRe, "") : value;
+  return cleaned.trim().toUpperCase();
+}
+
+function deriveMonthUpper(settings: SiteSettings): string {
+  const iso = settings.startDate || "2026-12-05";
+  const parsed = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return "DESEMBER";
+  return new Intl.DateTimeFormat("id-ID", { month: "long" })
+    .format(parsed)
+    .toUpperCase();
+}
+
+function buildCompactMetaTable(rows: [string, string][]): Table {
+  return new Table({
+    width: { size: 65, type: WidthType.PERCENTAGE },
+    rows: rows.map(
+      ([label, val]) =>
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: 34, type: WidthType.PERCENTAGE },
+              borders: NO_BORDER,
+              children: [
+                new Paragraph({
+                  children: [smallRun(label, { size: 18 })],
+                  spacing: { after: 30 },
+                }),
+              ],
+            }),
+            new TableCell({
+              width: { size: 4, type: WidthType.PERCENTAGE },
+              borders: NO_BORDER,
+              children: [
+                new Paragraph({
+                  children: [smallRun(":", { size: 18 })],
+                  spacing: { after: 30 },
+                }),
+              ],
+            }),
+            new TableCell({
+              width: { size: 62, type: WidthType.PERCENTAGE },
+              borders: NO_BORDER,
+              children: [
+                new Paragraph({
+                  children: [smallRun(val, { size: 18 })],
+                  spacing: { after: 30 },
+                }),
+              ],
+            }),
+          ],
+        })
+    ),
+  });
+}
+
+function buildMatrixSignatureTable(settings: SiteSettings): Table {
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            width: { size: 50, type: WidthType.PERCENTAGE },
+            borders: NO_BORDER,
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [smallRun("Mengetahui,", { size: 18 })],
+              }),
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { after: 640 },
+                children: [smallRun("Dosen Pembimbing", { size: 18 })],
+              }),
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  smallRun(settings.dplShortName || settings.dplName, {
+                    bold: true,
+                    size: 18,
+                  }),
+                ],
+              }),
+            ],
+          }),
+          new TableCell({
+            width: { size: 50, type: WidthType.PERCENTAGE },
+            borders: NO_BORDER,
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [smallRun("", { size: 18 })],
+              }),
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { after: 640 },
+                children: [smallRun("Ketua Kelompok,", { size: 18 })],
+              }),
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  smallRun(settings.kordesName, { bold: true, size: 18 }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+export async function downloadProgramMatrixDocx(
+  settings: SiteSettings,
+  items: ProgramKerja[]
+) {
+  const calendar = buildKknCalendar(settings.startDate, settings.endDate);
+  const totalDays = calendar.days.length;
+  const headerShade = {
+    type: ShadingType.CLEAR,
+    color: "auto",
+    fill: "D9E2EC",
+  };
+  const tierShade = {
+    type: ShadingType.CLEAR,
+    color: "auto",
+    fill: "EDF2F7",
+  };
+  const markShade = {
+    type: ShadingType.CLEAR,
+    color: "auto",
+    fill: "42141A",
+  };
+
+  const dataRows: TableRow[] = [];
+
+  for (const tier of PROGRAM_TIERS) {
+    const groupItems = items.filter((p) => resolveProgramTier(p.category) === tier);
+    const rowsToRender =
+      groupItems.length > 0
+        ? groupItems
+        : [null, null, null];
+
+    dataRows.push(
+      new TableRow({
+        children: [
+          new TableCell({
+            columnSpan: totalDays + 3,
+            borders: THIN_BORDER,
+            shading: tierShade,
+            margins: { top: 60, bottom: 60, left: 100, right: 100 },
+            children: [
+              new Paragraph({
+                children: [smallRun(tier, { bold: true, size: 16 })],
+              }),
+            ],
+          }),
+        ],
+      })
+    );
+
+    rowsToRender.forEach((item, idx) => {
+      const daySet = new Set(item?.days ?? []);
+      const statusText = item ? normalizeProkerStatus(item.status) : "";
+
+      dataRows.push(
+        new TableRow({
+          children: [
+            new TableCell({
+              borders: THIN_BORDER,
+              verticalAlign: VerticalAlign.CENTER,
+              margins: { top: 50, bottom: 50, left: 40, right: 40 },
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [smallRun(String(idx + 1), { size: 15 })],
+                }),
+              ],
+            }),
+            new TableCell({
+              borders: THIN_BORDER,
+              verticalAlign: VerticalAlign.CENTER,
+              margins: { top: 50, bottom: 50, left: 80, right: 80 },
+              children: [
+                new Paragraph({
+                  children: [smallRun(item?.title ?? "", { size: 15 })],
+                }),
+              ],
+            }),
+            ...calendar.days.map((day) => {
+              const active = Boolean(item && daySet.has(day.dayNumber));
+              return new TableCell({
+                borders: THIN_BORDER,
+                verticalAlign: VerticalAlign.CENTER,
+                shading: active ? markShade : undefined,
+                margins: { top: 40, bottom: 40, left: 20, right: 20 },
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    children: [
+                      new TextRun({
+                        text: active ? "✓" : "",
+                        font: FONT,
+                        size: 14,
+                        bold: true,
+                        color: "FFFFFF",
+                      }),
+                    ],
+                  }),
+                ],
+              });
+            }),
+            new TableCell({
+              borders: THIN_BORDER,
+              verticalAlign: VerticalAlign.CENTER,
+              margins: { top: 50, bottom: 50, left: 60, right: 60 },
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [smallRun(statusText, { size: 14 })],
+                }),
+              ],
+            }),
+          ],
+        })
+      );
+    });
+  }
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { orientation: PageOrientation.LANDSCAPE },
+            margin: { top: 720, bottom: 720, left: 720, right: 720 },
+          },
+        },
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 160 },
+            children: [
+              smallRun("MATRIKS PROGRAM (TIME SCHEDULE)", {
+                bold: true,
+                size: 22,
+              }),
+            ],
+          }),
+          buildCompactMetaTable([
+            ["KELOMPOK", "111"],
+            ["DESA", upperClean(settings.villageName, /^Desa\s+/i)],
+            ["KECAMATAN", upperClean(settings.districtName, /^Kecamatan\s+/i)],
+            ["KABUPATEN/KOTA", upperClean(settings.regencyName, /^Kabupaten\s+/i)],
+            ["TEMA", upperClean(settings.themeName || "MUNCANG BERDAYA")],
+            ["BULAN", deriveMonthUpper(settings)],
+          ]),
+          new Paragraph({ spacing: { after: 120 }, children: [] }),
+          new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            rows: [
+              new TableRow({
+                tableHeader: true,
+                children: [
+                  new TableCell({
+                    rowSpan: 2,
+                    width: { size: 4, type: WidthType.PERCENTAGE },
+                    borders: THIN_BORDER,
+                    shading: headerShade,
+                    verticalAlign: VerticalAlign.CENTER,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        children: [smallRun("No", { bold: true, size: 16 })],
+                      }),
+                    ],
+                  }),
+                  new TableCell({
+                    rowSpan: 2,
+                    width: { size: 22, type: WidthType.PERCENTAGE },
+                    borders: THIN_BORDER,
+                    shading: headerShade,
+                    verticalAlign: VerticalAlign.CENTER,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        children: [smallRun("Kegiatan", { bold: true, size: 16 })],
+                      }),
+                    ],
+                  }),
+                  new TableCell({
+                    columnSpan: totalDays,
+                    borders: THIN_BORDER,
+                    shading: headerShade,
+                    verticalAlign: VerticalAlign.CENTER,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        children: [smallRun("Hari ke-", { bold: true, size: 16 })],
+                      }),
+                    ],
+                  }),
+                  new TableCell({
+                    rowSpan: 2,
+                    width: { size: 10, type: WidthType.PERCENTAGE },
+                    borders: THIN_BORDER,
+                    shading: headerShade,
+                    verticalAlign: VerticalAlign.CENTER,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        children: [smallRun("Ket.", { bold: true, size: 16 })],
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+              new TableRow({
+                tableHeader: true,
+                children: calendar.days.map(
+                  (day) =>
+                    new TableCell({
+                      borders: THIN_BORDER,
+                      shading: headerShade,
+                      verticalAlign: VerticalAlign.CENTER,
+                      children: [
+                        new Paragraph({
+                          alignment: AlignmentType.CENTER,
+                          children: [
+                            smallRun(String(day.dayNumber), {
+                              bold: true,
+                              size: 13,
+                            }),
+                          ],
+                        }),
+                      ],
+                    })
+                ),
+              }),
+              ...dataRows,
+            ],
+          }),
+          new Paragraph({ spacing: { before: 260 }, children: [] }),
+          buildMatrixSignatureTable(settings),
+          new Paragraph({
+            spacing: { before: 220 },
+            children: [smallRun("Catatan:", { bold: true, size: 14 })],
+          }),
+          new Paragraph({
+            children: [
+              smallRun(
+                "Keterangan diisi dengan status program, misalnya: selesai, sedang berjalan, belum berjalan, atau gagal/tidak jadi. Status diperbarui setiap hari atau ketika program telah dikerjakan.",
+                { size: 13 }
+              ),
+            ],
+          }),
+        ],
+      },
+    ],
+  });
+
+  const blob = await Packer.toBlob(doc);
+  triggerDownload(blob, "MATRIKS_PROGRAM_KKN_111_Desa_Muncang.docx");
+}
+
+export async function downloadProgramPlanDocx(
+  settings: SiteSettings,
+  items: ProgramKerja[]
+) {
+  const headerShade = {
+    type: ShadingType.CLEAR,
+    color: "auto",
+    fill: "D9D9D9",
+  };
+  const tierShade = {
+    type: ShadingType.CLEAR,
+    color: "auto",
+    fill: "F2F2F2",
+  };
+
+  const columns: { label: string; width: number }[] = [
+    { label: "No", width: 4 },
+    { label: "Jenis Kegiatan", width: 18 },
+    { label: "Pencetus Ide/ Inisiator Kegiatan", width: 13 },
+    { label: "Peserta Kegiatan", width: 12 },
+    { label: "Tempat Kegiatan", width: 12 },
+    { label: "Biaya Kegiatan", width: 10 },
+    { label: "Sumber Biaya", width: 10 },
+    { label: "Lama Kegiatan", width: 9 },
+    { label: "Keterangan", width: 12 },
+  ];
+
+  const dataRows: TableRow[] = [];
+
+  for (const tier of PROGRAM_TIERS) {
+    const groupItems = items.filter((p) => resolveProgramTier(p.category) === tier);
+    const rowsToRender =
+      groupItems.length > 0
+        ? groupItems
+        : [null, null, null];
+
+    dataRows.push(
+      new TableRow({
+        children: [
+          new TableCell({
+            columnSpan: columns.length,
+            borders: THIN_BORDER,
+            shading: tierShade,
+            margins: { top: 60, bottom: 60, left: 100, right: 100 },
+            children: [
+              new Paragraph({
+                children: [smallRun(tier, { bold: true, size: 17 })],
+              }),
+            ],
+          }),
+        ],
+      })
+    );
+
+    rowsToRender.forEach((item, idx) => {
+      const locLabel = item ? parseLocation(item.targetLocation).label : "";
+      const durationLabel = item
+        ? item.schedule ||
+          (item.days.length > 0 ? `${item.days.length} hari` : "Pra-KKN")
+        : "";
+      const noteLabel = item
+        ? item.output || normalizeProkerStatus(item.status)
+        : "";
+
+      const values = [
+        String(idx + 1),
+        item?.title ?? "",
+        item ? item.pic || item.division : "",
+        item?.targetAudience ?? "",
+        locLabel,
+        item?.budget ?? "",
+        item?.budgetSource ?? "",
+        durationLabel,
+        noteLabel,
+      ];
+
+      dataRows.push(
+        new TableRow({
+          children: values.map((val, cIdx) =>
+            new TableCell({
+              width: { size: columns[cIdx].width, type: WidthType.PERCENTAGE },
+              borders: THIN_BORDER,
+              verticalAlign: VerticalAlign.CENTER,
+              margins: { top: 60, bottom: 60, left: 80, right: 80 },
+              children: [
+                new Paragraph({
+                  alignment:
+                    cIdx === 0 ? AlignmentType.CENTER : AlignmentType.LEFT,
+                  children: [smallRun(val, { size: 16 })],
+                }),
+              ],
+            })
+          ),
+        })
+      );
+    });
+  }
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { orientation: PageOrientation.LANDSCAPE },
+            margin: { top: 720, bottom: 720, left: 720, right: 720 },
+          },
+        },
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 160 },
+            children: [
+              smallRun("RENCANA PROGRAM KKN", { bold: true, size: 22 }),
+            ],
+          }),
+          buildCompactMetaTable([
+            ["KELOMPOK", "111"],
+            ["DESA", upperClean(settings.villageName, /^Desa\s+/i)],
+            ["KECAMATAN", upperClean(settings.districtName, /^Kecamatan\s+/i)],
+            ["KABUPATEN/KOTA", upperClean(settings.regencyName, /^Kabupaten\s+/i)],
+            ["TEMA", upperClean(settings.themeName || "MUNCANG BERDAYA")],
+          ]),
+          new Paragraph({ spacing: { after: 120 }, children: [] }),
+          new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            rows: [
+              new TableRow({
+                tableHeader: true,
+                children: columns.map(
+                  (col) =>
+                    new TableCell({
+                      width: { size: col.width, type: WidthType.PERCENTAGE },
+                      borders: THIN_BORDER,
+                      shading: headerShade,
+                      verticalAlign: VerticalAlign.CENTER,
+                      margins: { top: 80, bottom: 80, left: 60, right: 60 },
+                      children: [
+                        new Paragraph({
+                          alignment: AlignmentType.CENTER,
+                          children: [
+                            smallRun(col.label, { bold: true, size: 16 }),
+                          ],
+                        }),
+                      ],
+                    })
+                ),
+              }),
+              ...dataRows,
+            ],
+          }),
+          new Paragraph({ spacing: { before: 320 }, children: [] }),
+          buildMatrixSignatureTable(settings),
+        ],
+      },
+    ],
+  });
+
+  const blob = await Packer.toBlob(doc);
+  triggerDownload(blob, "RENCANA_PROGRAM_KKN_111_Desa_Muncang.docx");
 }

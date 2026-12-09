@@ -8,11 +8,24 @@ export type DivisionName =
   | "Divisi Dekorasi dan Logistik"
   | "Divisi Konsumsi";
 
-export type ProkerStatus = "Pra-KKN" | "Direncanakan" | "Berjalan" | "Selesai";
+export type ProkerStatus =
+  | "Pra-KKN"
+  | "Belum Berjalan"
+  | "Sedang Berjalan"
+  | "Selesai"
+  | "Gagal / Tidak Jadi"
+  | "Direncanakan"
+  | "Berjalan";
 
 export type MatrixWeek = "Pra-KKN" | "M1" | "M2" | "M3" | "M4";
 
+export type ProgramTier =
+  | "Program Utama (50%)"
+  | "Program Pendukung (40%)"
+  | "Program Tambahan (10%)";
+
 export type ProkerCategory =
+  | ProgramTier
   | "Pra-KKN"
   | "Pendidikan"
   | "Ekonomi & UMKM"
@@ -108,6 +121,8 @@ export interface ProgramKerja {
   progress: number;
   targetLocation: string;
   schedule: string;
+  budget?: string;
+  budgetSource?: string;
   summary: string;
   objectives: string[];
   createdAt: string;

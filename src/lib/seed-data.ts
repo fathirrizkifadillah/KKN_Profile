@@ -294,7 +294,7 @@ export const INITIAL_DB: KknDatabase = {
     startDate: "2026-12-05",
     endDate: "2026-12-31",
     phase: "Pra-KKN",
-    themeName: "Belum ditentukan",
+    themeName: "Muncang Berdaya",
     tagline: "One Identity, One Purpose, One Journey.",
     heroIntro:
       "Ruang dokumentasi, pemetaan potensi wilayah, dan kolaborasi Kuliah Kerja Nyata mahasiswa Universitas Siliwangi di Desa Muncang, Kecamatan Sodonghilir, Kabupaten Tasikmalaya.",
