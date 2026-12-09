@@ -157,7 +157,7 @@ export function LocationPickerField({
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
+        <div className="relative min-w-0 flex-1">
           <LinkIcon
             size={15}
             className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted"

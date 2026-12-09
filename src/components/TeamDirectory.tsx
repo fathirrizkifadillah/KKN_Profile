@@ -60,11 +60,11 @@ export function TeamDirectory({
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-4 border-b border-line pb-6 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-2">
+        <div className="no-scrollbar -mx-4 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
           <button
             type="button"
             onClick={() => setSelectedDivision("Semua")}
-            className={`relative cursor-pointer rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+            className={`relative shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium transition-colors sm:px-4 sm:text-sm ${
               selectedDivision === "Semua"
                 ? "text-paper"
                 : "border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"
@@ -87,7 +87,7 @@ export function TeamDirectory({
                 key={div}
                 type="button"
                 onClick={() => setSelectedDivision(div)}
-                className={`relative cursor-pointer rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+                className={`relative shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium transition-colors sm:px-4 sm:text-sm ${
                   active
                     ? "text-paper"
                     : "border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"

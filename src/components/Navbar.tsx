@@ -30,17 +30,17 @@ export function Navbar({ settings }: { settings: SiteSettings }) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-paper/85 backdrop-blur-md">
-      <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
           prefetch={true}
-          className="group flex items-center gap-3 focus-visible:rounded-lg"
+          className="group flex min-w-0 items-center gap-2.5 focus-visible:rounded-lg sm:gap-3"
           onClick={() => {
             if (pathname !== "/") setPendingHref("/");
             setOpen(false);
           }}
         >
-          <span className="flex items-center gap-1.5">
+          <span className="flex shrink-0 items-center gap-1.5">
             <img
               src="/images/logo-unsil.png"
               alt="Logo Universitas Siliwangi"
@@ -54,14 +54,14 @@ export function Navbar({ settings }: { settings: SiteSettings }) {
             <img
               src="/images/logo-kelompok.png"
               alt="Logo KKN 111 Desa Muncang"
-              className="h-10 w-10 object-contain transition-transform duration-300 group-hover:rotate-6"
+              className="h-9 w-9 object-contain transition-transform duration-300 group-hover:rotate-6 sm:h-10 sm:w-10"
             />
           </span>
-          <div className="leading-tight">
-            <span className="block font-display text-base font-semibold tracking-tight text-maroon sm:text-lg">
+          <div className="min-w-0 leading-tight">
+            <span className="block truncate font-display text-base font-semibold tracking-tight text-maroon sm:text-lg">
               {settings.shortName}
             </span>
-            <span className="block text-xs text-ink-muted">
+            <span className="block truncate text-[11px] text-ink-muted sm:text-xs">
               {settings.villageName}, {settings.districtName}
             </span>
           </div>

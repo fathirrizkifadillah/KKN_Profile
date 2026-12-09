@@ -49,7 +49,7 @@ export default async function HomePage() {
                     className="h-8 w-8 object-contain"
                   />
                 </div>
-                <span className="h-5 w-px bg-line-strong" />
+                <span className="hidden h-5 w-px bg-line-strong sm:inline-block" />
                 <p className="text-sm font-medium text-ink-muted">
                   {settings.university} ({settings.year}) &mdash; Tahap {settings.phase}
                 </p>
@@ -113,13 +113,13 @@ export default async function HomePage() {
       {/* Hairline Metrics Strip */}
       <section className="border-b border-line bg-surface/85 backdrop-blur-xs">
         <ScrollReveal className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8" y={14}>
-          <dl className="grid grid-cols-2 divide-y divide-line sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div className="py-6 sm:px-6 sm:first:pl-0">
+          <dl className="grid grid-cols-2 sm:grid-cols-4">
+            <div className="py-5 pr-4 sm:px-6 sm:py-6 sm:pl-0">
               <dt className="flex items-center gap-2 text-xs text-ink-muted">
-                <UsersThree size={16} className="text-maroon" />
+                <UsersThree size={16} className="shrink-0 text-maroon" />
                 <span>Anggota Terdaftar</span>
               </dt>
-              <dd className="font-mono-num mt-2 text-3xl font-semibold text-ink">
+              <dd className="font-mono-num mt-2 text-2xl font-semibold text-ink sm:text-3xl">
                 {activeMembers}
               </dd>
               <p className="mt-0.5 text-xs text-ink-muted">
@@ -127,12 +127,12 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="py-6 pl-4 sm:px-6">
+            <div className="border-l border-line py-5 pl-4 sm:px-6 sm:py-6">
               <dt className="flex items-center gap-2 text-xs text-ink-muted">
-                <MapPin size={16} className="text-sage-deep" />
+                <MapPin size={16} className="shrink-0 text-sage-deep" />
                 <span>Luas Wilayah Desa</span>
               </dt>
-              <dd className="font-mono-num mt-2 text-3xl font-semibold text-ink">
+              <dd className="font-mono-num mt-2 text-2xl font-semibold text-ink sm:text-3xl">
                 {village.areaKm2}
               </dd>
               <p className="mt-0.5 text-xs text-ink-muted">
@@ -140,12 +140,12 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="py-6 sm:px-6">
+            <div className="border-t border-line py-5 pr-4 sm:border-t-0 sm:border-l sm:px-6 sm:py-6">
               <dt className="flex items-center gap-2 text-xs text-ink-muted">
-                <Compass size={16} className="text-maroon" />
+                <Compass size={16} className="shrink-0 text-maroon" />
                 <span>Program Kerja</span>
               </dt>
-              <dd className="font-mono-num mt-2 text-3xl font-semibold text-ink">
+              <dd className="font-mono-num mt-2 text-2xl font-semibold text-ink sm:text-3xl">
                 {proker.length}
               </dd>
               <p className="mt-0.5 text-xs text-ink-muted">
@@ -153,12 +153,12 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="py-6 pl-4 sm:px-6 sm:last:pr-0">
+            <div className="border-t border-l border-line py-5 pl-4 sm:border-t-0 sm:px-6 sm:py-6 sm:pr-0">
               <dt className="flex items-center gap-2 text-xs text-ink-muted">
-                <FileText size={16} className="text-sage-deep" />
+                <FileText size={16} className="shrink-0 text-sage-deep" />
                 <span>Verifikasi Desa</span>
               </dt>
-              <dd className="font-mono-num mt-2 text-3xl font-semibold text-ink">
+              <dd className="font-mono-num mt-2 text-2xl font-semibold text-ink sm:text-3xl">
                 {verifiedDataCount}/{village.verificationItems.length}
               </dd>
               <p className="mt-0.5 text-xs text-ink-muted">
@@ -225,19 +225,19 @@ export default async function HomePage() {
                 <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-line pt-6 sm:grid-cols-3">
                   <div>
                     <dt className="text-xs text-ink-muted">Penduduk (BPS 2023)</dt>
-                    <dd className="font-mono-num mt-1 text-lg font-semibold text-maroon">
+                    <dd className="font-mono-num mt-1 text-base font-semibold text-maroon sm:text-lg">
                       {village.populationBps2023.toLocaleString("id-ID")} jiwa
                     </dd>
                   </div>
                   <div>
                     <dt className="text-xs text-ink-muted">Kepala Desa</dt>
-                    <dd className="mt-1 text-lg font-semibold text-ink">
+                    <dd className="mt-1 text-base font-semibold text-ink sm:text-lg">
                       {village.villageHeadName}
                     </dd>
                   </div>
-                  <div>
+                  <div className="col-span-2 border-t border-line/70 pt-3 sm:col-span-1 sm:border-t-0 sm:pt-0">
                     <dt className="text-xs text-ink-muted">Kode Wilayah</dt>
-                    <dd className="font-mono-num mt-1 text-lg font-semibold text-ink">
+                    <dd className="font-mono-num mt-1 text-base font-semibold text-ink sm:text-lg">
                       {village.villageCode}
                     </dd>
                   </div>
@@ -276,8 +276,8 @@ export default async function HomePage() {
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <ScrollReveal className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           <div className="lg:col-span-6">
-            <div className="flex items-end justify-between border-b border-line pb-4">
-              <div>
+            <div className="flex items-end justify-between gap-4 border-b border-line pb-4">
+              <div className="min-w-0">
                 <h2 className="font-display text-2xl font-semibold text-ink">
                   Program Kerja
                 </h2>
@@ -287,7 +287,7 @@ export default async function HomePage() {
               </div>
               <Link
                 href="/proker"
-                className="text-sm font-medium text-maroon hover:underline"
+                className="shrink-0 whitespace-nowrap text-sm font-medium text-maroon hover:underline"
               >
                 Lihat semua
               </Link>
@@ -334,8 +334,8 @@ export default async function HomePage() {
           </div>
 
           <div className="lg:col-span-6">
-            <div className="flex items-end justify-between border-b border-line pb-4">
-              <div>
+            <div className="flex items-end justify-between gap-4 border-b border-line pb-4">
+              <div className="min-w-0">
                 <h2 className="font-display text-2xl font-semibold text-ink">
                   Jurnal &amp; Galeri Terbaru
                 </h2>
@@ -345,7 +345,7 @@ export default async function HomePage() {
               </div>
               <Link
                 href="/dokumentasi"
-                className="text-sm font-medium text-maroon hover:underline"
+                className="shrink-0 whitespace-nowrap text-sm font-medium text-maroon hover:underline"
               >
                 Buka dokumentasi
               </Link>

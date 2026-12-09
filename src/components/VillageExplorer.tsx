@@ -49,7 +49,7 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
       <div
         role="tablist"
         aria-label="Bagian profil Desa Muncang"
-        className="flex flex-wrap gap-2 border-b border-line pb-4"
+        className="no-scrollbar -mx-4 flex flex-nowrap gap-2 overflow-x-auto border-b border-line px-4 pb-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
       >
         {TABS.map((tab) => {
           const active = tab.key === activeTab;
@@ -60,7 +60,7 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.key)}
-              className={`relative cursor-pointer rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
+              className={`relative shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium transition-colors sm:px-4 sm:py-2.5 sm:text-sm ${
                 active
                   ? "text-paper"
                   : "border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"
@@ -115,7 +115,7 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
                 href={PETA_DIGITAL_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-maroon px-4 text-xs font-semibold text-paper transition-colors hover:bg-maroon-soft sm:px-5 sm:text-sm"
+                className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-maroon px-4 text-xs font-semibold text-paper transition-colors hover:bg-maroon-soft sm:w-auto sm:px-5 sm:text-sm"
               >
                 <span>Buka Layar Penuh</span>
                 <ArrowSquareOut size={16} weight="bold" />
@@ -128,7 +128,7 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
                 src={PETA_DIGITAL_URL}
                 loading="lazy"
                 allow="geolocation"
-                className="h-[520px] w-full border-0 sm:h-[600px] lg:h-[640px]"
+                className="h-[460px] w-full border-0 sm:h-[600px] lg:h-[640px]"
               />
             </div>
 
@@ -380,7 +380,7 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
               </div>
 
               <div className="mt-6 space-y-2">
-                <div className="flex items-center justify-between text-sm">
+                <div className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:justify-between sm:text-sm">
                   <span className="font-medium text-maroon">
                     Laki-laki: {village.maleBps2023.toLocaleString("id-ID")} jiwa ({malePct}%)
                   </span>
@@ -418,7 +418,7 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
                         <td className="py-2.5 pr-4 font-medium text-ink">
                           BPS 2024 (Proyeksi 2023)
                         </td>
-                        <td className="font-mono-num py-2.5 pr-4 text-ink">
+                        <td className="font-mono-num whitespace-nowrap py-2.5 pr-4 text-ink">
                           6.006 jiwa
                         </td>
                         <td className="py-2.5 text-ink-muted">
@@ -429,7 +429,7 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
                         <td className="py-2.5 pr-4 font-medium text-ink">
                           DKB Semester II 2024
                         </td>
-                        <td className="font-mono-num py-2.5 pr-4 text-ink">
+                        <td className="font-mono-num whitespace-nowrap py-2.5 pr-4 text-ink">
                           6.196 jiwa
                         </td>
                         <td className="py-2.5 text-ink-muted">
@@ -440,7 +440,7 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
                         <td className="py-2.5 pr-4 font-medium text-ink">
                           Radar Tasik (31 Agt 2026)
                         </td>
-                        <td className="font-mono-num py-2.5 pr-4 text-ink">
+                        <td className="font-mono-num whitespace-nowrap py-2.5 pr-4 text-ink">
                           5.516 jiwa
                         </td>
                         <td className="py-2.5 text-ink-muted">
@@ -451,7 +451,7 @@ export function VillageExplorer({ village }: { village: VillageProfile }) {
                         <td className="py-2.5 pr-4 font-medium text-ink">
                           Agama (BPS 2022 / data 2021)
                         </td>
-                        <td className="font-mono-num py-2.5 pr-4 text-ink">
+                        <td className="font-mono-num whitespace-nowrap py-2.5 pr-4 text-ink">
                           5.920 jiwa
                         </td>
                         <td className="py-2.5 text-ink-muted">

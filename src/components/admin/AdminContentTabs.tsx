@@ -523,6 +523,11 @@ export function AdminProkerTab({
         </form>
       ) : null}
 
+      {items.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
+          Belum ada program kerja di matriks. Klik &ldquo;Tambah kegiatan&rdquo; untuk memulai.
+        </div>
+      ) : (
       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {items.map((item) => {
           const loc = parseLocation(item.targetLocation);
@@ -531,7 +536,7 @@ export function AdminProkerTab({
               key={item.id}
               className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="rounded-full bg-maroon-tint px-2.5 py-0.5 font-medium text-maroon">
                     {item.status}
@@ -585,6 +590,7 @@ export function AdminProkerTab({
           );
         })}
       </div>
+      )}
     </div>
   );
 }
@@ -880,6 +886,11 @@ export function AdminJournalsTab({
         </form>
       ) : null}
 
+      {items.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
+          Belum ada jurnal harian. Klik &ldquo;Tulis jurnal baru&rdquo; untuk menambahkan.
+        </div>
+      ) : (
       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {items.map((item) => {
           const loc = parseLocation(item.location);
@@ -888,7 +899,7 @@ export function AdminJournalsTab({
               key={item.id}
               className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs text-ink-muted">
                   {item.date} &mdash; {loc.label || "Lokasi belum diisi"} &mdash;{" "}
                   {item.category}
@@ -896,7 +907,7 @@ export function AdminJournalsTab({
                 </p>
                 <p className="mt-0.5 font-semibold text-ink">{item.title}</p>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setEditing(item)}
@@ -917,6 +928,7 @@ export function AdminJournalsTab({
           );
         })}
       </div>
+      )}
     </div>
   );
 }
@@ -1433,7 +1445,7 @@ export function AdminReportsTab({
                     setEditing({ ...editing, fileUrl: e.target.value })
                   }
                   placeholder="https://... atau unggah PDF"
-                  className="h-10 flex-1 rounded-xl border border-line px-3 text-sm"
+                  className="h-10 min-w-0 flex-1 rounded-xl border border-line px-3 text-sm"
                 />
                 <label className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3 text-xs font-semibold text-maroon hover:bg-maroon-tint">
                   <UploadSimple size={15} weight="bold" />
@@ -1509,13 +1521,18 @@ export function AdminReportsTab({
         </form>
       ) : null}
 
+      {items.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
+          Belum ada arsip dokumen. Klik &ldquo;Tambah dokumen&rdquo; untuk mengunggah atau menautkan PDF.
+        </div>
+      ) : (
       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {items.map((doc) => (
           <div
             key={doc.id}
             className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
           >
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-xs">
                 <span className="rounded-full bg-sage-tint px-2.5 py-0.5 font-medium text-sage-deep">
                   {doc.category}
@@ -1524,7 +1541,7 @@ export function AdminReportsTab({
               </div>
               <p className="mt-1 font-semibold text-ink">{doc.title}</p>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setEditing(doc)}
@@ -1544,6 +1561,7 @@ export function AdminReportsTab({
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }

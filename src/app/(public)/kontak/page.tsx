@@ -51,17 +51,17 @@ export default async function KontakPage() {
           <div className="space-y-4 lg:col-span-6">
             <a
               href={`mailto:${settings.email}`}
-              className="flex items-start gap-4 rounded-2xl border border-line bg-surface/92 p-6 backdrop-blur-xs transition-colors hover:border-maroon/40"
+              className="flex items-start gap-3.5 rounded-2xl border border-line bg-surface/92 p-5 backdrop-blur-xs transition-colors hover:border-maroon/40 sm:gap-4 sm:p-6"
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-maroon-tint text-maroon">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-maroon-tint text-maroon sm:h-12 sm:w-12">
                 <EnvelopeSimple size={22} />
               </span>
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-ink-muted">Email Resmi</p>
-                <p className="mt-0.5 font-display text-xl font-semibold text-ink">
+                <p className="mt-0.5 break-all font-display text-base font-semibold text-ink sm:text-xl">
                   {settings.email}
                 </p>
-                <p className="mt-1 text-xs text-ink-muted">
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                   Untuk surat-menyurat, undangan, dan kolaborasi program kerja.
                 </p>
               </div>
@@ -71,17 +71,17 @@ export default async function KontakPage() {
               href={settings.instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-start gap-4 rounded-2xl border border-line bg-surface/92 p-6 backdrop-blur-xs transition-colors hover:border-maroon/40"
+              className="flex items-start gap-3.5 rounded-2xl border border-line bg-surface/92 p-5 backdrop-blur-xs transition-colors hover:border-maroon/40 sm:gap-4 sm:p-6"
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-maroon-tint text-maroon">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-maroon-tint text-maroon sm:h-12 sm:w-12">
                 <InstagramLogo size={22} />
               </span>
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-ink-muted">Instagram</p>
-                <p className="mt-0.5 font-display text-xl font-semibold text-ink">
+                <p className="mt-0.5 break-words font-display text-lg font-semibold text-ink sm:text-xl">
                   {settings.instagramHandle}
                 </p>
-                <p className="mt-1 text-xs text-ink-muted">
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                   Publikasi harian, sorotan Pra-KKN, dan dokumentasi visual.
                 </p>
               </div>
@@ -91,32 +91,32 @@ export default async function KontakPage() {
               href={settings.tiktokUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-start gap-4 rounded-2xl border border-line bg-surface/92 p-6 backdrop-blur-xs transition-colors hover:border-maroon/40"
+              className="flex items-start gap-3.5 rounded-2xl border border-line bg-surface/92 p-5 backdrop-blur-xs transition-colors hover:border-maroon/40 sm:gap-4 sm:p-6"
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sage-tint text-sage-deep">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sage-tint text-sage-deep sm:h-12 sm:w-12">
                 <TiktokLogo size={22} />
               </span>
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-ink-muted">TikTok</p>
-                <p className="mt-0.5 font-display text-xl font-semibold text-ink">
+                <p className="mt-0.5 break-words font-display text-lg font-semibold text-ink sm:text-xl">
                   {settings.tiktokHandle}
                 </p>
-                <p className="mt-1 text-xs text-ink-muted">
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                   Video pendek keseharian pengabdian dan potensi Desa Muncang.
                 </p>
               </div>
             </a>
 
-            <div className="rounded-2xl border border-line bg-surface/92 p-6 backdrop-blur-xs">
-              <div className="flex items-start gap-4">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sage-tint text-sage-deep">
+            <div className="rounded-2xl border border-line bg-surface/92 p-5 backdrop-blur-xs sm:p-6">
+              <div className="flex items-start gap-3.5 sm:gap-4">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sage-tint text-sage-deep sm:h-12 sm:w-12">
                   <UserFocus size={22} />
                 </span>
-                <div>
+                <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-ink-muted">
                     Dosen Pembimbing Lapangan (DPL)
                   </p>
-                  <p className="mt-0.5 font-display text-lg font-semibold text-ink">
+                  <p className="mt-0.5 break-words font-display text-base font-semibold text-ink sm:text-lg">
                     {settings.dplName}
                   </p>
                   <p className="mt-1 text-xs text-ink-muted">
@@ -129,15 +129,15 @@ export default async function KontakPage() {
 
           <div className="space-y-4 lg:col-span-6">
             <div className="overflow-hidden rounded-2xl border border-line bg-surface/92 backdrop-blur-xs">
-              <div className="p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
+              <div className="p-5 sm:p-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex min-w-0 items-start gap-3">
                     <MapPin size={22} className="mt-0.5 shrink-0 text-maroon" />
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <h2 className="font-display text-xl font-semibold text-ink">
                         Lokasi Pengabdian &amp; Posko
                       </h2>
-                      <p className="mt-1 text-sm text-ink">
+                      <p className="mt-1 break-words text-sm text-ink">
                         {settings.poskoAddress}
                       </p>
                       <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
@@ -149,7 +149,7 @@ export default async function KontakPage() {
                     href={poskoMapHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-maroon/30 bg-maroon-tint/45 px-3.5 text-xs font-medium text-maroon transition-colors hover:bg-maroon hover:text-paper"
+                    className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-full border border-maroon/30 bg-maroon-tint/45 px-3.5 text-xs font-medium text-maroon transition-colors hover:bg-maroon hover:text-paper sm:w-auto"
                   >
                     <span>Buka Google Maps</span>
                     <ArrowSquareOut size={14} />

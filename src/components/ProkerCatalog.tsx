@@ -173,7 +173,7 @@ export function ProkerCatalog({
             aria-label="Saring berdasarkan divisi"
             value={divisionFilter}
             onChange={(e) => setDivisionFilter(e.target.value)}
-            className="h-9 rounded-full border border-line bg-surface px-3.5 text-xs font-medium text-ink focus:border-maroon focus:outline-none"
+            className="h-9 rounded-full border border-line bg-surface px-3.5 py-0 text-xs font-medium leading-9 text-ink focus:border-maroon focus:outline-none"
           >
             <option value="Semua">Semua Divisi</option>
             {DIVISIONS.map((d) => (
@@ -300,13 +300,13 @@ export function ProkerCatalog({
                   <tr className="border-b border-line bg-paper text-[11px] text-ink-muted">
                     <th
                       rowSpan={2}
-                      className="sticky left-0 z-20 min-w-[240px] border-r border-line bg-paper px-4 py-3 font-semibold text-ink sm:min-w-[290px]"
+                      className="sticky left-0 z-20 w-[144px] min-w-[144px] max-w-[156px] border-r border-line bg-paper px-2.5 py-2.5 font-semibold text-ink sm:w-auto sm:min-w-[260px] sm:max-w-none sm:px-4 sm:py-3"
                     >
                       Kegiatan, Divisi &amp; PJ
                     </th>
                     <th
                       rowSpan={2}
-                      className="w-12 border-r border-line px-2 py-3 text-center font-semibold"
+                      className="w-10 border-r border-line px-1 py-2.5 text-center font-semibold sm:w-12 sm:px-2 sm:py-3"
                     >
                       Pra
                     </th>
@@ -314,7 +314,7 @@ export function ProkerCatalog({
                       <th
                         key={wk.weekNumber}
                         colSpan={wk.days.length}
-                        className={`border-r border-line px-2 py-2 text-center font-semibold ${
+                        className={`border-r border-line px-2.5 py-2 text-left font-semibold sm:text-center ${
                           wIdx % 2 === 0 ? "text-maroon" : "text-sage-deep"
                         }`}
                       >
@@ -323,7 +323,7 @@ export function ProkerCatalog({
                     ))}
                     <th
                       rowSpan={2}
-                      className="w-24 px-3 py-3 text-right font-semibold"
+                      className="w-20 px-2.5 py-2.5 text-right font-semibold sm:w-24 sm:px-3 sm:py-3"
                     >
                       Progres
                     </th>
@@ -333,10 +333,10 @@ export function ProkerCatalog({
                 <tr className="border-b border-line bg-paper/75 text-[11px] text-ink-muted">
                   {weekFilter !== "all" ? (
                     <>
-                      <th className="sticky left-0 z-20 min-w-[240px] border-r border-line bg-paper px-4 py-3 font-semibold text-ink sm:min-w-[290px]">
+                      <th className="sticky left-0 z-20 w-[144px] min-w-[144px] max-w-[156px] border-r border-line bg-paper px-2.5 py-2.5 font-semibold text-ink sm:w-auto sm:min-w-[260px] sm:max-w-none sm:px-4 sm:py-3">
                         Kegiatan, Divisi &amp; PJ
                       </th>
-                      <th className="w-12 border-r border-line px-2 py-3 text-center font-semibold">
+                      <th className="w-10 border-r border-line px-1 py-2.5 text-center font-semibold sm:w-12 sm:px-2 sm:py-3">
                         Pra
                       </th>
                     </>
@@ -390,16 +390,16 @@ export function ProkerCatalog({
                       onClick={() => setActiveItem(item)}
                       className="group cursor-pointer transition-colors hover:bg-paper/60"
                     >
-                      <td className="sticky left-0 z-10 border-r border-line bg-surface px-4 py-3.5 align-top transition-colors group-hover:bg-paper">
-                        <div className="flex items-start gap-2.5">
-                          <span className="font-mono-num mt-0.5 text-[11px] text-ink-muted">
+                      <td className="sticky left-0 z-10 w-[144px] min-w-[144px] max-w-[156px] border-r border-line bg-surface px-2.5 py-2.5 align-top transition-colors group-hover:bg-paper sm:w-auto sm:min-w-[260px] sm:max-w-none sm:px-4 sm:py-3.5">
+                        <div className="flex items-start gap-1.5 sm:gap-2.5">
+                          <span className="font-mono-num mt-0.5 hidden text-[11px] text-ink-muted sm:inline">
                             {String(idx + 1).padStart(2, "0")}
                           </span>
                           <div className="min-w-0">
-                            <p className="font-display text-sm font-semibold leading-snug text-ink">
+                            <p className="font-display text-xs font-semibold leading-snug text-ink sm:text-sm">
                               {item.title}
                             </p>
-                            <p className="mt-0.5 text-[11px] text-ink-muted">
+                            <p className="mt-0.5 line-clamp-2 text-[10px] text-ink-muted sm:line-clamp-none sm:text-[11px]">
                               {item.division.replace(/^Divisi\s+/i, "")}
                               {item.pic ? ` · PJ: ${item.pic}` : ""}
                             </p>

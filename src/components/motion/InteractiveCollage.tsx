@@ -121,15 +121,15 @@ export function InteractiveCollage({
         {/* 3D Overlapping Coverflow Stage */}
         <div
           style={{ perspective: 1100 }}
-          className="relative flex h-[340px] w-full items-center justify-center sm:h-[420px]"
+          className="relative flex h-[310px] w-full items-center justify-center overflow-hidden sm:h-[420px] sm:overflow-visible"
         >
-          {/* Left Arrow */}
+          {/* Left Arrow (sm+ side controls; mobile uses clean bottom controls to avoid covering photos) */}
           {total > 1 ? (
             <button
               type="button"
               onClick={() => step(-1)}
               aria-label="Geser ke foto sebelumnya"
-              className="absolute left-0 z-40 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-line bg-surface/90 text-maroon shadow-sm backdrop-blur-xs transition-all hover:scale-105 hover:border-maroon hover:bg-maroon hover:text-paper active:scale-95 sm:left-1 sm:h-11 sm:w-11"
+              className="absolute left-1 z-40 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-line bg-surface/90 text-maroon shadow-sm backdrop-blur-xs transition-all hover:scale-105 hover:border-maroon hover:bg-maroon hover:text-paper active:scale-95 sm:inline-flex"
             >
               <CaretLeft size={20} weight="bold" />
             </button>
@@ -147,15 +147,15 @@ export function InteractiveCollage({
               const xTarget = isCenter
                 ? "0%"
                 : isLeft
-                ? "-52%"
+                ? "-46%"
                 : isRight
-                ? "52%"
+                ? "46%"
                 : offset < 0
-                ? "-75%"
-                : "75%";
+                ? "-72%"
+                : "72%";
 
-              const yTarget = isCenter ? -16 : 20;
-              const scaleTarget = isCenter ? 1 : isVisible ? 0.85 : 0.72;
+              const yTarget = isCenter ? -10 : 18;
+              const scaleTarget = isCenter ? 1 : isVisible ? 0.82 : 0.7;
               const rotateYTarget = isCenter ? 0 : isLeft ? 12 : isRight ? -12 : 0;
               const zIndex = isCenter ? 30 : isVisible ? 20 : 10;
 
@@ -181,7 +181,7 @@ export function InteractiveCollage({
                     y: yTarget,
                     scale: scaleTarget,
                     rotateY: rotateYTarget,
-                    opacity: isCenter ? 1 : isVisible ? 0.88 : 0,
+                    opacity: isCenter ? 1 : isVisible ? 0.86 : 0,
                     zIndex,
                   }}
                   transition={{
@@ -194,7 +194,7 @@ export function InteractiveCollage({
                     pointerEvents: isVisible ? "auto" : "none",
                     transformStyle: "preserve-3d",
                   }}
-                  className={`group absolute h-[285px] w-[195px] cursor-pointer overflow-hidden rounded-3xl border text-left shadow-xl sm:h-[355px] sm:w-[248px] ${
+                  className={`group absolute h-[256px] w-[178px] cursor-pointer overflow-hidden rounded-3xl border text-left shadow-xl sm:h-[355px] sm:w-[248px] ${
                     isCenter
                       ? "border-paper/80 shadow-[0_22px_45px_-14px_rgba(34,26,27,0.45)]"
                       : "border-line shadow-[0_14px_28px_-14px_rgba(34,26,27,0.3)]"
@@ -232,13 +232,13 @@ export function InteractiveCollage({
             })}
           </div>
 
-          {/* Right Arrow */}
+          {/* Right Arrow (sm+ only) */}
           {total > 1 ? (
             <button
               type="button"
               onClick={() => step(1)}
               aria-label="Geser ke foto berikutnya"
-              className="absolute right-0 z-40 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-line bg-surface/90 text-maroon shadow-sm backdrop-blur-xs transition-all hover:scale-105 hover:border-maroon hover:bg-maroon hover:text-paper active:scale-95 sm:right-1 sm:h-11 sm:w-11"
+              className="absolute right-1 z-40 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-line bg-surface/90 text-maroon shadow-sm backdrop-blur-xs transition-all hover:scale-105 hover:border-maroon hover:bg-maroon hover:text-paper active:scale-95 sm:inline-flex"
             >
               <CaretRight size={20} weight="bold" />
             </button>
@@ -248,21 +248,39 @@ export function InteractiveCollage({
         {/* Caption & Minimal Slide Indicators */}
         <div className="mt-2 flex w-full max-w-md flex-col items-center gap-2 text-center">
           {total > 1 ? (
-            <div className="flex items-center gap-1.5">
-              {photos.map((p, idx) => {
-                const active = idx === safeActiveIdx;
-                return (
-                  <button
-                    key={`dot-${p.id}`}
-                    type="button"
-                    onClick={() => setActiveIdx(idx)}
-                    aria-label={`Pilih foto ${p.label}`}
-                    className={`h-1.5 cursor-pointer rounded-full transition-all duration-300 ${
-                      active ? "w-7 bg-maroon" : "w-2 bg-line-strong hover:bg-maroon/40"
-                    }`}
-                  />
-                );
-              })}
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => step(-1)}
+                aria-label="Geser ke foto sebelumnya"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-maroon active:scale-95 sm:hidden"
+              >
+                <CaretLeft size={16} weight="bold" />
+              </button>
+              <div className="flex items-center gap-1.5">
+                {photos.map((p, idx) => {
+                  const active = idx === safeActiveIdx;
+                  return (
+                    <button
+                      key={`dot-${p.id}`}
+                      type="button"
+                      onClick={() => setActiveIdx(idx)}
+                      aria-label={`Pilih foto ${p.label}`}
+                      className={`h-1.5 cursor-pointer rounded-full transition-all duration-300 ${
+                        active ? "w-7 bg-maroon" : "w-2 bg-line-strong hover:bg-maroon/40"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => step(1)}
+                aria-label="Geser ke foto berikutnya"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-maroon active:scale-95 sm:hidden"
+              >
+                <CaretRight size={16} weight="bold" />
+              </button>
             </div>
           ) : null}
           <p className="text-xs font-medium text-maroon">{activePhoto.label}</p>

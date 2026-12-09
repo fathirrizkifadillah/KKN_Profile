@@ -690,8 +690,9 @@ export const INITIAL_DB: KknDatabase = {
         id: "vf-02",
         topic: "Daftar kepala desa",
         detail: "Urutan nama dan periode kepemimpinan kepala desa dari masa ke masa",
-        status: "Belum Diverifikasi",
-        fieldNotes: "",
+        status: "Sedang Konfirmasi",
+        fieldNotes:
+          "Kepala Desa aktif terkonfirmasi: Drs. Heryanto (terpilih kembali pada Pilkades serentak; acuan pemberitaan Radar Tasik & arsip profil desa). Urutan kepala desa periode sebelumnya perlu konfirmasi arsip Kantor Desa.",
       },
       {
         id: "vf-03",
@@ -711,15 +712,17 @@ export const INITIAL_DB: KknDatabase = {
         id: "vf-05",
         topic: "Data pendidikan terbaru",
         detail: "Pemutakhiran jumlah sekolah, siswa, dan tenaga pendidik tahun berjalan",
-        status: "Belum Diverifikasi",
-        fieldNotes: "",
+        status: "Sedang Konfirmasi",
+        fieldNotes:
+          "Daftar sekolah terkonfirmasi dari direktori Kemendikdasmen: SDN 1 Muncang (NPSN 20210289), SDN 2 Muncang (NPSN 20210288), SDN Kaduagung, SDN Mekarjaya, SDN Nagrog, SMPN 2 Sodonghilir (NPSN 20210818, Akreditasi A), MIS Cipende, SMK Al-Mukhtara (NPSN 69937714), serta PAUD/RA (12 titik pendidikan terpetakan di Peta Digital). Jumlah siswa & guru aktif tahun berjalan akan diperbarui di lapangan.",
       },
       {
         id: "vf-06",
         topic: "Data kesehatan terbaru",
         detail: "Kondisi Pustu, Posyandu, serta jumlah bidan, perawat, dan tenaga kesehatan",
-        status: "Belum Diverifikasi",
-        fieldNotes: "",
+        status: "Sedang Konfirmasi",
+        fieldNotes:
+          "Data BPS & jejaring UPTD Puskesmas Sodonghilir mencatat 1 Puskesmas Pembantu (Pustu Muncang, berdiri 4 April 1973) dan 7 unit Posyandu (0 Puskesmas induk di desa). Kondisi terbaru serta jumlah bidan desa & kader aktif akan dikonfirmasi langsung.",
       },
       {
         id: "vf-07",
@@ -739,29 +742,33 @@ export const INITIAL_DB: KknDatabase = {
         id: "vf-09",
         topic: "Data BUMDes",
         detail: "Unit usaha aktif, susunan pengurus, serta program ekonomi desa",
-        status: "Belum Diverifikasi",
-        fieldNotes: "",
+        status: "Sedang Konfirmasi",
+        fieldNotes:
+          "Nama kelembagaan BUMDes tercatat: BUMDes Mekar Mandiri (di samping Koperasi Desa Merah Putih). Susunan pengurus aktif dan unit usaha berjalan akan dikonfirmasi bersama Pemerintah Desa.",
       },
       {
         id: "vf-10",
         topic: "Struktur pemerintahan terbaru",
         detail: "Susunan perangkat desa, BPD, LPM, kepala dusun, ketua RW, dan ketua RT",
-        status: "Belum Diverifikasi",
-        fieldNotes: "",
+        status: "Sedang Konfirmasi",
+        fieldNotes:
+          "Arsip profil desa mencatat Kades Drs. Heryanto, Sekdes Cuncun Riswanto, S.Sos., Kaur (TU & Umum: Dini Agustina; Keuangan: Asep Kurniawan; Perencanaan: M. Iqbal Yasir), Kasi (Pemerintahan: Andri Andiansah, S.Kom.; Kesejahteraan: Rinta Rikarda; Pelayanan: Heryanto), serta 9 Kepala Dusun (Muncang, Cipende, Sindangjaya, Ciroyom, Parakantilu, Cininda, Cipicung, Nagrog, Cihaseum). Perlu konfirmasi pemutakhiran 2026 & daftar BPD/LPM/RW/RT.",
       },
       {
         id: "vf-11",
         topic: "Data penggunaan lahan",
         detail: "Proporsi lengkap sawah, perkebunan, ladang, hutan, dan permukiman",
-        status: "Belum Diverifikasi",
-        fieldNotes: "",
+        status: "Sedang Konfirmasi",
+        fieldNotes:
+          "Lahan sawah tercatat 138,45 Ha (BPS Podes 2021) dari total luas 852 Ha (Perda No. 4/2024; ±8,97 km² poligon BIG 2023). Rincian luas perkebunan, ladang, hutan, dan permukiman masih menunggu data profil desa.",
       },
       {
         id: "vf-12",
         topic: "Pembagian wilayah terbaru",
         detail: "Kepastian jumlah resmi kampung, dusun/kedusunan (5 vs 9), RW, dan RT saat ini",
-        status: "Belum Diverifikasi",
-        fieldNotes: "",
+        status: "Sedang Konfirmasi",
+        fieldNotes:
+          "9 nama dusun teridentifikasi dari arsip desa & Peta Digital (Muncang, Cipende, Sindangjaya, Ciroyom, Parakantilu, Cininda, Cipicung, Nagrog, Cihaseum; BPS 2022 mencatat 26 kampung, 16 RW, 36 RT). Kepastian jumlah kedusunan terbaru (5 vs 9) masih menunggu konfirmasi resmi Kantor Desa.",
       },
     ],
   },

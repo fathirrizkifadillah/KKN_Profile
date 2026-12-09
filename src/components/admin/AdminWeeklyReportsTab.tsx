@@ -71,8 +71,8 @@ export function AdminWeeklyReportsTab({
             Laporan Mingguan Kelompok (Format LPPM Unsil)
           </h2>
           <p className="text-sm text-ink-muted">
-            Isi laporan berkala Minggu 1–4; otomatis tayang di `/laporan` dan
-            bisa langsung diunduh menjadi file Word (`.docx`) resmi.
+            Isi laporan berkala Pra-KKN &amp; Minggu 1–4; otomatis tayang di halaman
+            Laporan dan bisa langsung diunduh menjadi file Word (.docx) resmi.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

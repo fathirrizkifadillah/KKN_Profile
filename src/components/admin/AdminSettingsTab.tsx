@@ -237,7 +237,7 @@ export function AdminSettingsTab({
           <label className="block text-sm font-medium text-ink">
             Nama DPL di Tanda Tangan Laporan &amp; NIP
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <input
               type="text"
               value={form.dplShortName}
@@ -261,7 +261,7 @@ export function AdminSettingsTab({
           <label className="block text-sm font-medium text-ink">
             Koordinator Desa (Nama &amp; NPM di Tanda Tangan)
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <input
               type="text"
               value={form.kordesName}
@@ -340,7 +340,7 @@ export function AdminSettingsTab({
               value={form.poskoMapUrl ?? ""}
               onChange={(e) => handlePoskoMapChange(e.target.value)}
               placeholder="Tempel pin Google Maps (https://maps.app.goo.gl/... atau https://www.google.com/maps/...)"
-              className="h-10 flex-1 rounded-xl border border-line bg-surface px-3 text-sm"
+              className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-sm"
             />
             {form.poskoMapUrl ? (
               <button

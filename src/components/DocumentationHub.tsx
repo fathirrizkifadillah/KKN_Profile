@@ -97,41 +97,41 @@ export function DocumentationHub({
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-4 border-b border-line pb-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-2">
+        <div className="no-scrollbar -mx-4 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
           <button
             type="button"
             onClick={() => setTab("jurnal")}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
+            className={`inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium transition-colors sm:px-4 sm:py-2.5 sm:text-sm ${
               tab === "jurnal"
                 ? "bg-maroon text-paper"
                 : "border border-line bg-surface text-ink-muted hover:text-ink"
             }`}
           >
-            <Notebook size={17} />
+            <Notebook size={16} />
             <span>Cerita Harian ({filteredJournals.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setTab("linimasa")}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
+            className={`inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium transition-colors sm:px-4 sm:py-2.5 sm:text-sm ${
               tab === "linimasa"
                 ? "bg-maroon text-paper"
                 : "border border-line bg-surface text-ink-muted hover:text-ink"
             }`}
           >
-            <ClockCounterClockwise size={17} />
+            <ClockCounterClockwise size={16} />
             <span>Linimasa Harian</span>
           </button>
           <button
             type="button"
             onClick={() => setTab("galeri")}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
+            className={`inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium transition-colors sm:px-4 sm:py-2.5 sm:text-sm ${
               tab === "galeri"
                 ? "bg-maroon text-paper"
                 : "border border-line bg-surface text-ink-muted hover:text-ink"
             }`}
           >
-            <Images size={17} />
+            <Images size={16} />
             <span>Galeri Foto ({filteredGallery.length})</span>
           </button>
         </div>
@@ -167,7 +167,7 @@ export function DocumentationHub({
               <select
                 value={locationFilter}
                 onChange={(e) => setLocationFilter(e.target.value)}
-                className="h-10 rounded-full border border-line bg-surface px-4 text-xs font-medium text-ink focus:border-maroon focus:outline-none"
+                className="h-9 rounded-full border border-line bg-surface px-4 py-0 text-xs font-medium leading-9 text-ink focus:border-maroon focus:outline-none"
               >
                 {locations.map((loc) => (
                   <option key={loc} value={loc}>
@@ -237,14 +237,14 @@ export function DocumentationHub({
                       </p>
                     </div>
 
-                    <div className="mt-6 flex items-center justify-between border-t border-line pt-4">
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
                       <span className="text-xs text-ink-muted">
                         Ditulis oleh {entry.author}
                       </span>
                       <button
                         type="button"
                         onClick={() => setActiveJournal(entry)}
-                        className="cursor-pointer text-sm font-medium text-maroon hover:underline"
+                        className="shrink-0 cursor-pointer whitespace-nowrap text-sm font-medium text-maroon hover:underline"
                       >
                         Baca catatan lengkap
                       </button>
@@ -272,12 +272,12 @@ export function DocumentationHub({
               Belum ada jejak kegiatan yang tercatat.
             </div>
           ) : (
-            <ol className="relative space-y-6 border-l border-maroon/25 pl-6 sm:pl-8">
+            <ol className="relative ml-2 space-y-6 border-l border-maroon/25 pl-5 sm:ml-0 sm:pl-8">
               {chronologicalJournals.map((entry, idx) => (
                 <li key={entry.id} className="relative">
                   <span
                     aria-hidden="true"
-                    className="absolute top-1.5 -left-[29px] flex h-3 w-3 rounded-full border-2 border-paper bg-maroon sm:-left-[37px]"
+                    className="absolute top-1.5 -left-[25px] flex h-3 w-3 rounded-full border-2 border-paper bg-maroon sm:-left-[37px]"
                   />
                   <article className="rounded-2xl border border-line bg-surface/95 p-5 backdrop-blur-xs sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">

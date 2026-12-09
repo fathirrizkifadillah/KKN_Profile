@@ -349,8 +349,85 @@ export function AdminMembersTab({
         </form>
       ) : null}
 
-      <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-        <table className="w-full text-left text-sm">
+      {/* Mobile Card List (< md) — Zero cramped table scrolling */}
+      <div className="space-y-3 md:hidden">
+        {members.map((m, idx) => (
+          <div
+            key={`card-${m.id}`}
+            className="rounded-2xl border border-line bg-surface p-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                {m.photoUrl ? (
+                  <img
+                    src={m.photoUrl}
+                    alt={m.name}
+                    className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-line"
+                  />
+                ) : (
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-paper-deep text-xs font-semibold text-ink-muted">
+                    {m.isVacant ? "-" : m.name.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-ink">
+                    <span className="font-mono-num mr-1.5 text-xs text-ink-muted">
+                      #{idx + 1}
+                    </span>
+                    {m.name}
+                  </p>
+                  <p className="truncate text-xs text-ink-muted">
+                    {m.role} &middot; {m.division.replace(/^Divisi\s+/i, "")}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-ink-muted">
+                    {m.major} &middot;{" "}
+                    <span className="font-mono-num text-ink">{m.npm}</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+              <div className="text-xs">
+                {m.instagram ? (
+                  <a
+                    href={`https://www.instagram.com/${m.instagram.replace(/^@+/, "")}/`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-maroon hover:underline"
+                  >
+                    <InstagramLogo size={14} />@{m.instagram.replace(/^@+/, "")}
+                  </a>
+                ) : (
+                  <span className="text-ink-muted">IG belum diisi</span>
+                )}
+              </div>
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setEditing(m)}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:border-maroon hover:text-maroon"
+                >
+                  <PencilSimple size={14} />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(m)}
+                  aria-label={`Hapus ${m.name}`}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-ink-muted hover:border-red-300 hover:text-red-700"
+                >
+                  <Trash size={14} />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table (md+) */}
+      <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface md:block">
+        <table className="w-full min-w-[680px] text-left text-sm">
           <thead>
             <tr className="border-b border-line bg-paper/60 text-xs text-ink-muted">
               <th className="px-4 py-3 font-semibold">#</th>

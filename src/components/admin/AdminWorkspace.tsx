@@ -98,44 +98,46 @@ export function AdminWorkspace({
   return (
     <div className="min-h-[100dvh] bg-paper font-sans text-ink">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-surface px-4 lg:px-6">
-        <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line bg-surface px-3 sm:px-4 lg:px-6">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-label="Toggle menu admin"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line lg:hidden"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line lg:hidden"
           >
             {mobileMenuOpen ? <X size={18} /> : <List size={18} />}
           </button>
           <img
             src="/images/logo-kelompok.png"
             alt="Logo KKN 111 Desa Muncang"
-            className="h-9 w-9 object-contain"
+            className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
           />
-          <div className="leading-tight">
-            <p className="text-sm font-bold text-ink">
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-xs font-bold text-ink sm:text-sm">
               Dashboard Pengurus KKN 111
             </p>
-            <p className="text-[11px] text-ink-muted">
+            <p className="truncate text-[11px] text-ink-muted">
               {session.email} ({session.mode === "supabase" ? "Supabase" : "Lokal"})
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Link
             href="/"
             target="_blank"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-paper px-3 text-xs font-semibold text-ink hover:border-maroon hover:text-maroon"
+            aria-label="Lihat Web Publik"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 text-xs font-semibold text-ink hover:border-maroon hover:text-maroon sm:px-3"
           >
-            <span>Lihat Web</span>
-            <ArrowSquareOut size={14} />
+            <span className="hidden sm:inline">Lihat Web</span>
+            <ArrowSquareOut size={15} />
           </Link>
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold text-ink-muted hover:border-red-300 hover:text-red-700"
+            aria-label="Keluar dari Dashboard"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink-muted hover:border-red-300 hover:text-red-700 sm:px-3"
           >
             <SignOut size={15} />
             <span className="hidden sm:inline">Keluar</span>
@@ -208,16 +210,23 @@ export function AdminWorkspace({
                 </p>
               </div>
 
-              <dl className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+              <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-surface sm:grid-cols-4">
                 {[
                   ["Anggota Aktif", `${db.members.length - vacantSlots}/${db.members.length}`],
                   ["Program Kerja", String(db.proker.length)],
                   ["Jurnal & Galeri", `${db.journals.length} / ${db.gallery.length}`],
                   ["Verifikasi Desa", `${verifiedVillage}/${db.village.verificationItems.length}`],
-                ].map(([label, val]) => (
-                  <div key={label} className="p-4">
+                ].map(([label, val], idx) => (
+                  <div
+                    key={label}
+                    className={`p-4 ${
+                      idx % 2 === 1 ? "border-l border-line" : ""
+                    } ${
+                      idx >= 2 ? "border-t border-line sm:border-t-0" : ""
+                    } ${idx > 0 ? "sm:border-l sm:border-line" : ""}`}
+                  >
                     <dt className="text-xs text-ink-muted">{label}</dt>
-                    <dd className="font-mono-num mt-1.5 text-2xl font-bold text-ink">
+                    <dd className="font-mono-num mt-1.5 text-xl font-bold text-ink sm:text-2xl">
                       {val}
                     </dd>
                   </div>

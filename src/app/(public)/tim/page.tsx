@@ -31,23 +31,23 @@ export default async function TimPage() {
             </div>
             <div className="rounded-2xl border border-line bg-surface/90 p-5 backdrop-blur-xs lg:col-span-5">
               <dl className="divide-y divide-line text-sm">
-                <div className="flex justify-between gap-4 py-2 first:pt-0">
-                  <dt className="text-ink-muted">DPL</dt>
-                  <dd className="text-right font-medium text-ink">
+                <div className="flex flex-col gap-0.5 py-2.5 first:pt-0 sm:flex-row sm:justify-between sm:gap-4">
+                  <dt className="shrink-0 text-ink-muted">DPL</dt>
+                  <dd className="font-medium text-ink sm:text-right">
                     {settings.dplName}
                   </dd>
                 </div>
-                <div className="flex justify-between gap-4 py-2">
-                  <dt className="text-ink-muted">Anggota Terdaftar</dt>
-                  <dd className="font-mono-num text-right font-medium text-maroon">
+                <div className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:justify-between sm:gap-4">
+                  <dt className="shrink-0 text-ink-muted">Anggota Terdaftar</dt>
+                  <dd className="font-mono-num font-medium text-maroon sm:text-right">
                     {filledCount === members.length
                       ? `${filledCount} mahasiswa`
                       : `${filledCount} dari ${members.length} slot`}
                   </dd>
                 </div>
-                <div className="flex justify-between gap-4 py-2 last:pb-0">
-                  <dt className="text-ink-muted">Periode</dt>
-                  <dd className="text-right font-medium text-ink">
+                <div className="flex flex-col gap-0.5 py-2.5 last:pb-0 sm:flex-row sm:justify-between sm:gap-4">
+                  <dt className="shrink-0 text-ink-muted">Periode</dt>
+                  <dd className="font-medium text-ink sm:text-right">
                     {settings.periodLabel}
                   </dd>
                 </div>
