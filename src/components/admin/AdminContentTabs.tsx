@@ -9,7 +9,9 @@ import {
   UploadSimple,
   X,
 } from "@phosphor-icons/react";
+import { ImageUploadField } from "@/components/admin/ImageUploadField";
 import { LocationPickerField } from "@/components/admin/LocationPickerField";
+import { uploadClientMedia } from "@/lib/client-upload";
 import {
   downloadDailyLogbookDocx,
   downloadProgramMatrixDocx,
@@ -51,13 +53,7 @@ async function uploadMedia(
   file: File,
   folder: "gallery" | "journals" | "reports"
 ): Promise<{ url: string; sizeLabel: string }> {
-  const fd = new FormData();
-  fd.append("file", file);
-  fd.append("folder", folder);
-  const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error || "Gagal mengunggah berkas.");
-  return { url: json.url, sizeLabel: json.sizeLabel };
+  return uploadClientMedia(file, folder);
 }
 
 export function AdminProkerTab({
@@ -874,60 +870,20 @@ export function AdminJournalsTab({
               />
             </div>
 
-            <div className="space-y-2 md:col-span-2">
-              <label className="block text-xs font-semibold text-ink">
-                Foto Sampul (opsional)
-              </label>
-              <div className="flex flex-wrap items-center gap-3">
-                {editing.coverImage ? (
-                  <img
-                    src={editing.coverImage}
-                    alt="Pratinjau foto sampul"
-                    className="h-16 w-24 rounded-xl object-cover ring-1 ring-line"
-                  />
-                ) : null}
-                <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-maroon/30 bg-surface px-3 text-xs font-semibold text-maroon hover:bg-maroon-tint">
-                  <UploadSimple size={15} weight="bold" />
-                  <span>{uploading ? "Mengunggah..." : "Unggah gambar"}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={uploading}
-                    className="hidden"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      setUploading(true);
-                      try {
-                        const res = await uploadMedia(f, "journals");
-                        setEditing((prev) =>
-                          prev ? { ...prev, coverImage: res.url } : prev
-                        );
-                        onNotify("Foto sampul berhasil diunggah.");
-                      } catch (err) {
-                        onNotify(
-                          err instanceof Error ? err.message : "Gagal unggah.",
-                          "err"
-                        );
-                      } finally {
-                        setUploading(false);
-                      }
-                    }}
-                  />
-                </label>
-                {editing.coverImage ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditing({ ...editing, coverImage: "" })
-                    }
-                    className="h-9 cursor-pointer rounded-lg border border-line bg-surface px-3 text-xs text-ink-muted hover:text-red-700"
-                  >
-                    Hapus foto sampul
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            <ImageUploadField
+              folder="journals"
+              label="Foto Sampul (opsional)"
+              buttonLabel="Unggah gambar"
+              removeLabel="Hapus foto sampul"
+              value={editing.coverImage}
+              onChange={(url) =>
+                setEditing((prev) =>
+                  prev ? { ...prev, coverImage: url } : prev
+                )
+              }
+              onUploadingChange={setUploading}
+              onNotify={onNotify}
+            />
           </div>
 
           <div className="flex justify-end gap-2 border-t border-line pt-4">
@@ -962,13 +918,28 @@ export function AdminJournalsTab({
               key={item.id}
               className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-ink-muted">
-                  {item.date} &mdash; {loc.label || "Lokasi belum diisi"} &mdash;{" "}
-                  {item.category}
-                  {loc.mapUrl ? " · Maps tertaut" : ""}
-                </p>
-                <p className="mt-0.5 font-semibold text-ink">{item.title}</p>
+              <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                {item.coverImage ? (
+                  <img
+                    src={item.coverImage}
+                    alt={item.title}
+                    className="h-12 w-16 shrink-0 rounded-lg object-cover ring-1 ring-line"
+                  />
+                ) : (
+                  <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-line-strong bg-paper/60 text-[10px] text-ink-muted">
+                    Tanpa foto
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-ink-muted">
+                    {item.date} &mdash; {loc.label || "Lokasi belum diisi"} &mdash;{" "}
+                    {item.category}
+                    {loc.mapUrl ? " · Maps tertaut" : ""}
+                  </p>
+                  <p className="mt-0.5 truncate font-semibold text-ink">
+                    {item.title}
+                  </p>
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
@@ -1111,58 +1082,18 @@ export function AdminGalleryTab({
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="space-y-2 md:col-span-2">
-              <label className="block text-xs font-semibold text-ink">
-                Berkas Foto
-              </label>
-              <div className="flex flex-wrap items-center gap-4">
-                {editing.imageUrl ? (
-                  <img
-                    src={editing.imageUrl}
-                    alt="Pratinjau"
-                    className="h-20 w-28 rounded-xl object-cover ring-1 ring-line"
-                  />
-                ) : null}
-                <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-maroon/30 bg-surface px-4 text-xs font-semibold text-maroon hover:bg-maroon-tint">
-                  <UploadSimple size={16} weight="bold" />
-                  <span>{uploading ? "Mengunggah..." : "Pilih & unggah foto"}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={uploading}
-                    className="hidden"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      setUploading(true);
-                      try {
-                        const res = await uploadMedia(f, "gallery");
-                        setEditing((prev) =>
-                          prev ? { ...prev, imageUrl: res.url } : prev
-                        );
-                        onNotify("Foto berhasil diunggah.");
-                      } catch (err) {
-                        onNotify(
-                          err instanceof Error ? err.message : "Gagal unggah.",
-                          "err"
-                        );
-                      } finally {
-                        setUploading(false);
-                      }
-                    }}
-                  />
-                </label>
-                {editing.imageUrl ? (
-                  <button
-                    type="button"
-                    onClick={() => setEditing({ ...editing, imageUrl: "" })}
-                    className="h-10 cursor-pointer rounded-xl border border-line bg-surface px-3 text-xs text-ink-muted hover:text-red-700"
-                  >
-                    Hapus pratinjau
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            <ImageUploadField
+              folder="gallery"
+              label="Berkas Foto"
+              buttonLabel="Pilih & unggah foto"
+              removeLabel="Hapus pratinjau"
+              value={editing.imageUrl}
+              onChange={(url) =>
+                setEditing((prev) => (prev ? { ...prev, imageUrl: url } : prev))
+              }
+              onUploadingChange={setUploading}
+              onNotify={onNotify}
+            />
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
@@ -1519,7 +1450,9 @@ export function AdminReportsTab({
                     disabled={uploading}
                     className="hidden"
                     onChange={async (e) => {
-                      const f = e.target.files?.[0];
+                      const input = e.currentTarget;
+                      const f = input.files?.[0];
+                      input.value = "";
                       if (!f) return;
                       setUploading(true);
                       try {

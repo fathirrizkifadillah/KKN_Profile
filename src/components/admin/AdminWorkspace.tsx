@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   ArrowSquareOut,
+  CalendarCheck,
   CheckCircle,
   Compass,
   FilePdf,
@@ -19,6 +20,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
+import { AdminAgendaTab } from "@/components/admin/AdminAgendaTab";
 import {
   AdminGalleryTab,
   AdminJournalsTab,
@@ -38,6 +40,7 @@ type AdminTab =
   | "members"
   | "village"
   | "proker"
+  | "agenda"
   | "journals"
   | "gallery"
   | "weekly"
@@ -47,6 +50,7 @@ const MENU: { key: AdminTab; label: string; icon: typeof House }[] = [
   { key: "overview", label: "Ringkasan", icon: House },
   { key: "members", label: "Anggota & IG", icon: UsersThree },
   { key: "proker", label: "Matriks & Proker", icon: Compass },
+  { key: "agenda", label: "Agenda Harian", icon: CalendarCheck },
   { key: "journals", label: "Jurnal & Logbook", icon: Notebook },
   { key: "weekly", label: "Laporan Mingguan", icon: FilePdf },
   { key: "gallery", label: "Galeri Foto", icon: Images },
@@ -74,7 +78,7 @@ export function AdminWorkspace({
     setToast({ msg, tone });
     setTimeout(() => {
       setToast((curr) => (curr?.msg === msg ? null : curr));
-    }, 3500);
+    }, tone === "err" ? 6000 : 4000);
   }
 
   function commitDb(updater: (prev: KknDatabase) => KknDatabase) {
@@ -183,18 +187,26 @@ export function AdminWorkspace({
           {toast ? (
             <div
               role="status"
-              className={`mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium ${
+              className={`fixed right-4 bottom-4 left-4 z-50 flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-sm font-medium shadow-lg backdrop-blur-xs sm:left-auto sm:max-w-md ${
                 toast.tone === "ok"
-                  ? "border-sage/30 bg-sage-tint text-sage-deep"
-                  : "border-red-200 bg-red-50 text-red-800"
+                  ? "border-sage/35 bg-surface/95 text-sage-deep"
+                  : "border-red-300 bg-red-50/95 text-red-900"
               }`}
             >
               {toast.tone === "ok" ? (
-                <CheckCircle size={18} weight="fill" />
+                <CheckCircle size={18} weight="fill" className="mt-0.5 shrink-0" />
               ) : (
-                <WarningCircle size={18} weight="fill" />
+                <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" />
               )}
-              <span>{toast.msg}</span>
+              <span className="min-w-0 flex-1 leading-snug">{toast.msg}</span>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                aria-label="Tutup notifikasi"
+                className="shrink-0 cursor-pointer rounded-md p-0.5 opacity-70 hover:opacity-100"
+              >
+                <X size={15} />
+              </button>
             </div>
           ) : null}
 
@@ -326,6 +338,19 @@ export function AdminWorkspace({
               settings={db.settings}
               items={db.proker}
               onChange={(proker) => commitDb((prev) => ({ ...prev, proker }))}
+              onNotify={notify}
+            />
+          ) : null}
+
+          {tab === "agenda" ? (
+            <AdminAgendaTab
+              settings={db.settings}
+              onSaved={(dailyAgenda) =>
+                commitDb((prev) => ({
+                  ...prev,
+                  settings: { ...prev.settings, dailyAgenda },
+                }))
+              }
               onNotify={notify}
             />
           ) : null}

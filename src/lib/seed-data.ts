@@ -1,3 +1,4 @@
+import { DEFAULT_DAILY_AGENDA } from "@/lib/daily-agenda";
 import type { DivisionName, KknDatabase } from "@/types/kkn";
 
 export const DIVISIONS: DivisionName[] = [
@@ -343,6 +344,7 @@ export const INITIAL_DB: KknDatabase = {
           "Meninggalkan nilai, dokumentasi, dan gagasan yang relevan serta dapat diteruskan secara mandiri selepas masa KKN berakhir.",
       },
     ],
+    dailyAgenda: DEFAULT_DAILY_AGENDA,
   },
   members: [
     {

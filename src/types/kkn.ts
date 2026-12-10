@@ -54,6 +54,20 @@ export type VerificationStatus =
   | "Sedang Konfirmasi"
   | "Terverifikasi";
 
+export type DailyAgendaTag =
+  | "Warga & Sosial"
+  | "Proker"
+  | "Keagamaan"
+  | "Pendidikan"
+  | "Internal";
+
+export interface DailyAgendaEntry {
+  date: string;
+  activities: string[];
+  tag?: DailyAgendaTag;
+  note?: string;
+}
+
 export interface GroupPrinciple {
   title: string;
   description: string;
@@ -91,6 +105,7 @@ export interface SiteSettings {
   tiktokUrl: string;
   showMemberNpm: boolean;
   principles: GroupPrinciple[];
+  dailyAgenda?: DailyAgendaEntry[];
 }
 
 export interface Member {

@@ -6,9 +6,9 @@ import {
   PencilSimple,
   Plus,
   Trash,
-  UploadSimple,
   X,
 } from "@phosphor-icons/react";
+import { ImageUploadField } from "@/components/admin/ImageUploadField";
 import { DIVISIONS } from "@/lib/seed-data";
 import type { DivisionName, Member } from "@/types/kkn";
 
@@ -36,27 +36,6 @@ export function AdminMembersTab({
   const [editing, setEditing] = useState<(Omit<Member, "id"> & { id?: string }) | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-
-  async function handlePhotoUpload(file: File) {
-    setUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("folder", "members");
-      const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Gagal mengunggah foto.");
-      setEditing((prev) => (prev ? { ...prev, photoUrl: json.url } : prev));
-      onNotify("Foto anggota berhasil diunggah.");
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : "Gagal mengunggah foto.",
-        "err"
-      );
-    } finally {
-      setUploading(false);
-    }
-  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -284,50 +263,19 @@ export function AdminMembersTab({
               </label>
             </div>
 
-            <div className="space-y-2 md:col-span-2">
-              <label className="block text-xs font-semibold text-ink">
-                Foto Profil Anggota
-              </label>
-              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-line bg-paper/60 p-4">
-                {editing.photoUrl ? (
-                  <img
-                    src={editing.photoUrl}
-                    alt="Pratinjau foto anggota"
-                    className="h-16 w-16 rounded-xl object-cover ring-1 ring-line"
-                  />
-                ) : (
-                  <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-dashed border-line-strong bg-surface text-xs text-ink-muted">
-                    Belum ada
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-maroon/30 bg-surface px-3 text-xs font-semibold text-maroon hover:bg-maroon-tint">
-                    <UploadSimple size={15} weight="bold" />
-                    <span>{uploading ? "Mengunggah..." : "Unggah foto"}</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      disabled={uploading}
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) handlePhotoUpload(f);
-                      }}
-                    />
-                  </label>
-                  {editing.photoUrl ? (
-                    <button
-                      type="button"
-                      onClick={() => setEditing({ ...editing, photoUrl: "" })}
-                      className="h-9 cursor-pointer rounded-lg border border-line bg-surface px-3 text-xs text-ink-muted hover:text-red-700"
-                    >
-                      Hapus foto
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            </div>
+            <ImageUploadField
+              folder="members"
+              label="Foto Profil Anggota"
+              buttonLabel="Unggah foto"
+              removeLabel="Hapus foto"
+              previewVariant="square"
+              value={editing.photoUrl}
+              onChange={(url) =>
+                setEditing((prev) => (prev ? { ...prev, photoUrl: url } : prev))
+              }
+              onUploadingChange={setUploading}
+              onNotify={onNotify}
+            />
           </div>
 
           <div className="mt-5 flex justify-end gap-2 border-t border-line pt-4">

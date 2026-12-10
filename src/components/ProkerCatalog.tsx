@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarBlank,
+  CalendarCheck,
   CheckCircle,
   MapPin,
   Printer,
@@ -13,6 +14,7 @@ import {
   User,
   X,
 } from "@phosphor-icons/react";
+import { DailyAgendaBoard } from "@/components/DailyAgendaBoard";
 import { LocationLink } from "@/components/LocationLink";
 import { parseLocation } from "@/lib/location";
 import {
@@ -23,7 +25,12 @@ import {
 } from "@/lib/proker-format";
 import { buildKknCalendar, type KknCalendarDay } from "@/lib/schedule";
 import { DIVISIONS } from "@/lib/seed-data";
-import type { ProgramKerja, ProgramTier, ProkerStatus } from "@/types/kkn";
+import type {
+  DailyAgendaEntry,
+  ProgramKerja,
+  ProgramTier,
+  ProkerStatus,
+} from "@/types/kkn";
 
 const TIER_FILTERS: ("Semua" | ProgramTier)[] = ["Semua", ...PROGRAM_TIERS];
 
@@ -72,10 +79,12 @@ function summarizeDates(
 
 export function ProkerCatalog({
   items,
+  dailyAgenda,
   startDate,
   endDate,
 }: {
   items: ProgramKerja[];
+  dailyAgenda?: DailyAgendaEntry[];
   startDate?: string;
   endDate?: string;
 }) {
@@ -84,7 +93,7 @@ export function ProkerCatalog({
     [startDate, endDate]
   );
 
-  const [view, setView] = useState<"matrix" | "cards">("matrix");
+  const [view, setView] = useState<"matrix" | "cards" | "agenda">("matrix");
   const [weekFilter, setWeekFilter] = useState<"all" | number>("all");
   const [tierFilter, setTierFilter] = useState<"Semua" | ProgramTier>("Semua");
   const [statusFilter, setStatusFilter] = useState<"Semua" | ProkerStatus>("Semua");
@@ -142,104 +151,130 @@ export function ProkerCatalog({
       {/* Top Toolbar */}
       <div className="flex flex-col gap-4 border-b border-line pb-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="inline-flex w-fit rounded-full border border-line bg-surface p-1">
-            <button
-              type="button"
-              onClick={() => setView("matrix")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                view === "matrix"
-                  ? "bg-maroon text-paper"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <Table size={15} />
-              <span>Matriks Harian</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("cards")}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                view === "cards"
-                  ? "bg-maroon text-paper"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <SquaresFour size={15} />
-              <span>Detail Program</span>
-            </button>
+          <div className="no-scrollbar -mx-4 flex max-w-[calc(100vw-2rem)] overflow-x-auto px-4 sm:mx-0 sm:max-w-none sm:overflow-visible sm:px-0">
+            <div className="inline-flex w-fit shrink-0 rounded-full border border-line bg-surface p-1">
+              <button
+                type="button"
+                onClick={() => setView("matrix")}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  view === "matrix"
+                    ? "bg-maroon text-paper"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <Table size={15} />
+                <span>Matriks Harian</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("cards")}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  view === "cards"
+                    ? "bg-maroon text-paper"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <SquaresFour size={15} />
+                <span>Detail Program</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("agenda")}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  view === "agenda"
+                    ? "bg-maroon text-paper"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <CalendarCheck size={15} />
+                <span>Agenda Harian</span>
+              </button>
+            </div>
           </div>
 
-          <span className="hidden h-5 w-px bg-line sm:inline-block" />
+          {view !== "agenda" ? (
+            <>
+              <span className="hidden h-5 w-px bg-line sm:inline-block" />
 
-          <div className="no-scrollbar -mx-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-            {TIER_FILTERS.map((tr) => {
-              const count =
-                tr === "Semua"
-                  ? items.length
-                  : items.filter((p) => resolveProgramTier(p.category) === tr)
-                      .length;
-              const active = tierFilter === tr;
-              const shortLabel =
-                tr === "Semua"
-                  ? "Semua"
-                  : tr.replace(/^Program\s+/i, "");
-              return (
-                <button
-                  key={tr}
-                  type="button"
-                  onClick={() => setTierFilter(tr)}
-                  className={`relative shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "text-paper"
-                      : "border border-line bg-surface text-ink-muted hover:text-ink"
-                  }`}
-                >
-                  {active ? (
-                    <motion.span
-                      layoutId="proker-tier-pill"
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                      className="absolute inset-0 -z-10 rounded-full bg-maroon"
-                    />
-                  ) : null}
-                  <span>
-                    {shortLabel} ({count})
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+              <div className="no-scrollbar -mx-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+                {TIER_FILTERS.map((tr) => {
+                  const count =
+                    tr === "Semua"
+                      ? items.length
+                      : items.filter((p) => resolveProgramTier(p.category) === tr)
+                          .length;
+                  const active = tierFilter === tr;
+                  const shortLabel =
+                    tr === "Semua"
+                      ? "Semua"
+                      : tr.replace(/^Program\s+/i, "");
+                  return (
+                    <button
+                      key={tr}
+                      type="button"
+                      onClick={() => setTierFilter(tr)}
+                      className={`relative shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "text-paper"
+                          : "border border-line bg-surface text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId="proker-tier-pill"
+                          transition={{
+                            type: "spring",
+                            stiffness: 380,
+                            damping: 30,
+                          }}
+                          className="absolute inset-0 -z-10 rounded-full bg-maroon"
+                        />
+                      ) : null}
+                      <span>
+                        {shortLabel} ({count})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Saring berdasarkan status"
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as "Semua" | ProkerStatus)
-            }
-            className="h-9 rounded-full border border-line bg-surface px-3.5 py-0 text-xs font-medium leading-9 text-ink focus:border-maroon focus:outline-none"
-          >
-            <option value="Semua">Semua Status</option>
-            {PROKER_STATUS_OPTIONS.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
+          {view !== "agenda" ? (
+            <>
+              <select
+                aria-label="Saring berdasarkan status"
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as "Semua" | ProkerStatus)
+                }
+                className="h-9 rounded-full border border-line bg-surface px-3.5 py-0 text-xs font-medium leading-9 text-ink focus:border-maroon focus:outline-none"
+              >
+                <option value="Semua">Semua Status</option>
+                {PROKER_STATUS_OPTIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
 
-          <select
-            aria-label="Saring berdasarkan divisi"
-            value={divisionFilter}
-            onChange={(e) => setDivisionFilter(e.target.value)}
-            className="h-9 rounded-full border border-line bg-surface px-3.5 py-0 text-xs font-medium leading-9 text-ink focus:border-maroon focus:outline-none"
-          >
-            <option value="Semua">Semua Divisi</option>
-            {DIVISIONS.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+              <select
+                aria-label="Saring berdasarkan divisi"
+                value={divisionFilter}
+                onChange={(e) => setDivisionFilter(e.target.value)}
+                className="h-9 rounded-full border border-line bg-surface px-3.5 py-0 text-xs font-medium leading-9 text-ink focus:border-maroon focus:outline-none"
+              >
+                <option value="Semua">Semua Divisi</option>
+                {DIVISIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : null}
 
           <button
             type="button"
@@ -247,7 +282,7 @@ export function ProkerCatalog({
             className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-medium text-ink transition-colors hover:border-maroon hover:text-maroon"
           >
             <Printer size={15} />
-            <span>Cetak Matriks</span>
+            <span>{view === "agenda" ? "Cetak Agenda" : "Cetak Matriks"}</span>
           </button>
         </div>
       </div>
@@ -294,7 +329,13 @@ export function ProkerCatalog({
         </div>
       ) : null}
 
-      {filtered.length === 0 ? (
+      {view === "agenda" ? (
+        <DailyAgendaBoard
+          dailyAgenda={dailyAgenda}
+          startDate={startDate}
+          endDate={endDate}
+        />
+      ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line-strong bg-surface/90 p-12 text-center">
           <p className="font-display text-xl font-semibold text-ink">
             {items.length === 0

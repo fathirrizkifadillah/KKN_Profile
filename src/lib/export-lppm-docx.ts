@@ -15,6 +15,11 @@ import {
   VerticalAlign,
   WidthType,
 } from "docx";
+import {
+  formatWeekRangeFullId,
+  getFullWeekdayId,
+  resolveDailyAgenda,
+} from "@/lib/daily-agenda";
 import { parseLocation } from "@/lib/location";
 import {
   normalizeProkerStatus,
@@ -23,6 +28,7 @@ import {
 } from "@/lib/proker-format";
 import { buildKknCalendar } from "@/lib/schedule";
 import type {
+  DailyAgendaEntry,
   JournalEntry,
   ProgramKerja,
   SiteSettings,
@@ -945,4 +951,120 @@ export async function downloadProgramPlanDocx(
 
   const blob = await Packer.toBlob(doc);
   triggerDownload(blob, "RENCANA_PROGRAM_KKN_111_Desa_Muncang.docx");
+}
+
+/**
+ * TABEL KEGIATAN KELOMPOK (Acuan Kegiatan Non-Formal Mingguan)
+ * Matches the group's weekly Saturday–Friday calendar table layout.
+ */
+export async function downloadGroupAgendaDocx(
+  settings: SiteSettings,
+  dailyAgenda?: DailyAgendaEntry[]
+) {
+  const calendar = buildKknCalendar(settings.startDate, settings.endDate);
+  const entries = resolveDailyAgenda(dailyAgenda ?? settings.dailyAgenda);
+  const byDate = new Map(entries.map((e) => [e.date, e]));
+
+  const weekShade = { type: ShadingType.CLEAR, color: "auto", fill: "D9E2F3" };
+  const children: (Paragraph | Table)[] = [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 280 },
+      children: [run("TABEL KEGIATAN KELOMPOK", { bold: true })],
+    }),
+  ];
+
+  for (const wk of calendar.weeks) {
+    const first = wk.days[0];
+    const last = wk.days[wk.days.length - 1];
+    const rangeTitle =
+      first && last
+        ? formatWeekRangeFullId(first.isoDate, last.isoDate)
+        : wk.shortRange;
+    const colWidth = Math.floor(100 / Math.max(1, wk.days.length));
+
+    children.push(
+      new Paragraph({
+        spacing: { before: 180, after: 80 },
+        children: [run(rangeTitle)],
+      })
+    );
+
+    children.push(
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                columnSpan: wk.days.length,
+                borders: THIN_BORDER,
+                shading: weekShade,
+                margins: { top: 80, bottom: 80, left: 100, right: 100 },
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    children: [
+                      run(`Minggu Ke-${wk.weekNumber}`, { bold: true }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
+          }),
+          new TableRow({
+            children: wk.days.map(
+              (d) =>
+                new TableCell({
+                  width: { size: colWidth, type: WidthType.PERCENTAGE },
+                  borders: THIN_BORDER,
+                  margins: { top: 70, bottom: 70, left: 80, right: 80 },
+                  children: [
+                    new Paragraph({
+                      children: [run(getFullWeekdayId(d.isoDate))],
+                    }),
+                  ],
+                })
+            ),
+          }),
+          new TableRow({
+            children: wk.days.map((d) => {
+              const item = byDate.get(d.isoDate);
+              const lines = item?.activities?.length ? item.activities : [""];
+              return new TableCell({
+                width: { size: colWidth, type: WidthType.PERCENTAGE },
+                borders: THIN_BORDER,
+                margins: { top: 90, bottom: 140, left: 80, right: 80 },
+                children: lines.map(
+                  (line, idx) =>
+                    new Paragraph({
+                      spacing: { after: idx < lines.length - 1 ? 60 : 0 },
+                      children: [
+                        run(lines.length > 1 ? `• ${line}` : line),
+                      ],
+                    })
+                ),
+              });
+            }),
+          }),
+        ],
+      })
+    );
+  }
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            margin: { top: 1080, bottom: 1080, left: 1080, right: 1080 },
+          },
+        },
+        children,
+      },
+    ],
+  });
+
+  const blob = await Packer.toBlob(doc);
+  triggerDownload(blob, "TABEL_KEGIATAN_KELOMPOK_KKN111_Muncang.docx");
 }
