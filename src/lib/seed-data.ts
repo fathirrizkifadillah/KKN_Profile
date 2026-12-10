@@ -201,6 +201,17 @@ export const VILLAGE_SCHOOLS = {
 
 export const VILLAGE_REFERENCES = [
   {
+    group: "Dokumen Resmi Pemerintah Desa Muncang",
+    items: [
+      {
+        id: 0,
+        title: "Profil Desa Muncang Tahun 2026 (Resmi Pemerintah Desa)",
+        meta: "Ditandatangani Kepala Desa Muncang, Drs. Heryanto — Muncang, 31 Desember 2025 (Geografis, 9 Kedusunan/18 RW/36 RT, Penduduk Akhir 2025, BUMDesa Mekar Mandiri, Potensi Unggulan, Infrastruktur, Pendidikan, Kesehatan, Aparat & BPD)",
+        url: "https://peta-muncang.vedora.my.id/",
+      },
+    ],
+  },
+  {
     group: "Publikasi Badan Pusat Statistik",
     items: [
       {
@@ -784,29 +795,29 @@ export const INITIAL_DB: KknDatabase = {
   ],
   village: {
     overview:
-      "Desa Muncang adalah salah satu desa di Kecamatan Sodonghilir, Kabupaten Tasikmalaya, Jawa Barat, dengan bentang alam lereng perbukitan, hamparan sawah produktif seluas 138,45 hektare, serta aliran Sungai Cilongan yang menopang kehidupan agraris masyarakat.",
+      "Desa Muncang adalah desa perbukitan di sebelah timur ibu kota Kecamatan Sodonghilir, Kabupaten Tasikmalaya (jarak ±5 km), dengan luas wilayah 926,5 hektare, lahan sawah 264,5 hektare, aliran Sungai Cilongan yang membelah wilayah utara–selatan, serta potensi unggulan kerajinan sepatu Zeintin, seni tradisional, dan wisata air Curug Epot.",
     villageCode: "3206122007",
-    areaKm2: "8,52 km²",
-    areaHa: "852 Ha",
+    areaKm2: "9,27 km²",
+    areaHa: "926,5 Ha",
     districtSharePct: "8,39%",
-    topography: "Lereng",
+    topography: "Perbukitan / Lereng",
     elevationMdpl: "±481 mdpl",
-    distanceDistrictKm: "5 km",
+    distanceDistrictKm: "5 km (±0,15 jam)",
     distanceRegencyKm: "31 km",
-    riceFieldHa: "138,45 Ha",
-    riverName: "Sungai Cilongan",
-    populationBps2023: 6006,
-    maleBps2023: 3145,
-    femaleBps2023: 2861,
-    densityPerKm2: 705,
-    sexRatio: 110,
+    riceFieldHa: "264,5 Ha",
+    riverName: "Sungai Cilongan (Kali Cilonggan)",
+    populationBps2023: 5887,
+    maleBps2023: 3034,
+    femaleBps2023: 2853,
+    densityPerKm2: 635,
+    sexRatio: 106,
     villageHeadName: "Drs. Heryanto",
     dusunCountBps: 9,
     kampungCountBps: 26,
-    rwCountBps: 16,
+    rwCountBps: 18,
     rtCountBps: 36,
     dusunCountUpdateNote:
-      "BPS 2022 (data Podes 2021) mencatat 9 dusun, 26 kampung, 16 RW, dan 36 RT. Sementara pemberitaan Radar Tasik (31 Agustus 2026) mengutip Kepala Desa yang menyebut 5 kedusunan. Perlu konfirmasi lapangan bersama Pemerintah Desa.",
+      "Resmi terkonfirmasi pada Profil Desa Muncang Tahun 2026 (ditandatangani Kepala Desa, 31 Desember 2025): Desa Muncang terdiri dari 9 Kedusunan, 18 RW, dan 36 RT (naik dari catatan BPS 2022 sebesar 16 RW).",
     expansionNote:
       "Pemerintah Desa Muncang bersama masyarakat telah memperjuangkan aspirasi pemekaran wilayah selama kurang lebih 17 tahun (konsolidasi terakhir diberitakan di Balai Dusun Cininda, 31 Agustus 2026) untuk mendekatkan layanan administrasi dan pemerataan pembangunan. Statusnya masih berupa usulan masyarakat dan belum disahkan.",
     verificationItems: [
@@ -823,7 +834,7 @@ export const INITIAL_DB: KknDatabase = {
         detail: "Urutan nama dan periode kepemimpinan kepala desa dari masa ke masa",
         status: "Sedang Konfirmasi",
         fieldNotes:
-          "Kepala Desa aktif terkonfirmasi: Drs. Heryanto (terpilih kembali pada Pilkades serentak; acuan pemberitaan Radar Tasik & arsip profil desa). Urutan kepala desa periode sebelumnya perlu konfirmasi arsip Kantor Desa.",
+          "Kepala Desa aktif terverifikasi: Drs. Heryanto (Profil Desa Muncang 2026, ditandatangani 31 Des 2025). Urutan kepala desa periode terdahulu masih perlu konfirmasi arsip sejarah desa.",
       },
       {
         id: "vf-03",
@@ -836,24 +847,25 @@ export const INITIAL_DB: KknDatabase = {
         id: "vf-04",
         topic: "Penduduk berdasarkan pekerjaan",
         detail: "Sebaran petani, pedagang, buruh, wiraswasta, PNS, dan pekerjaan lainnya",
-        status: "Belum Diverifikasi",
-        fieldNotes: "",
+        status: "Sedang Konfirmasi",
+        fieldNotes:
+          "Sub-tabel mata pencaharian utama masih kosong di dokumen Profil Desa 2026, namun tabel Sarana Ekonomi mencatat sebaran tenaga kerja: peternakan 156 org, warung 88 org, perkebunan teh 56 org, buah-buahan 37 org, meubelair 24 org, pedagang hasil bumi 23 org, perikanan 22 org, dan jasa 18 org.",
       },
       {
         id: "vf-05",
         topic: "Data pendidikan terbaru",
         detail: "Pemutakhiran jumlah sekolah, siswa, dan tenaga pendidik tahun berjalan",
-        status: "Sedang Konfirmasi",
+        status: "Terverifikasi",
         fieldNotes:
-          "12 titik pendidikan telah dipetakan & terkonfirmasi dari Kemendikdasmen/OSM: SDN 1 Muncang (20210289), SDN 2 Muncang (20210288), SDN Kaduagung (20210094), SDN Mekarjaya (20210038), SDN Nagrog (20210284), SMPN 2 Sodonghilir (20210818, Akreditasi A), SMK Al-Mukhtara (69937714), MI Cipende (60708239), TK Terpadu Al Hidayah (69992273), RA Nurul Khoir (69884405), Madrasah Al-Ikhlas, dan Madrasah Parakantilu. Jumlah siswa & guru aktif tahun berjalan akan diperbarui di lapangan.",
+          "Terkonfirmasi dari Profil Desa Muncang 2026 & Kemendikdasmen: 5 PAUD/RA, 2 MDA/TKA, 6 SD/MI, 1 SLTP (SMPN 2 Sodonghilir, Akreditasi A), dan 1 SMK (SMK Al-Mukhtara) tersebar di 7 kedusunan (12 titik pendidikan telah dipetakan dengan NPSN di Peta Digital).",
       },
       {
         id: "vf-06",
         topic: "Data kesehatan terbaru",
         detail: "Kondisi Pustu, Posyandu, serta jumlah bidan, perawat, dan tenaga kesehatan",
-        status: "Sedang Konfirmasi",
+        status: "Terverifikasi",
         fieldNotes:
-          "Data BPS & jejaring UPTD Puskesmas Sodonghilir mencatat 1 Puskesmas Pembantu (Pustu Muncang di Kp. Muncang, berdiri 4 April 1973) dan 7 unit Posyandu (0 Puskesmas induk di desa). Kondisi terbaru serta jumlah bidan desa & kader aktif akan dikonfirmasi langsung.",
+          "Terkonfirmasi dari Profil Desa Muncang 2026: 1 Pustu & 1 Bidan Desa di Kedusunan Muncang, serta 7 Posyandu & 7 Paraji di Muncang, Cipende, Sindangjaya, Ciroyom, Parakantilu, Cininda, dan Nagrog (Cipicung & Cihaseum belum memiliki Posyandu/Paraji).",
       },
       {
         id: "vf-07",
@@ -861,46 +873,47 @@ export const INITIAL_DB: KknDatabase = {
         detail: "Inventarisasi lapangan sepak bola, voli, bulu tangkis, dan fasilitas olahraga warga",
         status: "Sedang Konfirmasi",
         fieldNotes:
-          "1 sarana olahraga telah tercatat di Peta Digital (OSM): Fikri Futsal (Gedung Futsal Cipende, Kp. Cipende — Dusun Cipende). Inventarisasi lapangan sepak bola, voli, dan fasilitas olahraga di dusun lainnya akan dilengkapi lewat survei lapangan.",
+          "1 sarana olahraga tercatat di Peta Digital (OSM): Fikri Futsal (Gedung Futsal Cipende, Dusun Cipende). Inventarisasi lapangan sepak bola, voli, dan bulu tangkis di dusun lain akan dilengkapi lewat survei lapangan.",
       },
       {
         id: "vf-08",
         topic: "Data UMKM",
         detail: "Jumlah unit usaha, kategori olahan pangan, kerajinan, peternakan, dan perikanan",
-        status: "Belum Diverifikasi",
-        fieldNotes: "",
+        status: "Sedang Konfirmasi",
+        fieldNotes:
+          "Profil Desa Muncang 2026 mencatat Sentra Kerajinan Alas Kaki & Sepatu 'Zeintin', 48 warung (88 tenaga kerja), 6 industri meubelair (24 tenaga kerja), serta 23 pedagang hasil bumi. Pendataan direktori detail UMKM per unit sedang dilanjutkan.",
       },
       {
         id: "vf-09",
         topic: "Data BUMDes",
         detail: "Unit usaha aktif, susunan pengurus, serta program ekonomi desa",
-        status: "Sedang Konfirmasi",
+        status: "Terverifikasi",
         fieldNotes:
-          "Nama kelembagaan BUMDes tercatat: BUMDes Mekar Mandiri (di samping Koperasi Desa Merah Putih). Susunan pengurus aktif dan unit usaha berjalan akan dikonfirmasi bersama Pemerintah Desa.",
+          "BUM Desa 'Mekar Mandiri' (SK No. 141/34/DS/SK/X/2024, periode 2024–2029): Direktur Mulyadi, Sekretaris Nelawati Agres, Bendahara Dini Nurfatwa, Pengawas Herlan; menjalankan 4 unit usaha aktif (Penjualan ATK, Sewa Molen Cor, Pembesaran Ikan & Sapi, Penjualan Pupuk).",
       },
       {
         id: "vf-10",
         topic: "Struktur pemerintahan terbaru",
         detail: "Susunan perangkat desa, BPD, LPM, kepala dusun, ketua RW, dan ketua RT",
-        status: "Sedang Konfirmasi",
+        status: "Terverifikasi",
         fieldNotes:
-          "Arsip profil desa mencatat Kades Drs. Heryanto, Sekdes Cuncun Riswanto, S.Sos., Kaur (TU & Umum: Dini Agustina; Keuangan: Asep Kurniawan; Perencanaan: M. Iqbal Yasir), Kasi (Pemerintahan: Andri Andiansah, S.Kom.; Kesejahteraan: Rinta Rikarda; Pelayanan: Heryanto), serta 9 Kepala Dusun (Muncang, Cipende, Sindangjaya, Ciroyom, Parakantilu, Cininda, Cipicung, Nagrog, Cihaseum). Perlu konfirmasi pemutakhiran 2026 & daftar BPD/LPM/RW/RT.",
+          "Terkonfirmasi penuh dari Profil Desa Muncang 2026: 20 Aparat Pemdes (Kades Drs. Heryanto, Sekdes Cuncun Riswanto, 3 Kaur, 3 Kasi termasuk Rani Handayani sebagai Kasi Pelayanan, 9 Kawil, Operator & 2 Staf) dan 9 anggota BPD diketuai Ade Hadiana, S.IP.",
       },
       {
         id: "vf-11",
         topic: "Data penggunaan lahan",
         detail: "Proporsi lengkap sawah, perkebunan, ladang, hutan, dan permukiman",
-        status: "Sedang Konfirmasi",
+        status: "Terverifikasi",
         fieldNotes:
-          "Lahan sawah tercatat 138,45 Ha (BPS Podes 2021) dari total luas 852 Ha (Perda No. 4/2024; ±8,97 km² poligon BIG 2023). Rincian luas perkebunan, ladang, hutan, dan permukiman masih menunggu data profil desa.",
+          "Terkonfirmasi dari Profil Desa Muncang 2026: total luas 926,5 Ha terdiri dari tanah sawah 264,5 Ha dan tanah darat/pekarangan ±662 Ha (mencakup perumahan 49,5 Ha, lain-lain 152 Ha, serta jaringan jalan 18 km / 9 jalur).",
       },
       {
         id: "vf-12",
         topic: "Pembagian wilayah terbaru",
         detail: "Kepastian jumlah resmi kampung, dusun/kedusunan (5 vs 9), RW, dan RT saat ini",
-        status: "Sedang Konfirmasi",
+        status: "Terverifikasi",
         fieldNotes:
-          "9 nama dusun teridentifikasi dari arsip desa & Peta Digital (Muncang, Cipende, Sindangjaya, Ciroyom, Parakantilu, Cininda, Cipicung, Nagrog, Cihaseum; BPS 2022 mencatat 26 kampung, 16 RW, 36 RT). Kepastian jumlah kedusunan terbaru (5 vs 9) masih menunggu konfirmasi resmi Kantor Desa.",
+          "Terkonfirmasi resmi pada Profil Desa Muncang 2026: 9 Kedusunan, 18 RW, dan 36 RT (Muncang 3/6, Cipende 3/6, Sindangjaya 2/4, Ciroyom 2/5, Parakantilu 2/3, Cininda 2/3, Cipicung 1/3, Nagrog 2/3, Cihaseum 1/3).",
       },
     ],
   },

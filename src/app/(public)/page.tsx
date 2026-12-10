@@ -224,7 +224,7 @@ export default async function HomePage() {
 
                 <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-line pt-6 sm:grid-cols-3">
                   <div>
-                    <dt className="text-xs text-ink-muted">Penduduk (BPS 2023)</dt>
+                    <dt className="text-xs text-ink-muted">Penduduk (Akhir 2025)</dt>
                     <dd className="font-mono-num mt-1 text-base font-semibold text-maroon sm:text-lg">
                       {village.populationBps2023.toLocaleString("id-ID")} jiwa
                     </dd>

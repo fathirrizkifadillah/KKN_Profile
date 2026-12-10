@@ -22,10 +22,13 @@ export default async function DesaPage() {
                 Profil Desa Muncang
               </h1>
               <p className="mt-3 max-w-[62ch] text-base leading-relaxed text-ink-muted">
-                Kompilasi data geografis, sejarah, demografi, pendidikan,
-                kesehatan, ekonomi, pemerintahan, serta agenda verifikasi
-                lapangan untuk Desa Muncang, Kecamatan Sodonghilir, Kabupaten
-                Tasikmalaya (Kode Wilayah{" "}
+                Diselaraskan dengan dokumen resmi{" "}
+                <strong className="font-medium text-ink">
+                  Profil Desa Muncang Tahun 2026
+                </strong>{" "}
+                (Pemerintah Desa Muncang, 31 Desember 2025) serta peta digital
+                dan rujukan BPS untuk Desa Muncang, Kecamatan Sodonghilir,
+                Kabupaten Tasikmalaya (Kode Wilayah{" "}
                 <span className="font-mono-num text-ink">{village.villageCode}</span>).
               </p>
 
@@ -33,19 +36,20 @@ export default async function DesaPage() {
                 <div>
                   <dt className="text-xs text-ink-muted">Luas Wilayah</dt>
                   <dd className="font-mono-num mt-0.5 text-lg font-semibold text-ink">
-                    {village.areaKm2}
+                    {village.areaHa}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-ink-muted">Penduduk (BPS 2023)</dt>
+                  <dt className="text-xs text-ink-muted">Penduduk (Akhir 2025)</dt>
                   <dd className="font-mono-num mt-0.5 text-lg font-semibold text-ink">
                     {village.populationBps2023.toLocaleString("id-ID")} jiwa
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-ink-muted">Ketinggian</dt>
+                  <dt className="text-xs text-ink-muted">Wilayah Administratif</dt>
                   <dd className="font-mono-num mt-0.5 text-lg font-semibold text-ink">
-                    {village.elevationMdpl}
+                    {village.dusunCountBps} Dusun &middot; {village.rwCountBps} RW &middot;{" "}
+                    {village.rtCountBps} RT
                   </dd>
                 </div>
                 <div>
