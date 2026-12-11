@@ -3,18 +3,16 @@
 import { useMemo, useState } from "react";
 import { FileDoc, FloppyDisk } from "@phosphor-icons/react";
 import {
-  DAILY_AGENDA_TAGS,
   formatWeekRangeFullId,
   getFullWeekdayId,
   resolveDailyAgenda,
 } from "@/lib/daily-agenda";
 import { downloadGroupAgendaDocx } from "@/lib/export-lppm-docx";
 import { buildKknCalendar } from "@/lib/schedule";
-import type { DailyAgendaEntry, DailyAgendaTag, SiteSettings } from "@/types/kkn";
+import type { DailyAgendaEntry, SiteSettings } from "@/types/kkn";
 
 interface DayDraft {
   text: string;
-  tag: DailyAgendaTag | "";
   note: string;
 }
 
@@ -38,7 +36,6 @@ export function AdminAgendaTab({
     for (const item of initial) {
       map[item.date] = {
         text: item.activities.join("\n"),
-        tag: item.tag ?? "",
         note: item.note ?? "",
       };
     }
@@ -61,7 +58,6 @@ export function AdminAgendaTab({
       result.push({
         date: day.isoDate,
         activities,
-        ...(d.tag ? { tag: d.tag } : {}),
         ...(d.note.trim() ? { note: d.note.trim() } : {}),
       });
     }
@@ -184,7 +180,6 @@ export function AdminAgendaTab({
             {currentWeek.days.map((day) => {
               const draft = drafts[day.isoDate] ?? {
                 text: "",
-                tag: "",
                 note: "",
               };
               const weekday = getFullWeekdayId(day.isoDate);
@@ -193,7 +188,7 @@ export function AdminAgendaTab({
                 setDrafts((prev) => ({
                   ...prev,
                   [day.isoDate]: {
-                    ...(prev[day.isoDate] ?? { text: "", tag: "", note: "" }),
+                    ...(prev[day.isoDate] ?? { text: "", note: "" }),
                     ...patch,
                   },
                 }));
@@ -204,32 +199,13 @@ export function AdminAgendaTab({
                   key={day.isoDate}
                   className="space-y-3 rounded-2xl border border-line bg-surface p-4"
                 >
-                  <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
-                    <div>
-                      <p className="text-sm font-bold text-ink">
-                        {weekday}, {day.shortLabel}
-                      </p>
-                      <p className="font-mono-num text-[11px] text-ink-muted">
-                        Hari ke-{day.dayNumber} · {day.isoDate}
-                      </p>
-                    </div>
-                    <select
-                      aria-label={`Kategori ${weekday} ${day.shortLabel}`}
-                      value={draft.tag}
-                      onChange={(e) =>
-                        updateDay({
-                          tag: e.target.value as DailyAgendaTag | "",
-                        })
-                      }
-                      className="h-8 rounded-lg border border-line bg-paper px-2 text-xs text-ink"
-                    >
-                      <option value="">Kategori (opsional)</option>
-                      {DAILY_AGENDA_TAGS.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex items-baseline justify-between gap-2 border-b border-line pb-2.5">
+                    <p className="text-sm font-bold text-ink">
+                      {weekday}, {day.shortLabel}
+                    </p>
+                    <p className="font-mono-num text-[11px] text-ink-muted">
+                      Hari ke-{day.dayNumber}
+                    </p>
                   </div>
 
                   <div className="space-y-1.5">

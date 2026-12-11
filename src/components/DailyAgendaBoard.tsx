@@ -9,38 +9,7 @@ import {
   resolveDailyAgenda,
 } from "@/lib/daily-agenda";
 import { buildKknCalendar } from "@/lib/schedule";
-import type { DailyAgendaEntry, DailyAgendaTag } from "@/types/kkn";
-
-function tagStyle(tag?: DailyAgendaTag): { dot: string; pill: string } {
-  switch (tag) {
-    case "Warga & Sosial":
-      return {
-        dot: "bg-sage-deep",
-        pill: "border-sage/30 bg-sage-tint/80 text-sage-deep",
-      };
-    case "Proker":
-      return {
-        dot: "bg-maroon",
-        pill: "border-maroon/25 bg-maroon-tint/80 text-maroon",
-      };
-    case "Keagamaan":
-      return {
-        dot: "bg-amber-700",
-        pill: "border-amber-700/25 bg-amber-50 text-amber-900",
-      };
-    case "Pendidikan":
-      return {
-        dot: "bg-sky-700",
-        pill: "border-sky-700/25 bg-sky-50 text-sky-900",
-      };
-    case "Internal":
-    default:
-      return {
-        dot: "bg-ink-muted",
-        pill: "border-line-strong bg-paper text-ink-muted",
-      };
-  }
-}
+import type { DailyAgendaEntry } from "@/types/kkn";
 
 export function DailyAgendaBoard({
   dailyAgenda,
@@ -83,12 +52,12 @@ export function DailyAgendaBoard({
   return (
     <div className="space-y-6">
       {/* Editorial Header Strip */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-sage-deep">
-            <CalendarBlank size={15} weight="bold" />
-            <span>Acuan Kegiatan Harian Non-Formal · {calendar.rangeLabel}</span>
-          </div>
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+            <CalendarBlank size={14} className="text-maroon" />
+            <span>Acuan Kegiatan Harian · {calendar.rangeLabel}</span>
+          </p>
           <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
             Tabel Kegiatan Kelompok
           </h2>
@@ -99,76 +68,49 @@ export function DailyAgendaBoard({
           </p>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-          <div className="inline-flex items-baseline gap-1.5 rounded-xl border border-line bg-paper px-3.5 py-2">
-            <span className="font-mono-num text-xl font-bold text-maroon">
-              {scheduledDayCount}
-            </span>
-            <span className="text-xs text-ink-muted">
-              / {calendar.days.length} hari terjadwal
-            </span>
-          </div>
-        </div>
+        <p className="font-mono-num shrink-0 text-xs text-ink-muted">
+          <span className="text-lg font-semibold text-maroon">
+            {scheduledDayCount}
+          </span>{" "}
+          / {calendar.days.length} hari terjadwal
+        </p>
       </div>
 
-      {/* Week Filter Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-          <button
-            type="button"
-            onClick={() => setWeekFilter("all")}
-            className={`shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              weekFilter === "all"
-                ? "border-maroon bg-maroon text-paper"
-                : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"
-            }`}
-          >
-            Semua Minggu ({calendar.weeks.length})
-          </button>
-          {calendar.weeks.map((wk) => {
-            const filled = wk.days.filter(
-              (d) => (byDate.get(d.isoDate)?.activities.length ?? 0) > 0
-            ).length;
-            return (
-              <button
-                key={wk.weekNumber}
-                type="button"
-                onClick={() => setWeekFilter(wk.weekNumber)}
-                className={`shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                  weekFilter === wk.weekNumber
-                    ? "border-maroon bg-maroon text-paper"
-                    : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"
-                }`}
-              >
-                Minggu Ke-{wk.weekNumber}
-                <span className="ml-1.5 opacity-75">
-                  ({wk.shortRange} · {filled}/{wk.days.length})
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Subtle Tag Legend */}
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-muted">
-          {(
-            [
-              "Warga & Sosial",
-              "Proker",
-              "Keagamaan",
-              "Pendidikan",
-              "Internal",
-            ] as DailyAgendaTag[]
-          ).map((tag) => (
-            <span key={tag} className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${tagStyle(tag).dot}`}
-              />
-              {tag}
-            </span>
-          ))}
-        </div>
+      {/* Week Filter Tabs */}
+      <div className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+        <button
+          type="button"
+          onClick={() => setWeekFilter("all")}
+          className={`shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            weekFilter === "all"
+              ? "border-maroon bg-maroon text-paper"
+              : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"
+          }`}
+        >
+          Semua Minggu ({calendar.weeks.length})
+        </button>
+        {calendar.weeks.map((wk) => {
+          const filled = wk.days.filter(
+            (d) => (byDate.get(d.isoDate)?.activities.length ?? 0) > 0
+          ).length;
+          return (
+            <button
+              key={wk.weekNumber}
+              type="button"
+              onClick={() => setWeekFilter(wk.weekNumber)}
+              className={`shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                weekFilter === wk.weekNumber
+                  ? "border-maroon bg-maroon text-paper"
+                  : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"
+              }`}
+            >
+              Minggu Ke-{wk.weekNumber}
+              <span className="ml-1.5 opacity-75">
+                ({wk.shortRange} · {filled}/{wk.days.length})
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Weekly Calendar Boards */}
@@ -190,7 +132,7 @@ export function DailyAgendaBoard({
               className="overflow-hidden rounded-2xl border border-line bg-surface"
             >
               {/* Week Header Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/80 px-5 py-3.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line bg-paper/75 px-5 py-3.5">
                 <div className="flex flex-wrap items-baseline gap-2.5">
                   <h3 className="font-display text-xl font-semibold text-maroon">
                     Minggu Ke-{wk.weekNumber}
@@ -199,7 +141,7 @@ export function DailyAgendaBoard({
                     {fullRange}
                   </span>
                 </div>
-                <span className="font-mono-num rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
+                <span className="font-mono-num text-xs text-ink-muted">
                   {filledCount}/{wk.days.length} hari terisi
                 </span>
               </div>
@@ -212,24 +154,24 @@ export function DailyAgendaBoard({
               >
                 {wk.days.map((day) => {
                   const entry = byDate.get(day.isoDate);
-                  const hasItems = Boolean(entry && entry.activities.length > 0);
+                  const activities = entry?.activities ?? [];
+                  const hasItems = activities.length > 0;
                   const isToday = todayIso === day.isoDate;
                   const weekdayName = getFullWeekdayId(day.isoDate);
-                  const style = tagStyle(entry?.tag);
 
                   return (
                     <div
                       key={day.isoDate}
-                      className={`flex min-h-[168px] flex-col justify-between p-4 transition-colors ${
+                      className={`flex min-h-[156px] flex-col justify-between p-4 ${
                         isToday
-                          ? "bg-maroon-tint/45 ring-1 ring-inset ring-maroon/30"
+                          ? "bg-maroon-tint/45 shadow-[inset_0_2px_0_0_var(--color-maroon)]"
                           : hasItems
                             ? "bg-surface"
                             : "bg-paper/35"
                       }`}
                     >
                       <div>
-                        <div className="flex items-start justify-between gap-1 border-b border-line/80 pb-2.5">
+                        <div className="flex items-baseline justify-between gap-1 border-b border-line/80 pb-2.5">
                           <div>
                             <p
                               className={`text-xs font-semibold ${
@@ -243,71 +185,68 @@ export function DailyAgendaBoard({
                             </p>
                           </div>
                           {isToday ? (
-                            <span className="rounded-full bg-maroon px-2 py-0.5 text-[10px] font-semibold text-paper">
+                            <span className="text-[10px] font-semibold tracking-wide text-maroon uppercase">
                               Hari ini
                             </span>
                           ) : null}
                         </div>
 
                         {hasItems ? (
-                          <ul className="mt-3 space-y-2">
-                            {entry!.activities.map((act, idx) => (
-                              <li
-                                key={idx}
-                                className="flex items-start gap-2 text-[13px] leading-snug text-ink"
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`}
-                                />
-                                <span>{act}</span>
-                              </li>
-                            ))}
-                          </ul>
+                          activities.length === 1 ? (
+                            <p className="mt-3 text-[13px] leading-relaxed text-ink">
+                              {activities[0]}
+                            </p>
+                          ) : (
+                            <ul className="mt-3 space-y-2">
+                              {activities.map((act, idx) => (
+                                <li
+                                  key={idx}
+                                  className="flex items-start gap-2 text-[13px] leading-snug text-ink"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className="text-ink-muted/70"
+                                  >
+                                    &ndash;
+                                  </span>
+                                  <span>{act}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )
                         ) : (
-                          <p className="mt-4 text-xs italic text-ink-muted/65">
+                          <p className="mt-4 text-xs italic text-ink-muted/60">
                             Belum dijadwalkan
                           </p>
                         )}
                       </div>
 
-                      {hasItems && (entry?.tag || entry?.note) ? (
-                        <div className="mt-4 space-y-1.5 border-t border-line/60 pt-2.5">
-                          {entry?.note ? (
-                            <p className="flex items-center gap-1 text-[11px] text-ink-muted">
-                              <MapPin size={11} className="shrink-0" />
-                              <span className="truncate">{entry.note}</span>
-                            </p>
-                          ) : null}
-                          {entry?.tag ? (
-                            <span
-                              className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.pill}`}
-                            >
-                              {entry.tag}
-                            </span>
-                          ) : null}
-                        </div>
+                      {hasItems && entry?.note ? (
+                        <p className="mt-4 flex items-center gap-1 border-t border-line/60 pt-2.5 text-[11px] text-ink-muted">
+                          <MapPin size={11} className="shrink-0" />
+                          <span className="truncate">{entry.note}</span>
+                        </p>
                       ) : null}
                     </div>
                   );
                 })}
               </div>
 
-              {/* Mobile Vertical Card Stack (Zero horizontal table cramping) */}
+              {/* Mobile Vertical Card Stack */}
               <div className="divide-y divide-line lg:hidden">
                 {wk.days.map((day) => {
                   const entry = byDate.get(day.isoDate);
-                  const hasItems = Boolean(entry && entry.activities.length > 0);
+                  const activities = entry?.activities ?? [];
+                  const hasItems = activities.length > 0;
                   const isToday = todayIso === day.isoDate;
                   const weekdayName = getFullWeekdayId(day.isoDate);
-                  const style = tagStyle(entry?.tag);
 
                   return (
                     <div
                       key={day.isoDate}
                       className={`flex gap-3.5 px-4 py-3.5 ${
                         isToday
-                          ? "bg-maroon-tint/45"
+                          ? "bg-maroon-tint/45 shadow-[inset_3px_0_0_0_var(--color-maroon)]"
                           : hasItems
                             ? "bg-surface"
                             : "bg-paper/30"
@@ -330,38 +269,37 @@ export function DailyAgendaBoard({
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {isToday ? (
-                            <span className="rounded-full bg-maroon px-2 py-0.5 text-[10px] font-semibold text-paper">
-                              Hari ini
-                            </span>
-                          ) : null}
-                          {hasItems && entry?.tag ? (
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.pill}`}
-                            >
-                              {entry.tag}
-                            </span>
-                          ) : null}
-                        </div>
+                        {isToday ? (
+                          <p className="mb-1 text-[10px] font-semibold tracking-wide text-maroon uppercase">
+                            Hari ini
+                          </p>
+                        ) : null}
 
                         {hasItems ? (
-                          <ul className="mt-1.5 space-y-1">
-                            {entry!.activities.map((act, idx) => (
-                              <li
-                                key={idx}
-                                className="flex items-start gap-2 text-sm leading-snug text-ink"
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`}
-                                />
-                                <span>{act}</span>
-                              </li>
-                            ))}
-                          </ul>
+                          activities.length === 1 ? (
+                            <p className="text-sm leading-relaxed text-ink">
+                              {activities[0]}
+                            </p>
+                          ) : (
+                            <ul className="space-y-1">
+                              {activities.map((act, idx) => (
+                                <li
+                                  key={idx}
+                                  className="flex items-start gap-2 text-sm leading-snug text-ink"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className="text-ink-muted/70"
+                                  >
+                                    &ndash;
+                                  </span>
+                                  <span>{act}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )
                         ) : (
-                          <p className="mt-1 text-xs italic text-ink-muted/65">
+                          <p className="text-xs italic text-ink-muted/60">
                             Belum dijadwalkan
                           </p>
                         )}
