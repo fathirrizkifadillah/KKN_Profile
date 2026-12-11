@@ -20,6 +20,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { AdminAgendaTab } from "@/components/admin/AdminAgendaTab";
 import {
   AdminGalleryTab,
@@ -128,6 +129,7 @@ export function AdminWorkspace({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <PwaInstallButton variant="admin" />
           <Link
             href="/"
             target="_blank"

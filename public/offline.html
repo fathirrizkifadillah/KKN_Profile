@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#4A141C" />
+    <title>Sedang Offline | KKN 111 Desa Muncang</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #fdfbf7;
+        color: #1f1918;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        background: #ffffff;
+        border: 1px solid #e6dfd5;
+        border-radius: 24px;
+        padding: 32px 26px;
+        text-align: center;
+      }
+      .logo {
+        width: 64px;
+        height: 64px;
+        object-fit: contain;
+        margin: 0 auto 16px;
+        display: block;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 24px;
+        line-height: 1.25;
+        color: #4a141c;
+      }
+      p {
+        margin: 0 0 24px;
+        font-size: 14px;
+        line-height: 1.6;
+        color: #5c5350;
+      }
+      button {
+        appearance: none;
+        border: 0;
+        border-radius: 999px;
+        background: #4a141c;
+        color: #fdfbf7;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 12px 24px;
+        cursor: pointer;
+      }
+      button:active {
+        transform: scale(0.98);
+      }
+      .meta {
+        margin-top: 20px;
+        font-size: 12px;
+        color: #7c716c;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img
+        src="/icons/icon-192x192.png"
+        alt="Logo KKN 111 Desa Muncang"
+        class="logo"
+      />
+      <h1>Koneksi Internet Terputus</h1>
+      <p>
+        Sinyal sedang tidak tersedia. Pastikan perangkat terhubung ke internet
+        lalu muat ulang untuk melihat catatan, agenda, dan data terbaru KKN 111
+        Desa Muncang.
+      </p>
+      <button type="button" onclick="window.location.reload()">
+        Coba Muat Ulang
+      </button>
+      <p class="meta">KKN Kelompok 111 · Desa Muncang, Sodonghilir</p>
+    </main>
+  </body>
+</html>

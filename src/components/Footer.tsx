@@ -6,6 +6,7 @@ import {
   MapPin,
   TiktokLogo,
 } from "@phosphor-icons/react/dist/ssr";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { sanitizeMapsUrl } from "@/lib/location";
 import type { SiteSettings } from "@/types/kkn";
 
@@ -161,7 +162,7 @@ export function Footer({ settings }: { settings: SiteSettings }) {
               )}
             </div>
 
-            <div className="mt-6">
+            <div className="mt-6 flex flex-wrap items-center gap-2.5">
               <Link
                 href="/admin"
                 className="inline-flex items-center gap-2 rounded-full border border-paper/30 bg-paper/10 px-4 py-2 text-xs font-medium text-paper transition-colors hover:bg-paper/20"
@@ -169,6 +170,7 @@ export function Footer({ settings }: { settings: SiteSettings }) {
                 <LockKey size={15} weight="bold" />
                 <span>Portal Admin Pengurus</span>
               </Link>
+              <PwaInstallButton variant="footer" />
             </div>
           </div>
         </div>

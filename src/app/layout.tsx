@@ -1,7 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fraunces, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { PwaProvider } from "@/components/PwaProvider";
 import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_SHORT_NAME, SITE_URL } from "@/lib/seo";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  themeColor: "#4A141C",
+  width: "device-width",
+  initialScale: 1,
+};
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -53,9 +60,17 @@ export const metadata: Metadata = {
     canonical: SITE_URL,
   },
   icons: {
-    icon: "/images/logo-kelompok.png",
-    shortcut: "/images/logo-kelompok.png",
-    apple: "/images/logo-kelompok.png",
+    icon: [
+      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/icons/icon-192x192.png",
+    apple: "/icons/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "KKN 111 Muncang",
   },
   robots: {
     index: true,
@@ -159,7 +174,7 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
         />
-        {children}
+        <PwaProvider>{children}</PwaProvider>
       </body>
     </html>
   );

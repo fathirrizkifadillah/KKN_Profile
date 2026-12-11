@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { List, X } from "@phosphor-icons/react";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 import type { SiteSettings } from "@/types/kkn";
 
 const NAV_ITEMS = [
@@ -181,6 +182,10 @@ export function Navbar({ settings }: { settings: SiteSettings }) {
                   );
                 }
               )}
+              <PwaInstallButton
+                variant="mobile-nav"
+                onAfterClick={() => setOpen(false)}
+              />
             </nav>
           </motion.div>
         ) : null}
