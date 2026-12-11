@@ -1,12 +1,19 @@
-import type { Metadata } from "next";
 import { ReportsHub } from "@/components/ReportsHub";
 import { getDatabase } from "@/lib/db";
+import { createPageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Rekap Mingguan & Arsip",
-};
+export const metadata = createPageMetadata({
+  title: "Rekap Mingguan & Arsip Dokumen",
+  description:
+    "Rekap kemajuan mingguan serta arsip dokumen proposal, matriks program kerja, profil desa, dan laporan KKN Kelompok 111 Universitas Siliwangi di Desa Muncang.",
+  path: "/laporan",
+  keywords: [
+    "Laporan KKN 111 Muncang",
+    "Arsip Dokumen KKN Universitas Siliwangi",
+  ],
+});
 
 export default async function LaporanPage() {
   const db = await getDatabase();

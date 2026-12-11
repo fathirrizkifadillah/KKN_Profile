@@ -1,12 +1,24 @@
-import type { Metadata } from "next";
 import { VillageExplorer } from "@/components/VillageExplorer";
 import { getDatabase } from "@/lib/db";
+import { createPageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Profil Desa Muncang",
-};
+export const metadata = createPageMetadata({
+  title: "Profil Desa Muncang 2026 — Kec. Sodonghilir, Tasikmalaya",
+  description:
+    "Data resmi Profil Desa Muncang Tahun 2026 (Kec. Sodonghilir, Kab. Tasikmalaya): luas 926,5 Ha, 5.887 jiwa, 9 kedusunan (18 RW / 36 RT), BUMDes Mekar Mandiri, infrastruktur, pendidikan, kesehatan, struktur Pemdes & BPD, serta peta digital interaktif.",
+  path: "/desa",
+  keywords: [
+    "Profil Desa Muncang 2026",
+    "Desa Muncang Sodonghilir",
+    "9 Kedusunan Desa Muncang",
+    "BUMDes Mekar Mandiri",
+    "Peta Digital Desa Muncang",
+    "Curug Epot Muncang",
+    "Sepatu Zeintin Muncang",
+  ],
+});
 
 export default async function DesaPage() {
   const db = await getDatabase();

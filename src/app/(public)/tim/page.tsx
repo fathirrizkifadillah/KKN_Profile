@@ -1,13 +1,21 @@
-import type { Metadata } from "next";
 import { LogoPhilosophyExplorer } from "@/components/LogoPhilosophyExplorer";
 import { TeamDirectory } from "@/components/TeamDirectory";
 import { getDatabase } from "@/lib/db";
+import { createPageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Tim & Kepanitiaan",
-};
+export const metadata = createPageMetadata({
+  title: "Tim, Struktur Kepanitiaan & Filosofi Logo",
+  description:
+    "Susunan anggota, divisi, Dosen Pembimbing Lapangan (DPL), dan filosofi logo resmi KKN Kelompok 111 Universitas Siliwangi di Desa Muncang, Kec. Sodonghilir, Kab. Tasikmalaya.",
+  path: "/tim",
+  keywords: [
+    "Anggota KKN 111 Desa Muncang",
+    "Logo KKN 111 Muncang",
+    "Mahasiswa KKN Universitas Siliwangi",
+  ],
+});
 
 export default async function TimPage() {
   const db = await getDatabase();

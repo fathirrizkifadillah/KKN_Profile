@@ -1,12 +1,21 @@
-import type { Metadata } from "next";
 import { ProkerCatalog } from "@/components/ProkerCatalog";
 import { getDatabase } from "@/lib/db";
+import { createPageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Matriks Kegiatan & Program Kerja",
-};
+export const metadata = createPageMetadata({
+  title: "Matriks Kegiatan, Program Kerja & Agenda Harian",
+  description:
+    "Matriks program kerja KKN 111 Desa Muncang (Utama 50%, Pendukung 40%, Tambahan 10%) serta tabel agenda kegiatan harian kelompok di Desa Muncang, Kec. Sodonghilir, Tasikmalaya.",
+  path: "/proker",
+  keywords: [
+    "Program Kerja KKN 111 Muncang",
+    "Matriks KKN Universitas Siliwangi",
+    "Muncang Berdaya",
+    "Agenda Kegiatan KKN",
+  ],
+});
 
 export default async function ProkerPage() {
   const db = await getDatabase();

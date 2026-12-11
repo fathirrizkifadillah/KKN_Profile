@@ -1,12 +1,20 @@
-import type { Metadata } from "next";
 import { DocumentationHub } from "@/components/DocumentationHub";
 import { getDatabase } from "@/lib/db";
+import { createPageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Jurnal Harian & Galeri",
-};
+export const metadata = createPageMetadata({
+  title: "Cerita Harian, Linimasa & Galeri Dokumentasi",
+  description:
+    "Catatan kegiatan harian, linimasa pengabdian, dan galeri foto KKN Kelompok 111 Universitas Siliwangi selama bertugas di Desa Muncang, Kecamatan Sodonghilir, Kabupaten Tasikmalaya.",
+  path: "/dokumentasi",
+  keywords: [
+    "Dokumentasi KKN 111 Muncang",
+    "Jurnal Harian KKN Unsil",
+    "Galeri Desa Muncang Sodonghilir",
+  ],
+});
 
 export default async function DokumentasiPage() {
   const db = await getDatabase();

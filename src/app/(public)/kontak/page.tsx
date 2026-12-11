@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import {
   ArrowSquareOut,
   EnvelopeSimple,
@@ -13,12 +12,21 @@ import {
   buildGoogleMapsSearchUrl,
   sanitizeMapsUrl,
 } from "@/lib/location";
+import { createPageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Kontak & Posko",
-};
+export const metadata = createPageMetadata({
+  title: "Kontak, Posko & Media Sosial",
+  description:
+    "Informasi alamat posko, email resmi, Instagram, dan TikTok KKN Kelompok 111 Universitas Siliwangi di Desa Muncang, Kecamatan Sodonghilir, Kabupaten Tasikmalaya.",
+  path: "/kontak",
+  keywords: [
+    "Kontak KKN 111 Muncang",
+    "Posko KKN Desa Muncang",
+    "Instagram kkn111.muncang",
+  ],
+});
 
 export default async function KontakPage() {
   const db = await getDatabase();
