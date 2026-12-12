@@ -1,0 +1,1411 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowSquareOut,
+  CheckCircle,
+  CloudArrowUp,
+  Eye,
+  EyeSlash,
+  FileDoc,
+  FilePdf,
+  GoogleDriveLogo,
+  GearSix,
+  Trash,
+} from "@phosphor-icons/react";
+import { DriveSetupModal } from "@/components/admin/DriveSetupModal";
+import { toRomanMonth, type DocxDeliveryMode, type DocxDeliveryResult } from "@/lib/docx-shared";
+import {
+  exportBeritaAcaraDocx,
+  exportDaftarHadirDocx,
+  exportSuratIzinDocx,
+  exportSuratKeluarDocx,
+} from "@/lib/export-secretary-docx";
+import {
+  exportBeritaAcaraPdf,
+  exportDaftarHadirPdf,
+  exportSuratIzinPdf,
+  exportSuratKeluarPdf,
+} from "@/lib/export-secretary-pdf";
+import { parseLocation } from "@/lib/location";
+import type {
+  Member,
+  ProgramKerja,
+  SecretaryArchiveData,
+  SecretaryDocKind,
+  SecretaryRecord,
+  SiteSettings,
+} from "@/types/kkn";
+
+const DOC_TABS: { key: SecretaryDocKind; label: string; folderHint: string }[] =
+  [
+    {
+      key: "surat-izin",
+      label: "Surat Izin",
+      folderHint: "Persuratan / Surat Izin",
+    },
+    {
+      key: "berita-acara",
+      label: "Berita Acara",
+      folderHint: "Laporan Kegiatan / Berita Acara",
+    },
+    {
+      key: "daftar-hadir",
+      label: "Daftar Hadir",
+      folderHint: "Sekretaris / Data",
+    },
+    {
+      key: "surat-keluar",
+      label: "Surat Keluar",
+      folderHint: "Persuratan / Surat Keluar",
+    },
+  ];
+
+function kindLabel(kind: SecretaryDocKind): string {
+  switch (kind) {
+    case "surat-izin":
+      return "Surat Izin";
+    case "berita-acara":
+      return "Berita Acara";
+    case "daftar-hadir":
+      return "Daftar Hadir";
+    case "surat-keluar":
+      return "Surat Keluar";
+  }
+}
+
+export function AdminSecretaryTab({
+  settings,
+  members,
+  proker,
+  onSettingsUpdated,
+  onNotify,
+}: {
+  settings: SiteSettings;
+  members: Member[];
+  proker: ProgramKerja[];
+  onSettingsUpdated: (nextSettings: SiteSettings) => void;
+  onNotify: (msg: string, tone?: "ok" | "err") => void;
+}) {
+  const activeMembers = useMemo(
+    () => members.filter((m) => !m.isVacant && m.name.trim()),
+    [members]
+  );
+
+  const defaultSecretaryMember = useMemo(
+    () =>
+      activeMembers.find((m) => /sekretaris/i.test(m.role)) ||
+      activeMembers[2] ||
+      activeMembers[0],
+    [activeMembers]
+  );
+
+  const archive: SecretaryArchiveData = useMemo(
+    () => ({
+      nextLetterSeq: settings.secretary?.nextLetterSeq ?? 2,
+      records: settings.secretary?.records ?? [],
+    }),
+    [settings.secretary]
+  );
+
+  const [tab, setTab] = useState<SecretaryDocKind>("surat-izin");
+  const [driveConfigured, setDriveConfigured] = useState<boolean | null>(null);
+  const [setupModalOpen, setSetupModalOpen] = useState(false);
+  const [busyMode, setBusyMode] = useState<
+    "docx-download" | "pdf-download" | "docx-drive" | "pdf-drive" | null
+  >(null);
+  const [lastDriveSave, setLastDriveSave] = useState<{
+    filename: string;
+    webViewLink: string;
+    folderPath: string;
+  } | null>(null);
+
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  // --- Form 1: Surat Izin ---
+  const [izinMemberId, setIzinMemberId] = useState(activeMembers[0]?.id ?? "");
+  const [izinStartDate, setIzinStartDate] = useState(todayIso);
+  const [izinEndDate, setIzinEndDate] = useState("");
+  const [izinReason, setIzinReason] = useState("");
+  const [izinLetterDate, setIzinLetterDate] = useState(todayIso);
+
+  const selectedIzinMember =
+    activeMembers.find((m) => m.id === izinMemberId) ?? activeMembers[0];
+
+  // --- Form 2: Berita Acara ---
+  const [baProkerId, setBaProkerId] = useState("");
+  const [baTitle, setBaTitle] = useState("");
+  const [baDate, setBaDate] = useState(todayIso);
+  const [baLocation, setBaLocation] = useState("Aula Desa Muncang");
+  const [baTimeRange, setBaTimeRange] = useState("08.00 WIB s.d. selesai");
+  const [baAudience, setBaAudience] = useState("Masyarakat Desa Muncang");
+  const [baParticipants, setBaParticipants] = useState(25);
+  const [baDescription, setBaDescription] = useState("");
+  const [baPartnerRole, setBaPartnerRole] = useState("Kepala Desa Muncang");
+  const [baPartnerName, setBaPartnerName] = useState("Drs. Heryanto");
+  const [baPicMemberId, setBaPicMemberId] = useState(
+    activeMembers[0]?.id ?? ""
+  );
+  const [baPublishPublic, setBaPublishPublic] = useState(true);
+
+  const selectedBaPic =
+    activeMembers.find((m) => m.id === baPicMemberId) ?? activeMembers[0];
+
+  // --- Form 3: Daftar Hadir ---
+  const [dhProkerId, setDhProkerId] = useState("");
+  const [dhTitle, setDhTitle] = useState("");
+  const [dhDate, setDhDate] = useState(todayIso);
+  const [dhLocation, setDhLocation] = useState("Aula Desa Muncang");
+  const [dhTimeRange, setDhTimeRange] = useState("08.00 WIB s.d. selesai");
+  const [dhSessionNum, setDhSessionNum] = useState("1");
+  const [dhRowCount, setDhRowCount] = useState(24);
+  const [dhPicMemberId, setDhPicMemberId] = useState(
+    activeMembers[0]?.id ?? ""
+  );
+
+  const selectedDhPic =
+    activeMembers.find((m) => m.id === dhPicMemberId) ?? activeMembers[0];
+
+  // --- Form 4: Surat Keluar ---
+  const [skLetterDate, setSkLetterDate] = useState(todayIso);
+  const [skSeqInput, setSkSeqInput] = useState(archive.nextLetterSeq);
+  const [skCustomRef, setSkCustomRef] = useState("");
+  const [skAttachment, setSkAttachment] = useState("-");
+  const [skKindPreset, setSkKindPreset] = useState<
+    "Undangan" | "Permohonan" | "Pemberitahuan"
+  >("Undangan");
+  const [skSubject, setSkSubject] = useState("Surat Undangan Kegiatan");
+  const [skRecipient, setSkRecipient] = useState("Kepala Desa Muncang");
+  const [skRecipientPlace, setSkRecipientPlace] = useState("Di Tempat");
+  const [skOpeningBody, setSkOpeningBody] = useState(
+    "Dengan hormat,\nSehubungan dengan akan dilaksanakannya kegiatan Kuliah Kerja Nyata (KKN) Kelompok 111 Universitas Siliwangi Tahun 2026 di Desa Muncang, Kecamatan Sodonghilir, Kabupaten Tasikmalaya, kami bermaksud mengundang Bapak/Ibu untuk dapat hadir pada:"
+  );
+  const [skEventDate, setSkEventDate] = useState(todayIso);
+  const [skEventTime, setSkEventTime] = useState("09.00 WIB s.d. selesai");
+  const [skEventPlace, setSkEventPlace] = useState("Aula Balai Desa Muncang");
+  const [skEventAgenda, setSkEventAgenda] = useState("");
+  const [skClosingBody, setSkClosingBody] = useState(
+    "Demikian surat undangan ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih."
+  );
+  const [skSecretaryName, setSkSecretaryName] = useState(
+    defaultSecretaryMember?.name || "Fathir Rizki Fadillah"
+  );
+  const [skSecretaryNpm, setSkSecretaryNpm] = useState(
+    defaultSecretaryMember?.npm || "247007111129"
+  );
+
+  useEffect(() => {
+    setSkSeqInput(archive.nextLetterSeq);
+  }, [archive.nextLetterSeq]);
+
+  useEffect(() => {
+    fetch("/api/admin/drive/save", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((json: { configured?: boolean }) => {
+        setDriveConfigured(Boolean(json.configured));
+      })
+      .catch(() => setDriveConfigured(false));
+  }, []);
+
+  const computedRefNumber = useMemo(() => {
+    if (skCustomRef.trim()) return skCustomRef.trim();
+    const seqStr = String(Math.max(1, skSeqInput)).padStart(3, "0");
+    const year = skLetterDate.slice(0, 4) || settings.year || "2026";
+    return `${seqStr}/KKN111-UNSIL/${toRomanMonth(skLetterDate)}/${year}`;
+  }, [skCustomRef, skSeqInput, skLetterDate, settings.year]);
+
+  function applySuratPreset(
+    preset: "Undangan" | "Permohonan" | "Pemberitahuan"
+  ) {
+    setSkKindPreset(preset);
+    if (preset === "Undangan") {
+      setSkSubject("Surat Undangan Kegiatan");
+      setSkOpeningBody(
+        "Dengan hormat,\nSehubungan dengan akan dilaksanakannya kegiatan Kuliah Kerja Nyata (KKN) Kelompok 111 Universitas Siliwangi Tahun 2026 di Desa Muncang, Kecamatan Sodonghilir, Kabupaten Tasikmalaya, kami bermaksud mengundang Bapak/Ibu untuk dapat hadir pada:"
+      );
+      setSkClosingBody(
+        "Demikian surat undangan ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih."
+      );
+    } else if (preset === "Permohonan") {
+      setSkSubject("Surat Permohonan Izin / Dukungan Kegiatan");
+      setSkOpeningBody(
+        "Dengan hormat,\nSehubungan dengan pelaksanaan program kerja Kuliah Kerja Nyata (KKN) Kelompok 111 Universitas Siliwangi Tahun 2026 di Desa Muncang, kami mengajukan permohonan izin penggunaan tempat serta dukungan pelaksanaan kegiatan yang insyaallah dilaksanakan pada:"
+      );
+      setSkClosingBody(
+        "Demikian surat permohonan ini kami sampaikan. Atas perhatian, izin, dan dukungan Bapak/Ibu, kami ucapkan terima kasih."
+      );
+    } else {
+      setSkSubject("Surat Pemberitahuan Kegiatan");
+      setSkOpeningBody(
+        "Dengan hormat,\nBersama surat ini kami sampaikan pemberitahuan pelaksanaan kegiatan Kuliah Kerja Nyata (KKN) Kelompok 111 Universitas Siliwangi di Desa Muncang, Kecamatan Sodonghilir, yang akan dilaksanakan pada:"
+      );
+      setSkClosingBody(
+        "Demikian surat pemberitahuan ini kami sampaikan agar dapat dimaklumi. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih."
+      );
+    }
+  }
+
+  function prefillBaFromProker(prokerId: string) {
+    setBaProkerId(prokerId);
+    const pk = proker.find((p) => p.id === prokerId);
+    if (!pk) return;
+    setBaTitle(pk.title);
+    const loc = parseLocation(pk.targetLocation).label;
+    if (loc) setBaLocation(loc);
+    if (pk.targetAudience) setBaAudience(pk.targetAudience);
+    if (pk.summary) setBaDescription(pk.summary);
+    const matchedPic = activeMembers.find(
+      (m) =>
+        m.name.toLowerCase() === (pk.pic || pk.division || "").toLowerCase()
+    );
+    if (matchedPic) setBaPicMemberId(matchedPic.id);
+  }
+
+  function prefillDhFromProker(prokerId: string) {
+    setDhProkerId(prokerId);
+    const pk = proker.find((p) => p.id === prokerId);
+    if (!pk) return;
+    setDhTitle(pk.title);
+    const loc = parseLocation(pk.targetLocation).label;
+    if (loc) setDhLocation(loc);
+    const matchedPic = activeMembers.find(
+      (m) =>
+        m.name.toLowerCase() === (pk.pic || pk.division || "").toLowerCase()
+    );
+    if (matchedPic) setDhPicMemberId(matchedPic.id);
+  }
+
+  async function saveSecretaryLog(
+    record: Omit<SecretaryRecord, "id" | "createdAt">,
+    incrementSeq = false
+  ) {
+    const res = await fetch("/api/admin/secretary", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ record, incrementLetterSeq: incrementSeq }),
+    });
+    const json = (await res.json()) as {
+      ok?: boolean;
+      data?: SecretaryArchiveData;
+    };
+    if (res.ok && json.data) {
+      onSettingsUpdated({ ...settings, secretary: json.data });
+    }
+  }
+
+  async function runDelivery(
+    format: "docx" | "pdf",
+    mode: DocxDeliveryMode,
+    executor: () => Promise<DocxDeliveryResult>,
+    recordDraft: Omit<SecretaryRecord, "id" | "createdAt">,
+    incrementSeq = false
+  ) {
+    setBusyMode(`${format}-${mode}`);
+    if (mode === "drive") setLastDriveSave(null);
+
+    try {
+      const result = await executor();
+      await saveSecretaryLog(
+        {
+          ...recordDraft,
+          ...(result.webViewLink ? { driveUrl: result.webViewLink } : {}),
+        },
+        incrementSeq
+      );
+
+      if (result.mode === "drive") {
+        setLastDriveSave({
+          filename: result.filename,
+          webViewLink: result.webViewLink || "",
+          folderPath: result.folderPath || result.folderName || "Google Drive",
+        });
+        onNotify(
+          `Tersimpan ke Google Drive (${result.folderPath || result.folderName}).`
+        );
+      } else {
+        onNotify(`Dokumen ${result.filename} berhasil diunduh.`);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal memproses dokumen.";
+      if (msg.includes("Hubungkan Simpan ke Drive")) {
+        setSetupModalOpen(true);
+      }
+      onNotify(msg, "err");
+    } finally {
+      setBusyMode(null);
+    }
+  }
+
+  async function handleTogglePublicBa(rec: SecretaryRecord) {
+    try {
+      const res = await fetch("/api/admin/secretary", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: rec.id,
+          publicSummary: !rec.publicSummary,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        data?: SecretaryArchiveData;
+      };
+      if (res.ok && json.data) {
+        onSettingsUpdated({ ...settings, secretary: json.data });
+        onNotify(
+          !rec.publicSummary
+            ? "Ringkasan Berita Acara ditayangkan di halaman Laporan."
+            : "Ringkasan Berita Acara disembunyikan dari publik."
+        );
+      }
+    } catch {
+      onNotify("Gagal memperbarui visibilitas.", "err");
+    }
+  }
+
+  async function handleDeleteRecord(rec: SecretaryRecord) {
+    if (!confirm(`Hapus catatan "${rec.title}" dari riwayat?`)) return;
+    try {
+      const res = await fetch(
+        `/api/admin/secretary?id=${encodeURIComponent(rec.id)}`,
+        { method: "DELETE" }
+      );
+      const json = (await res.json()) as {
+        ok?: boolean;
+        data?: SecretaryArchiveData;
+      };
+      if (res.ok && json.data) {
+        onSettingsUpdated({ ...settings, secretary: json.data });
+        onNotify("Catatan riwayat dihapus.");
+      }
+    } catch {
+      onNotify("Gagal menghapus catatan.", "err");
+    }
+  }
+
+  function renderDeliveryButtons(
+    onExecute: (format: "docx" | "pdf", mode: DocxDeliveryMode) => void
+  ) {
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+        <button
+          type="button"
+          disabled={busyMode !== null}
+          onClick={() => onExecute("docx", "download")}
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3.5 text-xs font-semibold text-maroon hover:bg-maroon-tint disabled:opacity-60 sm:text-sm"
+        >
+          <FileDoc size={17} weight="bold" />
+          <span>
+            {busyMode === "docx-download" ? "Menyiapkan..." : "Unduh .docx"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={busyMode !== null}
+          onClick={() => onExecute("pdf", "download")}
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3.5 text-xs font-semibold text-maroon hover:bg-maroon-tint disabled:opacity-60 sm:text-sm"
+        >
+          <FilePdf size={17} weight="bold" />
+          <span>
+            {busyMode === "pdf-download" ? "Menyiapkan..." : "Unduh .pdf"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={busyMode !== null}
+          onClick={() => onExecute("docx", "drive")}
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-sage/40 bg-sage-tint/65 px-3.5 text-xs font-semibold text-sage-deep hover:bg-sage-tint disabled:opacity-60 sm:text-sm"
+        >
+          <CloudArrowUp size={17} weight="bold" />
+          <span>
+            {busyMode === "docx-drive" ? "Mengirim..." : "Word ke Drive"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={busyMode !== null}
+          onClick={() => onExecute("pdf", "drive")}
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-maroon px-4 text-xs font-semibold text-paper hover:bg-maroon-soft disabled:opacity-60 sm:text-sm"
+        >
+          <CloudArrowUp size={17} weight="bold" />
+          <span>
+            {busyMode === "pdf-drive" ? "Mengirim..." : "PDF ke Drive"}
+          </span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-3 border-b border-line pb-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-ink">
+            Administrasi &amp; Persuratan Sekretaris
+          </h2>
+          <p className="text-sm text-ink-muted">
+            Otomatisasi dokumen berkop surat resmi KKN 111 (Times New Roman 12pt)
+            dengan unduh langsung maupun simpan ke Google Drive.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSetupModalOpen(true)}
+          className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+            driveConfigured
+              ? "border-sage/35 bg-sage-tint/70 text-sage-deep hover:bg-sage-tint"
+              : "border-maroon/30 bg-surface text-maroon hover:bg-maroon-tint"
+          }`}
+        >
+          {driveConfigured ? (
+            <CheckCircle size={16} weight="fill" />
+          ) : (
+            <GearSix size={16} weight="bold" />
+          )}
+          <span>
+            {driveConfigured
+              ? "Simpan ke Drive: Terhubung"
+              : "Hubungkan Simpan ke Drive"}
+          </span>
+        </button>
+      </div>
+
+      {lastDriveSave ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sage/30 bg-sage-tint/65 px-4 py-3 text-xs text-sage-deep">
+          <span>
+            Tersimpan: <strong>{lastDriveSave.filename}</strong> di{" "}
+            {lastDriveSave.folderPath}
+          </span>
+          {lastDriveSave.webViewLink ? (
+            <a
+              href={lastDriveSave.webViewLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold underline"
+            >
+              <GoogleDriveLogo size={14} weight="bold" />
+              <span>Buka di Drive</span>
+              <ArrowSquareOut size={13} />
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Mode Switcher */}
+      <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+        {DOC_TABS.map((item) => {
+          const active = tab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={`shrink-0 cursor-pointer rounded-xl border px-4 py-2 text-left transition-colors ${
+                active
+                  ? "border-maroon bg-maroon text-paper"
+                  : "border-line bg-surface text-ink hover:border-line-strong"
+              }`}
+            >
+              <span className="block text-xs font-bold">{item.label}</span>
+              <span
+                className={`block text-[10px] ${
+                  active ? "text-paper/80" : "text-ink-muted"
+                }`}
+              >
+                {item.folderHint}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* FORM 1: SURAT IZIN */}
+      {tab === "surat-izin" ? (
+        <div className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+          <div className="border-b border-line pb-3">
+            <h3 className="text-base font-bold text-ink">
+              Surat Izin Meninggalkan Lokasi KKN
+            </h3>
+            <p className="text-xs text-ink-muted">
+              Nama &amp; NPM anggota otomatis terisi; tidak ditampilkan di web
+              publik demi privasi anggota.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Nama Mahasiswa
+              </label>
+              <select
+                value={selectedIzinMember?.id ?? ""}
+                onChange={(e) => setIzinMemberId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {activeMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.npm})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Tanggal Pembuatan Surat (Tasikmalaya, ...)
+              </label>
+              <input
+                type="date"
+                value={izinLetterDate}
+                onChange={(e) => setIzinLetterDate(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Tanggal Mulai Izin
+              </label>
+              <input
+                type="date"
+                value={izinStartDate}
+                onChange={(e) => setIzinStartDate(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Sampai Tanggal (opsional — jika lebih dari 1 hari)
+              </label>
+              <input
+                type="date"
+                value={izinEndDate}
+                onChange={(e) => setIzinEndDate(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Keperluan Izin
+              </label>
+              <textarea
+                rows={3}
+                value={izinReason}
+                onChange={(e) => setIzinReason(e.target.value)}
+                placeholder="Contoh: mengikuti Ujian Akhir Semester Mata Kuliah Praktikum PLC"
+                className="w-full rounded-xl border border-line p-3 text-sm"
+              />
+            </div>
+          </div>
+
+          {renderDeliveryButtons((format, mode) => {
+            if (!izinReason.trim()) {
+              onNotify("Isi keperluan izin terlebih dahulu.", "err");
+              return;
+            }
+            const payload = {
+              memberName: selectedIzinMember?.name ?? "",
+              memberNpm: selectedIzinMember?.npm ?? "",
+              startDate: izinStartDate,
+              endDate: izinEndDate,
+              reason: izinReason,
+              letterDate: izinLetterDate,
+            };
+            void runDelivery(
+              format,
+              mode,
+              () =>
+                format === "pdf"
+                  ? exportSuratIzinPdf(settings, payload, mode)
+                  : exportSuratIzinDocx(settings, payload, mode),
+              {
+                kind: "surat-izin",
+                title: `Surat Izin — ${selectedIzinMember?.name ?? "Anggota"}`,
+                date: izinStartDate,
+                targetSummary: izinReason.trim(),
+                picName: selectedIzinMember?.name,
+              }
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* FORM 2: BERITA ACARA */}
+      {tab === "berita-acara" ? (
+        <div className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-base font-bold text-ink">
+                Berita Acara Kegiatan
+              </h3>
+              <p className="text-xs text-ink-muted">
+                Sesuai template resmi KKN 111 + Kop Surat otomatis.
+              </p>
+            </div>
+            {proker.length > 0 ? (
+              <select
+                aria-label="Isi cepat dari Program Kerja"
+                value={baProkerId}
+                onChange={(e) => prefillBaFromProker(e.target.value)}
+                className="h-9 rounded-xl border border-line bg-paper px-3 text-xs text-ink"
+              >
+                <option value="">Isi cepat dari Proker...</option>
+                {proker.map((pk) => (
+                  <option key={pk.id} value={pk.id}>
+                    {pk.title}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Nama Kegiatan
+              </label>
+              <input
+                type="text"
+                value={baTitle}
+                onChange={(e) => setBaTitle(e.target.value)}
+                placeholder="Contoh: Penilaian Status Gizi Posyandu"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Tanggal Pelaksanaan
+              </label>
+              <input
+                type="date"
+                value={baDate}
+                onChange={(e) => setBaDate(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Waktu
+              </label>
+              <input
+                type="text"
+                value={baTimeRange}
+                onChange={(e) => setBaTimeRange(e.target.value)}
+                placeholder="Contoh: 08.00 WIB s.d. selesai"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Lokasi Kegiatan
+              </label>
+              <input
+                type="text"
+                value={baLocation}
+                onChange={(e) => setBaLocation(e.target.value)}
+                placeholder="Contoh: Posyandu Dusun Muncang"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Jumlah Peserta (orang)
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={baParticipants}
+                onChange={(e) =>
+                  setBaParticipants(Math.max(1, Number(e.target.value) || 1))
+                }
+                className="font-mono-num h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Sasaran Kegiatan
+              </label>
+              <input
+                type="text"
+                value={baAudience}
+                onChange={(e) => setBaAudience(e.target.value)}
+                placeholder="Contoh: Kader Posyandu, Bidan Desa, Ibu Balita, dan Ibu Hamil"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Deskripsi Kegiatan
+              </label>
+              <textarea
+                rows={4}
+                value={baDescription}
+                onChange={(e) => setBaDescription(e.target.value)}
+                placeholder="Uraikan jalannya kegiatan secara ringkas dan jelas..."
+                className="w-full rounded-xl border border-line p-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Jabatan Pihak Mengetahui (Kiri)
+              </label>
+              <input
+                type="text"
+                value={baPartnerRole}
+                onChange={(e) => setBaPartnerRole(e.target.value)}
+                placeholder="Contoh: Kepala Desa Muncang / Ketua Posyandu"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Nama Pihak Mengetahui (kosongkan jika diisi tangan)
+              </label>
+              <input
+                type="text"
+                value={baPartnerName}
+                onChange={(e) => setBaPartnerName(e.target.value)}
+                placeholder="Contoh: Drs. Heryanto"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Penanggung Jawab Kegiatan (Kanan)
+              </label>
+              <select
+                value={selectedBaPic?.id ?? ""}
+                onChange={(e) => setBaPicMemberId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {activeMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} (NPM. {m.npm})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-paper/55 px-3.5 py-2.5 text-xs text-ink">
+                <input
+                  type="checkbox"
+                  checked={baPublishPublic}
+                  onChange={(e) => setBaPublishPublic(e.target.checked)}
+                  className="h-4 w-4 accent-maroon"
+                />
+                <span>
+                  Tayangkan ringkasan non-sensitif Berita Acara ini pada halaman{" "}
+                  <strong>Laporan</strong> publik (nama acara, tanggal, lokasi,
+                  jumlah peserta).
+                </span>
+              </label>
+            </div>
+          </div>
+
+          {renderDeliveryButtons((format, mode) => {
+            if (!baTitle.trim()) {
+              onNotify("Isi nama kegiatan terlebih dahulu.", "err");
+              return;
+            }
+            const payload = {
+              title: baTitle,
+              date: baDate,
+              location: baLocation,
+              timeRange: baTimeRange,
+              targetAudience: baAudience,
+              participantCount: baParticipants,
+              description: baDescription,
+              partnerRole: baPartnerRole,
+              partnerName: baPartnerName,
+              picName: selectedBaPic?.name ?? "",
+              picNpm: selectedBaPic?.npm ?? "",
+            };
+            void runDelivery(
+              format,
+              mode,
+              () =>
+                format === "pdf"
+                  ? exportBeritaAcaraPdf(settings, payload, mode)
+                  : exportBeritaAcaraDocx(settings, payload, mode),
+              {
+                kind: "berita-acara",
+                title: baTitle.trim(),
+                date: baDate,
+                targetSummary: `${baParticipants} peserta · ${baAudience}`,
+                location: baLocation,
+                timeRange: baTimeRange,
+                participantCount: baParticipants,
+                description: baDescription.trim(),
+                picName: selectedBaPic?.name,
+                publicSummary: baPublishPublic,
+              }
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* FORM 3: DAFTAR HADIR */}
+      {tab === "daftar-hadir" ? (
+        <div className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-base font-bold text-ink">
+                Daftar Hadir Kegiatan (Siap Cetak)
+              </h3>
+              <p className="text-xs text-ink-muted">
+                Kolom tanda tangan otomatis berbentuk zig-zag 2 kolom resmi
+                lengkap dengan blok TTD Kordes, PJ, &amp; DPL.
+              </p>
+            </div>
+            {proker.length > 0 ? (
+              <select
+                aria-label="Isi cepat dari Program Kerja"
+                value={dhProkerId}
+                onChange={(e) => prefillDhFromProker(e.target.value)}
+                className="h-9 rounded-xl border border-line bg-paper px-3 text-xs text-ink"
+              >
+                <option value="">Isi cepat dari Proker...</option>
+                {proker.map((pk) => (
+                  <option key={pk.id} value={pk.id}>
+                    {pk.title}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Nama Kegiatan
+              </label>
+              <input
+                type="text"
+                value={dhTitle}
+                onChange={(e) => setDhTitle(e.target.value)}
+                placeholder="Contoh: Edukasi Pemanfaatan AI bagi Kader Posyandu"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Hari / Tanggal
+              </label>
+              <input
+                type="date"
+                value={dhDate}
+                onChange={(e) => setDhDate(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Waktu
+              </label>
+              <input
+                type="text"
+                value={dhTimeRange}
+                onChange={(e) => setDhTimeRange(e.target.value)}
+                placeholder="08.00 WIB s.d. selesai"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Tempat Kegiatan
+              </label>
+              <input
+                type="text"
+                value={dhLocation}
+                onChange={(e) => setDhLocation(e.target.value)}
+                placeholder="Aula Balai Desa Muncang"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Kegiatan Ke-
+              </label>
+              <input
+                type="text"
+                value={dhSessionNum}
+                onChange={(e) => setDhSessionNum(e.target.value)}
+                placeholder="Contoh: 1"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Jumlah Baris Kosong Peserta
+              </label>
+              <select
+                value={dhRowCount}
+                onChange={(e) => setDhRowCount(Number(e.target.value))}
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {[16, 20, 24, 30, 40, 50].map((n) => (
+                  <option key={n} value={n}>
+                    {n} baris peserta
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Penanggung Jawab Kegiatan
+              </label>
+              <select
+                value={selectedDhPic?.id ?? ""}
+                onChange={(e) => setDhPicMemberId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {activeMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} (NPM. {m.npm})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {renderDeliveryButtons((format, mode) => {
+            if (!dhTitle.trim()) {
+              onNotify("Isi nama kegiatan terlebih dahulu.", "err");
+              return;
+            }
+            const payload = {
+              title: dhTitle,
+              date: dhDate,
+              location: dhLocation,
+              timeRange: dhTimeRange,
+              sessionNumber: dhSessionNum,
+              rowCount: dhRowCount,
+              picName: selectedDhPic?.name ?? settings.kordesName,
+              picNpm: selectedDhPic?.npm ?? settings.kordesNpm,
+            };
+            void runDelivery(
+              format,
+              mode,
+              () =>
+                format === "pdf"
+                  ? exportDaftarHadirPdf(settings, payload, mode)
+                  : exportDaftarHadirDocx(settings, payload, mode),
+              {
+                kind: "daftar-hadir",
+                title: `Daftar Hadir — ${dhTitle.trim()}`,
+                date: dhDate,
+                targetSummary: `${dhRowCount} baris · ${dhLocation}`,
+                location: dhLocation,
+                picName: selectedDhPic?.name,
+              }
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* FORM 4: SURAT KELUAR */}
+      {tab === "surat-keluar" ? (
+        <div className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-base font-bold text-ink">
+                Surat Keluar &amp; Penomoran Otomatis
+              </h3>
+              <p className="text-xs text-ink-muted">
+                Nomor surat otomatis berurutan agar tidak ada nomor ganda
+                (mulai dari{" "}
+                <span className="font-mono-num">
+                  {String(archive.nextLetterSeq).padStart(3, "0")}
+                </span>
+                ).
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(["Undangan", "Permohonan", "Pemberitahuan"] as const).map(
+                (p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => applySuratPreset(p)}
+                    className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                      skKindPreset === p
+                        ? "border-maroon bg-maroon-tint text-maroon"
+                        : "border-line bg-paper text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    Template {p}
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Urutan Nomor Berikutnya
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  value={skSeqInput}
+                  onChange={(e) =>
+                    setSkSeqInput(Math.max(1, Number(e.target.value) || 1))
+                  }
+                  className="font-mono-num h-10 w-24 rounded-xl border border-line px-3 text-sm"
+                />
+                <span className="font-mono-num truncate text-xs text-ink-muted">
+                  {computedRefNumber}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Nomor Surat Manual (opsional)
+              </label>
+              <input
+                type="text"
+                value={skCustomRef}
+                onChange={(e) => setSkCustomRef(e.target.value)}
+                placeholder="Kosongkan untuk pakai nomor otomatis di samping"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Tanggal Surat
+              </label>
+              <input
+                type="date"
+                value={skLetterDate}
+                onChange={(e) => setSkLetterDate(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Lampiran
+              </label>
+              <input
+                type="text"
+                value={skAttachment}
+                onChange={(e) => setSkAttachment(e.target.value)}
+                placeholder="Contoh: - atau 1 Berkas"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Perihal
+              </label>
+              <input
+                type="text"
+                value={skSubject}
+                onChange={(e) => setSkSubject(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Kepada Yth.
+              </label>
+              <input
+                type="text"
+                value={skRecipient}
+                onChange={(e) => setSkRecipient(e.target.value)}
+                placeholder="Contoh: Kepala Desa Muncang / Kepala Posyandu"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Tempat Tujuan Surat
+              </label>
+              <input
+                type="text"
+                value={skRecipientPlace}
+                onChange={(e) => setSkRecipientPlace(e.target.value)}
+                placeholder="Di Tempat"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Paragraf Pembuka
+              </label>
+              <textarea
+                rows={3}
+                value={skOpeningBody}
+                onChange={(e) => setSkOpeningBody(e.target.value)}
+                className="w-full rounded-xl border border-line p-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Hari &amp; Tanggal Acara (kosongkan jika tidak perlu)
+              </label>
+              <input
+                type="date"
+                value={skEventDate}
+                onChange={(e) => setSkEventDate(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Waktu Acara
+              </label>
+              <input
+                type="text"
+                value={skEventTime}
+                onChange={(e) => setSkEventTime(e.target.value)}
+                placeholder="09.00 WIB s.d. selesai"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Tempat Acara
+              </label>
+              <input
+                type="text"
+                value={skEventPlace}
+                onChange={(e) => setSkEventPlace(e.target.value)}
+                placeholder="Aula Balai Desa Muncang"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Acara (opsional)
+              </label>
+              <input
+                type="text"
+                value={skEventAgenda}
+                onChange={(e) => setSkEventAgenda(e.target.value)}
+                placeholder="Contoh: Sosialisasi AI bagi Kader Posyandu"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Paragraf Penutup
+              </label>
+              <textarea
+                rows={2}
+                value={skClosingBody}
+                onChange={(e) => setSkClosingBody(e.target.value)}
+                className="w-full rounded-xl border border-line p-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Nama Sekretaris (Penanda Tangan)
+              </label>
+              <input
+                type="text"
+                value={skSecretaryName}
+                onChange={(e) => setSkSecretaryName(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                NPM Sekretaris
+              </label>
+              <input
+                type="text"
+                value={skSecretaryNpm}
+                onChange={(e) => setSkSecretaryNpm(e.target.value)}
+                className="font-mono-num h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+          </div>
+
+          {renderDeliveryButtons((format, mode) => {
+            const payload = {
+              refNumber: computedRefNumber,
+              attachment: skAttachment,
+              subject: skSubject,
+              recipient: skRecipient,
+              recipientPlace: skRecipientPlace,
+              letterDate: skLetterDate,
+              openingBody: skOpeningBody,
+              eventDate: skEventDate,
+              eventTime: skEventTime,
+              eventPlace: skEventPlace,
+              eventAgenda: skEventAgenda,
+              closingBody: skClosingBody,
+              secretaryName: skSecretaryName,
+              secretaryNpm: skSecretaryNpm,
+            };
+            void runDelivery(
+              format,
+              mode,
+              () =>
+                format === "pdf"
+                  ? exportSuratKeluarPdf(settings, payload, mode)
+                  : exportSuratKeluarDocx(settings, payload, mode),
+              {
+                kind: "surat-keluar",
+                title: `${skSubject} — ${skRecipient}`,
+                refNumber: computedRefNumber,
+                date: skLetterDate,
+                targetSummary: `Kepada ${skRecipient}`,
+                picName: skSecretaryName,
+              },
+              !skCustomRef.trim()
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* Archive Log Register */}
+      <div className="space-y-3 border-t border-line pt-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-base font-bold text-ink">
+            Buku Register &amp; Riwayat Dokumen ({archive.records.length})
+          </h3>
+          <span className="text-xs text-ink-muted">
+            Tercatat otomatis setiap kali mengunduh atau menyimpan ke Drive.
+          </span>
+        </div>
+
+        {archive.records.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-8 text-center text-sm text-ink-muted">
+            Belum ada dokumen yang dibuat lewat portal ini.
+          </div>
+        ) : (
+          <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+            {archive.records.map((rec) => (
+              <div
+                key={rec.id}
+                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                    <span className="font-semibold text-maroon">
+                      {kindLabel(rec.kind)}
+                    </span>
+                    {rec.refNumber ? (
+                      <>
+                        <span>/</span>
+                        <span className="font-mono-num text-ink">
+                          {rec.refNumber}
+                        </span>
+                      </>
+                    ) : null}
+                    <span>/</span>
+                    <span>{rec.date}</span>
+                    {rec.kind === "berita-acara" ? (
+                      <span
+                        className={
+                          rec.publicSummary
+                            ? "font-medium text-sage-deep"
+                            : "text-ink-muted"
+                        }
+                      >
+                        · {rec.publicSummary ? "Tayang di Laporan" : "Internal"}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 truncate font-semibold text-ink">
+                    {rec.title}
+                  </p>
+                  {rec.targetSummary ? (
+                    <p className="truncate text-xs text-ink-muted">
+                      {rec.targetSummary}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  {rec.driveUrl ? (
+                    <a
+                      href={rec.driveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-sage/35 bg-sage-tint/60 px-2.5 text-xs font-medium text-sage-deep hover:bg-sage-tint"
+                    >
+                      <GoogleDriveLogo size={14} weight="bold" />
+                      <span>Drive</span>
+                      <ArrowSquareOut size={12} />
+                    </a>
+                  ) : null}
+
+                  {rec.kind === "berita-acara" ? (
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePublicBa(rec)}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium text-ink-muted hover:border-maroon hover:text-maroon"
+                    >
+                      {rec.publicSummary ? (
+                        <EyeSlash size={14} />
+                      ) : (
+                        <Eye size={14} />
+                      )}
+                      <span>{rec.publicSummary ? "Sembunyikan" : "Publikkan"}</span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteRecord(rec)}
+                    aria-label="Hapus riwayat"
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
+                  >
+                    <Trash size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <DriveSetupModal
+        open={setupModalOpen}
+        onClose={() => setSetupModalOpen(false)}
+      />
+    </div>
+  );
+}

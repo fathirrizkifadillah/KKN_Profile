@@ -68,6 +68,34 @@ export interface DailyAgendaEntry {
   note?: string;
 }
 
+export type SecretaryDocKind =
+  | "surat-izin"
+  | "berita-acara"
+  | "daftar-hadir"
+  | "surat-keluar";
+
+export interface SecretaryRecord {
+  id: string;
+  kind: SecretaryDocKind;
+  title: string;
+  refNumber?: string;
+  date: string;
+  targetSummary: string;
+  location?: string;
+  timeRange?: string;
+  participantCount?: number;
+  description?: string;
+  picName?: string;
+  driveUrl?: string;
+  publicSummary?: boolean;
+  createdAt: string;
+}
+
+export interface SecretaryArchiveData {
+  nextLetterSeq: number;
+  records: SecretaryRecord[];
+}
+
 export interface GroupPrinciple {
   title: string;
   description: string;
@@ -107,6 +135,7 @@ export interface SiteSettings {
   showMemberNpm: boolean;
   principles: GroupPrinciple[];
   dailyAgenda?: DailyAgendaEntry[];
+  secretary?: SecretaryArchiveData;
 }
 
 export interface Member {

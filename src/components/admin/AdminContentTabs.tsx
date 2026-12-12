@@ -2,22 +2,27 @@
 
 import { useMemo, useState } from "react";
 import {
-  FileDoc,
   PencilSimple,
   Plus,
   Trash,
   UploadSimple,
   X,
 } from "@phosphor-icons/react";
+import { DocumentExportBar } from "@/components/admin/DocxDriveButton";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
 import { JournalPhotosField } from "@/components/admin/JournalPhotosField";
 import { LocationPickerField } from "@/components/admin/LocationPickerField";
 import { uploadClientMedia } from "@/lib/client-upload";
 import {
-  downloadDailyLogbookDocx,
-  downloadProgramMatrixDocx,
-  downloadProgramPlanDocx,
+  exportDailyLogbookDocx,
+  exportProgramMatrixDocx,
+  exportProgramPlanDocx,
 } from "@/lib/export-lppm-docx";
+import {
+  exportDailyLogbookPdf,
+  exportProgramMatrixPdf,
+  exportProgramPlanPdf,
+} from "@/lib/export-lppm-pdf";
 import { parseJournalImages } from "@/lib/journal-media";
 import { parseLocation } from "@/lib/location";
 import {
@@ -176,27 +181,37 @@ export function AdminProkerTab({
           </h2>
           <p className="text-sm text-ink-muted">
             Kelompokkan kegiatan ke Program Utama (50%), Pendukung (40%), &amp;
-            Tambahan (10%); siap tayang di web &amp; ekspor Word (.docx) resmi
-            LPPM.
+            Tambahan (10%); siap tayang di web &amp; ekspor Word (.docx) / PDF
+            (.pdf) resmi LPPM.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => downloadProgramMatrixDocx(settings, items)}
-            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3 text-xs font-semibold text-maroon hover:bg-maroon-tint"
-          >
-            <FileDoc size={16} weight="bold" />
-            <span>Unduh Matriks (.docx)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadProgramPlanDocx(settings, items)}
-            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-sage/40 bg-surface px-3 text-xs font-semibold text-sage-deep hover:bg-sage-tint"
-          >
-            <FileDoc size={16} weight="bold" />
-            <span>Unduh Rencana (.docx)</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <DocumentExportBar
+            prefix="Matriks"
+            onDownloadDocx={() =>
+              exportProgramMatrixDocx(settings, items, "download")
+            }
+            onDownloadPdf={() =>
+              exportProgramMatrixPdf(settings, items, "download")
+            }
+            onDriveDocx={() =>
+              exportProgramMatrixDocx(settings, items, "drive")
+            }
+            onDrivePdf={() => exportProgramMatrixPdf(settings, items, "drive")}
+            onNotify={onNotify}
+          />
+          <DocumentExportBar
+            prefix="Rencana"
+            onDownloadDocx={() =>
+              exportProgramPlanDocx(settings, items, "download")
+            }
+            onDownloadPdf={() =>
+              exportProgramPlanPdf(settings, items, "download")
+            }
+            onDriveDocx={() => exportProgramPlanDocx(settings, items, "drive")}
+            onDrivePdf={() => exportProgramPlanPdf(settings, items, "drive")}
+            onNotify={onNotify}
+          />
           <button
             type="button"
             onClick={() => {
@@ -776,18 +791,22 @@ export function AdminJournalsTab({
           </h2>
           <p className="text-sm text-ink-muted">
             Tulis catatan kegiatan harian untuk web publik sekaligus ekspor
-            format resmi LPPM Unsil (.docx) kapan saja.
+            format resmi LPPM Unsil (.docx &amp; .pdf) kapan saja.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => downloadDailyLogbookDocx(settings, items)}
-            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3.5 text-xs font-semibold text-maroon hover:bg-maroon-tint"
-          >
-            <FileDoc size={16} weight="bold" />
-            <span>Unduh Logbook LPPM (.docx)</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <DocumentExportBar
+            prefix="Logbook"
+            onDownloadDocx={() =>
+              exportDailyLogbookDocx(settings, items, "download")
+            }
+            onDownloadPdf={() =>
+              exportDailyLogbookPdf(settings, items, "download")
+            }
+            onDriveDocx={() => exportDailyLogbookDocx(settings, items, "drive")}
+            onDrivePdf={() => exportDailyLogbookPdf(settings, items, "drive")}
+            onNotify={onNotify}
+          />
           <button
             type="button"
             onClick={() =>

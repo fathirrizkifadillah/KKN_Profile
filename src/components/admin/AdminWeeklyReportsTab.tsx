@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { FileDoc, FloppyDisk } from "@phosphor-icons/react";
-import { downloadWeeklyReportDocx } from "@/lib/export-lppm-docx";
+import { FloppyDisk } from "@phosphor-icons/react";
+import { DocumentExportBar } from "@/components/admin/DocxDriveButton";
+import { exportWeeklyReportDocx } from "@/lib/export-lppm-docx";
+import { exportWeeklyReportPdf } from "@/lib/export-lppm-pdf";
 import type { SiteSettings, WeeklyReport } from "@/types/kkn";
 
 export function AdminWeeklyReportsTab({
@@ -72,18 +74,22 @@ export function AdminWeeklyReportsTab({
           </h2>
           <p className="text-sm text-ink-muted">
             Isi laporan berkala Pra-KKN &amp; Minggu 1–4; otomatis tayang di halaman
-            Laporan dan bisa langsung diunduh menjadi file Word (.docx) resmi.
+            Laporan dan bisa langsung diunduh atau dikirim ke Drive (.docx &amp;
+            .pdf) resmi.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => downloadWeeklyReportDocx(settings, form)}
-            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3.5 text-xs font-semibold text-maroon hover:bg-maroon-tint"
-          >
-            <FileDoc size={16} weight="bold" />
-            <span>Unduh .docx</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <DocumentExportBar
+            onDownloadDocx={() =>
+              exportWeeklyReportDocx(settings, form, "download")
+            }
+            onDownloadPdf={() =>
+              exportWeeklyReportPdf(settings, form, "download")
+            }
+            onDriveDocx={() => exportWeeklyReportDocx(settings, form, "drive")}
+            onDrivePdf={() => exportWeeklyReportPdf(settings, form, "drive")}
+            onNotify={onNotify}
+          />
           <button
             type="submit"
             disabled={saving}

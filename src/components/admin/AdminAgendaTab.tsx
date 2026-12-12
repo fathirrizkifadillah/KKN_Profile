@@ -1,13 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FileDoc, FloppyDisk } from "@phosphor-icons/react";
+import { FloppyDisk } from "@phosphor-icons/react";
+import { DocumentExportBar } from "@/components/admin/DocxDriveButton";
 import {
   formatWeekRangeFullId,
   getFullWeekdayId,
   resolveDailyAgenda,
 } from "@/lib/daily-agenda";
-import { downloadGroupAgendaDocx } from "@/lib/export-lppm-docx";
+import { exportGroupAgendaDocx } from "@/lib/export-lppm-docx";
+import { exportGroupAgendaPdf } from "@/lib/export-lppm-pdf";
 import { buildKknCalendar } from "@/lib/schedule";
 import type { DailyAgendaEntry, SiteSettings } from "@/types/kkn";
 
@@ -114,14 +116,21 @@ export function AdminAgendaTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => downloadGroupAgendaDocx(settings, buildPayload())}
-            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-maroon/30 bg-surface px-3.5 text-xs font-semibold text-maroon hover:bg-maroon-tint"
-          >
-            <FileDoc size={16} weight="bold" />
-            <span>Export Word (.docx)</span>
-          </button>
+          <DocumentExportBar
+            onDownloadDocx={() =>
+              exportGroupAgendaDocx(settings, buildPayload(), "download")
+            }
+            onDownloadPdf={() =>
+              exportGroupAgendaPdf(settings, buildPayload(), "download")
+            }
+            onDriveDocx={() =>
+              exportGroupAgendaDocx(settings, buildPayload(), "drive")
+            }
+            onDrivePdf={() =>
+              exportGroupAgendaPdf(settings, buildPayload(), "drive")
+            }
+            onNotify={onNotify}
+          />
           <button
             type="submit"
             disabled={saving}

@@ -4,9 +4,13 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowSquareOut,
+  CalendarBlank,
   Clock,
   FilePdf,
+  FileText,
+  MapPin,
   Notebook,
+  UsersThree,
 } from "@phosphor-icons/react";
 import { buildKknCalendar } from "@/lib/schedule";
 import type { ReportDoc, SiteSettings, WeeklyReport } from "@/types/kkn";
@@ -25,7 +29,16 @@ export function ReportsHub({
     [settings.startDate, settings.endDate]
   );
 
-  const [tab, setTab] = useState<"mingguan" | "arsip">("mingguan");
+  const publishedBa = useMemo(() => {
+    const records = settings.secretary?.records ?? [];
+    return records.filter(
+      (r) => r.kind === "berita-acara" && r.publicSummary === true
+    );
+  }, [settings.secretary]);
+
+  const [tab, setTab] = useState<"mingguan" | "arsip" | "berita-acara">(
+    "mingguan"
+  );
   const [selectedWeek, setSelectedWeek] = useState<number>(
     weeklyReports[0]?.weekNumber ?? 1
   );
@@ -64,6 +77,20 @@ export function ReportsHub({
           <FilePdf size={17} />
           <span>Arsip Dokumen ({reports.length})</span>
         </button>
+        {publishedBa.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setTab("berita-acara")}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors ${
+              tab === "berita-acara"
+                ? "bg-maroon text-paper"
+                : "border border-line bg-surface text-ink-muted hover:text-ink"
+            }`}
+          >
+            <FileText size={17} />
+            <span>Berita Acara ({publishedBa.length})</span>
+          </button>
+        ) : null}
       </div>
 
       {tab === "mingguan" ? (
@@ -191,6 +218,67 @@ export function ReportsHub({
               </motion.article>
             ) : null}
           </AnimatePresence>
+        </div>
+      ) : tab === "berita-acara" ? (
+        <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface/92 backdrop-blur-xs">
+          {publishedBa.map((ba) => (
+            <article
+              key={ba.id}
+              className="flex flex-col gap-4 p-6 sm:flex-row sm:items-start sm:justify-between sm:p-7"
+            >
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+                  <span className="font-semibold text-maroon">Berita Acara</span>
+                  <span className="text-line-strong">/</span>
+                  <span className="inline-flex items-center gap-1">
+                    <CalendarBlank size={14} />
+                    {ba.date}
+                  </span>
+                  {ba.location ? (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin size={14} />
+                      {ba.location}
+                    </span>
+                  ) : null}
+                  {ba.participantCount ? (
+                    <span className="inline-flex items-center gap-1">
+                      <UsersThree size={14} />
+                      {ba.participantCount} peserta
+                    </span>
+                  ) : null}
+                </div>
+                <h2 className="font-display text-xl font-semibold text-ink">
+                  {ba.title}
+                </h2>
+                {ba.description ? (
+                  <p className="max-w-[65ch] whitespace-pre-line text-sm leading-relaxed text-ink-muted">
+                    {ba.description}
+                  </p>
+                ) : ba.targetSummary ? (
+                  <p className="text-sm text-ink-muted">{ba.targetSummary}</p>
+                ) : null}
+                {ba.picName ? (
+                  <p className="text-xs text-ink-muted">
+                    Penanggung jawab: {ba.picName}
+                  </p>
+                ) : null}
+              </div>
+
+              {ba.driveUrl ? (
+                <div className="shrink-0">
+                  <a
+                    href={ba.driveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-10 items-center gap-2 rounded-full border border-maroon/30 bg-surface px-4 text-xs font-semibold text-maroon transition-colors hover:bg-maroon-tint"
+                  >
+                    <span>Lihat Berkas</span>
+                    <ArrowSquareOut size={14} />
+                  </a>
+                </div>
+              ) : null}
+            </article>
+          ))}
         </div>
       ) : reports.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line-strong bg-surface/90 p-12 text-center backdrop-blur-xs">

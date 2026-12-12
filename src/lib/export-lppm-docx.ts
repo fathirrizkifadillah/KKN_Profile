@@ -2,10 +2,7 @@
 
 import {
   AlignmentType,
-  BorderStyle,
   Document,
-  ImageRun,
-  Packer,
   PageOrientation,
   Paragraph,
   ShadingType,
@@ -22,6 +19,22 @@ import {
   getFullWeekdayId,
   resolveDailyAgenda,
 } from "@/lib/daily-agenda";
+import {
+  buildDxaMetaTable,
+  buildFormalKopSuratTable,
+  deliverDocx,
+  DOCX_FONT,
+  type DocxDeliveryMode,
+  type DocxDeliveryResult,
+  INVISIBLE_TABLE_BORDERS,
+  LANDSCAPE_USABLE_DXA,
+  loadKopLogos,
+  NO_BORDER,
+  PORTRAIT_USABLE_DXA,
+  splitParagraphLines,
+  THIN_BORDER,
+  tRun,
+} from "@/lib/docx-shared";
 import { parseLocation } from "@/lib/location";
 import {
   normalizeProkerStatus,
@@ -37,35 +50,13 @@ import type {
   WeeklyReport,
 } from "@/types/kkn";
 
-const FONT = "Times New Roman";
-const SIZE = 24; // 12pt in half-points
-
-const NO_BORDER = {
-  top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-};
-
-const THIN_BORDER = {
-  top: { style: BorderStyle.SINGLE, size: 6, color: "000000" },
-  bottom: { style: BorderStyle.SINGLE, size: 6, color: "000000" },
-  left: { style: BorderStyle.SINGLE, size: 6, color: "000000" },
-  right: { style: BorderStyle.SINGLE, size: 6, color: "000000" },
-};
-
-function run(text: string, opts?: { bold?: boolean; italics?: boolean }) {
-  return new TextRun({
-    text,
-    font: FONT,
-    size: SIZE,
-    bold: opts?.bold,
-    italics: opts?.italics,
-  });
-}
+const MATRIX_ACTIVE_GREEN = "00B050";
 
 function formatDayDateId(dateStr: string): string {
-  const parsed = new Date(dateStr);
+  const match = (dateStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const parsed = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : new Date(dateStr);
   if (Number.isNaN(parsed.getTime())) return dateStr;
   return new Intl.DateTimeFormat("id-ID", {
     weekday: "long",
@@ -73,358 +64,6 @@ function formatDayDateId(dateStr: string): string {
     month: "long",
     year: "numeric",
   }).format(parsed);
-}
-
-function metaRow(label: string, value: string): TableRow {
-  return new TableRow({
-    children: [
-      new TableCell({
-        width: { size: 34, type: WidthType.PERCENTAGE },
-        borders: NO_BORDER,
-        children: [new Paragraph({ children: [run(label)], spacing: { after: 60 } })],
-      }),
-      new TableCell({
-        width: { size: 4, type: WidthType.PERCENTAGE },
-        borders: NO_BORDER,
-        children: [new Paragraph({ children: [run(":")], spacing: { after: 60 } })],
-      }),
-      new TableCell({
-        width: { size: 62, type: WidthType.PERCENTAGE },
-        borders: NO_BORDER,
-        children: [new Paragraph({ children: [run(value)], spacing: { after: 60 } })],
-      }),
-    ],
-  });
-}
-
-function triggerDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export async function downloadDailyLogbookDocx(
-  settings: SiteSettings,
-  journals: JournalEntry[]
-) {
-  const sorted = [...journals].sort((a, b) => a.date.localeCompare(b.date));
-
-  const bodyRows: TableRow[] =
-    sorted.length > 0
-      ? sorted.map(
-          (entry) =>
-            new TableRow({
-              children: [
-                new TableCell({
-                  width: { size: 30, type: WidthType.PERCENTAGE },
-                  borders: THIN_BORDER,
-                  margins: { top: 100, bottom: 100, left: 140, right: 140 },
-                  children: [
-                    new Paragraph({
-                      children: [run(formatDayDateId(entry.date))],
-                    }),
-                  ],
-                }),
-                new TableCell({
-                  width: { size: 70, type: WidthType.PERCENTAGE },
-                  borders: THIN_BORDER,
-                  margins: { top: 100, bottom: 100, left: 140, right: 140 },
-                  children: [
-                    new Paragraph({
-                      children: [run(entry.title, { bold: true })],
-                      spacing: { after: 60 },
-                    }),
-                    new Paragraph({
-                      children: [run(entry.content || entry.summary)],
-                    }),
-                  ],
-                }),
-              ],
-            })
-        )
-      : [
-          new TableRow({
-            children: [
-              new TableCell({
-                width: { size: 30, type: WidthType.PERCENTAGE },
-                borders: THIN_BORDER,
-                margins: { top: 120, bottom: 120, left: 140, right: 140 },
-                children: [new Paragraph({ children: [run("-")] })],
-              }),
-              new TableCell({
-                width: { size: 70, type: WidthType.PERCENTAGE },
-                borders: THIN_BORDER,
-                margins: { top: 120, bottom: 120, left: 140, right: 140 },
-                children: [
-                  new Paragraph({
-                    children: [run("Belum ada catatan kegiatan harian.")],
-                  }),
-                ],
-              }),
-            ],
-          }),
-        ];
-
-  const signRow = new TableRow({
-    children: [
-      new TableCell({
-        columnSpan: 2,
-        borders: THIN_BORDER,
-        margins: { top: 160, bottom: 160, left: 160, right: 160 },
-        children: [
-          new Paragraph({
-            children: [
-              run(
-                "Diperiksa oleh Pembimbing, tanggal : ………………………………………"
-              ),
-            ],
-            spacing: { after: 120 },
-          }),
-          new Paragraph({
-            children: [
-              run("Komentar atau saran tentang kegiatan yang dilaksanakan :"),
-            ],
-            spacing: { after: 320 },
-          }),
-          new Paragraph({
-            children: [run("Tanda tangan Pembimbing :")],
-            spacing: { after: 560 },
-          }),
-          new Paragraph({
-            children: [run(settings.dplShortName || settings.dplName, { bold: true })],
-            spacing: { after: 40 },
-          }),
-          new Paragraph({
-            children: [run(`NIP. ${settings.dplNip}`)],
-          }),
-        ],
-      }),
-    ],
-  });
-
-  const doc = new Document({
-    sections: [
-      {
-        children: [
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 280 },
-            children: [run("KEGIATAN HARIAN KELOMPOK", { bold: true })],
-          }),
-          new Table({
-            width: { size: 100, type: WidthType.PERCENTAGE },
-            rows: [
-              metaRow("Kelompok", "111"),
-              metaRow("Desa", settings.villageName.replace(/^Desa\s+/i, "")),
-              metaRow("Kecamatan", settings.districtName.replace(/^Kecamatan\s+/i, "")),
-              metaRow("Kabupaten", settings.regencyName.replace(/^Kabupaten\s+/i, "")),
-              metaRow("Tema", settings.themeName || "Belum ditentukan"),
-            ],
-          }),
-          new Paragraph({ spacing: { after: 200 }, children: [] }),
-          new Table({
-            width: { size: 100, type: WidthType.PERCENTAGE },
-            rows: [
-              new TableRow({
-                tableHeader: true,
-                children: [
-                  new TableCell({
-                    width: { size: 30, type: WidthType.PERCENTAGE },
-                    borders: THIN_BORDER,
-                    margins: { top: 100, bottom: 100, left: 140, right: 140 },
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [run("Hari/Tanggal", { bold: true })],
-                      }),
-                    ],
-                  }),
-                  new TableCell({
-                    width: { size: 70, type: WidthType.PERCENTAGE },
-                    borders: THIN_BORDER,
-                    margins: { top: 100, bottom: 100, left: 140, right: 140 },
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [
-                          run("Uraian Tentang Kegiatan", { bold: true }),
-                        ],
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-              ...bodyRows,
-              signRow,
-            ],
-          }),
-        ],
-      },
-    ],
-  });
-
-  const blob = await Packer.toBlob(doc);
-  triggerDownload(blob, "Kegiatan_Harian_Kelompok_111_Desa_Muncang.docx");
-}
-
-export async function downloadWeeklyReportDocx(
-  settings: SiteSettings,
-  report: WeeklyReport
-) {
-  function sectionParagraphs(title: string, body: string): Paragraph[] {
-    const lines = (body || "Belum ada").split("\n").filter((l) => l.trim().length > 0);
-    return [
-      new Paragraph({
-        spacing: { before: 200, after: 80 },
-        children: [run(title, { bold: true })],
-      }),
-      ...(lines.length > 0
-        ? lines.map(
-            (line) =>
-              new Paragraph({
-                indent: { left: 360 },
-                spacing: { after: 60 },
-                children: [run(line)],
-              })
-          )
-        : [
-            new Paragraph({
-              indent: { left: 360 },
-              spacing: { after: 60 },
-              children: [run("Belum ada")],
-            }),
-          ]),
-    ];
-  }
-
-  const doc = new Document({
-    sections: [
-      {
-        children: [
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 280 },
-            children: [run("LAPORAN MINGGUAN KELOMPOK", { bold: true })],
-          }),
-          new Table({
-            width: { size: 100, type: WidthType.PERCENTAGE },
-            rows: [
-              metaRow("Kelompok KKN", "111"),
-              metaRow(
-                "Lokasi",
-                `${settings.villageName}, ${settings.districtName}, ${settings.regencyName}`
-              ),
-              metaRow("Tema KKN", settings.themeName || "Belum ditentukan"),
-              metaRow(
-                "Jumlah Peserta KKN per Kelompok",
-                String(report.participantCount)
-              ),
-              metaRow(
-                "Laporan berkala minggu ke",
-                report.weekNumber === 0 ? "Pra-KKN" : String(report.weekNumber)
-              ),
-            ],
-          }),
-          ...sectionParagraphs(
-            "1. Program KKN yang telah dilaksanakan",
-            report.programsExecuted
-          ),
-          ...sectionParagraphs(
-            "2. Tingkat pencapaian pelaksanaan program KKN",
-            report.achievementLevel
-          ),
-          ...sectionParagraphs(
-            "3. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
-            report.obstaclesAndSolutions
-          ),
-          new Paragraph({
-            alignment: AlignmentType.RIGHT,
-            spacing: { before: 420, after: 120 },
-            children: [run(`Tasikmalaya, ${report.signDate || "………………… 2026"}`)],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 180 },
-            children: [run("Mengetahui,")],
-          }),
-          new Table({
-            width: { size: 100, type: WidthType.PERCENTAGE },
-            rows: [
-              new TableRow({
-                children: [
-                  new TableCell({
-                    width: { size: 50, type: WidthType.PERCENTAGE },
-                    borders: NO_BORDER,
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 720 },
-                        children: [run("Dosen Pembimbing")],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [
-                          run(settings.dplShortName || settings.dplName, {
-                            bold: true,
-                          }),
-                        ],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [run(`NIP. ${settings.dplNip}`)],
-                      }),
-                    ],
-                  }),
-                  new TableCell({
-                    width: { size: 50, type: WidthType.PERCENTAGE },
-                    borders: NO_BORDER,
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 720 },
-                        children: [run("Koordinator Desa")],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [run(settings.kordesName, { bold: true })],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [run(`NPM. ${settings.kordesNpm}`)],
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-            ],
-          }),
-        ],
-      },
-    ],
-  });
-
-  const blob = await Packer.toBlob(doc);
-  const label =
-    report.weekNumber === 0 ? "Pra-KKN" : `Ke-${report.weekNumber}`;
-  triggerDownload(blob, `Laporan_Mingguan_${label}_KKN_111_Desa_Muncang.docx`);
-}
-
-function smallRun(
-  text: string,
-  opts?: { bold?: boolean; italics?: boolean; size?: number }
-) {
-  return new TextRun({
-    text,
-    font: FONT,
-    size: opts?.size ?? 16, // 8pt default for dense landscape matrices
-    bold: opts?.bold,
-    italics: opts?.italics,
-  });
 }
 
 function upperClean(value: string, prefixRe?: RegExp): string {
@@ -441,235 +80,379 @@ function deriveMonthUpper(settings: SiteSettings): string {
     .toUpperCase();
 }
 
-const LANDSCAPE_USABLE_DXA = 15398; // A4 Landscape 16838 - 1440 (0.5 in L/R margins)
-const MATRIX_ACTIVE_GREEN = "00B050";
-
-const KOP_BOTTOM_BORDER = {
-  top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  bottom: { style: BorderStyle.SINGLE, size: 18, color: "000000" },
-  left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-};
-
-const INVISIBLE_TABLE_BORDERS = {
-  top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-};
-
-async function fetchPublicImageBytes(
-  urlPath: string
-): Promise<Uint8Array | null> {
-  try {
-    const res = await fetch(urlPath, { cache: "force-cache" });
-    if (!res.ok) return null;
-    const buf = await res.arrayBuffer();
-    return new Uint8Array(buf);
-  } catch {
-    return null;
-  }
-}
-
-function splitFormalLines(text: string): string[] {
-  const raw = (text || "").trim();
-  if (!raw) return ["-"];
-  const normalized = raw
-    .replace(/\r\n/g, "\n")
-    .replace(/\s+(?=\d+\.\s)/g, "\n")
-    .replace(/\s+(?=-\s+[A-Z0-9])/g, "\n");
-  const lines = normalized
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  return lines.length > 0 ? lines : ["-"];
-}
-
-function buildFormalKopSuratTable(
+export async function exportDailyLogbookDocx(
   settings: SiteSettings,
-  logoUnsil: Uint8Array | null,
-  logoKkn: Uint8Array | null,
-  compact = false
-): Table {
-  const colWidths = [2000, 11398, 2000];
-  const leftSize = compact ? 74 : 86;
-  const rightSize = compact ? 78 : 90;
-  const botPad = compact ? 60 : 95;
-  const email = settings.email || "kknunsildesamuncang@gmail.com";
+  journals: JournalEntry[],
+  mode: DocxDeliveryMode = "download"
+): Promise<DocxDeliveryResult> {
+  const { logoUnsil, logoKkn } = await loadKopLogos();
+  const sorted = [...journals].sort((a, b) => a.date.localeCompare(b.date));
+  const colWidths = [2700, 6326]; // Sum = 9026 DXA
 
-  return new Table({
-    width: { size: LANDSCAPE_USABLE_DXA, type: WidthType.DXA },
-    columnWidths: colWidths,
-    layout: TableLayoutType.FIXED,
-    borders: {
-      ...INVISIBLE_TABLE_BORDERS,
-      bottom: { style: BorderStyle.SINGLE, size: 18, color: "000000" },
-    },
-    rows: [
-      new TableRow({
+  const bodyRows: TableRow[] =
+    sorted.length > 0
+      ? sorted.map((entry) => {
+          const contentLines = splitParagraphLines(
+            entry.content || entry.summary
+          );
+          return new TableRow({
+            cantSplit: true,
+            children: [
+              new TableCell({
+                width: { size: colWidths[0], type: WidthType.DXA },
+                borders: THIN_BORDER,
+                margins: { top: 100, bottom: 100, left: 120, right: 120 },
+                children: [
+                  new Paragraph({
+                    spacing: { after: 0 },
+                    children: [tRun(formatDayDateId(entry.date))],
+                  }),
+                ],
+              }),
+              new TableCell({
+                width: { size: colWidths[1], type: WidthType.DXA },
+                borders: THIN_BORDER,
+                margins: { top: 100, bottom: 100, left: 120, right: 120 },
+                children: [
+                  new Paragraph({
+                    spacing: { after: 60 },
+                    children: [tRun(entry.title, { bold: true })],
+                  }),
+                  ...contentLines.map(
+                    (line, lIdx) =>
+                      new Paragraph({
+                        alignment: AlignmentType.BOTH,
+                        spacing: {
+                          after: lIdx < contentLines.length - 1 ? 60 : 0,
+                          line: 240,
+                        },
+                        children: [tRun(line)],
+                      })
+                  ),
+                ],
+              }),
+            ],
+          });
+        })
+      : [
+          new TableRow({
+            children: [
+              new TableCell({
+                width: { size: colWidths[0], type: WidthType.DXA },
+                borders: THIN_BORDER,
+                margins: { top: 120, bottom: 120, left: 120, right: 120 },
+                children: [new Paragraph({ children: [tRun("-")] })],
+              }),
+              new TableCell({
+                width: { size: colWidths[1], type: WidthType.DXA },
+                borders: THIN_BORDER,
+                margins: { top: 120, bottom: 120, left: 120, right: 120 },
+                children: [
+                  new Paragraph({
+                    children: [tRun("Belum ada catatan kegiatan harian.")],
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ];
+
+  const signRow = new TableRow({
+    cantSplit: true,
+    children: [
+      new TableCell({
+        columnSpan: 2,
+        width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+        borders: THIN_BORDER,
+        margins: { top: 140, bottom: 140, left: 140, right: 140 },
         children: [
-          new TableCell({
-            width: { size: colWidths[0], type: WidthType.DXA },
-            borders: KOP_BOTTOM_BORDER,
-            verticalAlign: VerticalAlign.CENTER,
-            margins: { top: 20, bottom: botPad, left: 60, right: 60 },
+          new Paragraph({
+            spacing: { after: 120 },
             children: [
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { after: 0 },
-                children: logoUnsil
-                  ? [
-                      new ImageRun({
-                        data: logoUnsil,
-                        transformation: { width: leftSize, height: leftSize },
-                        type: "png",
-                      }),
-                    ]
-                  : [],
-              }),
+              tRun(
+                "Diperiksa oleh Pembimbing, tanggal : ………………………………………"
+              ),
             ],
           }),
-          new TableCell({
-            width: { size: colWidths[1], type: WidthType.DXA },
-            borders: KOP_BOTTOM_BORDER,
-            verticalAlign: VerticalAlign.CENTER,
-            margins: { top: 10, bottom: botPad, left: 80, right: 80 },
+          new Paragraph({
+            spacing: { after: 320 },
             children: [
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { after: 10, line: 225 },
-                children: [
-                  smallRun(
-                    "KEMENTERIAN PENDIDIKAN, KEBUDAYAAN, RISET, DAN TEKNOLOGI",
-                    { bold: true, size: compact ? 26 : 28 }
-                  ),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { after: 10, line: 225 },
-                children: [
-                  smallRun("UNIVERSITAS SILIWANGI", {
-                    bold: true,
-                    size: compact ? 26 : 28,
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { after: 20, line: 225 },
-                children: [
-                  smallRun("KKN 111 MUNCANG", { bold: true, size: 24 }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { after: 0, line: 215 },
-                children: [
-                  smallRun(
-                    "RT 05 RW 11 Kp. Ciroyom Dusun Ciroyom Desa Muncang",
-                    { size: 20 }
-                  ),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { after: 0, line: 215 },
-                children: [
-                  smallRun("Kecamatan Sodonghilir Kabupaten Tasikmalaya", {
-                    size: 20,
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { after: 0, line: 215 },
-                children: [smallRun(`Email : ${email}`, { size: 20 })],
-              }),
+              tRun("Komentar atau saran tentang kegiatan yang dilaksanakan :"),
             ],
           }),
-          new TableCell({
-            width: { size: colWidths[2], type: WidthType.DXA },
-            borders: KOP_BOTTOM_BORDER,
-            verticalAlign: VerticalAlign.CENTER,
-            margins: { top: 20, bottom: botPad, left: 60, right: 60 },
+          new Paragraph({
+            spacing: { after: 560 },
+            children: [tRun("Tanda tangan Pembimbing :")],
+          }),
+          new Paragraph({
+            spacing: { after: 20 },
             children: [
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { after: 0 },
-                children: logoKkn
-                  ? [
-                      new ImageRun({
-                        data: logoKkn,
-                        transformation: { width: rightSize, height: rightSize },
-                        type: "png",
-                      }),
-                    ]
-                  : [],
-              }),
+              tRun(settings.dplShortName || settings.dplName, { bold: true }),
             ],
+          }),
+          new Paragraph({
+            spacing: { after: 0 },
+            children: [tRun(`NIP. ${settings.dplNip}`)],
           }),
         ],
       }),
     ],
   });
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 },
+            margin: { top: 1080, bottom: 1080, left: 1440, right: 1440 },
+          },
+        },
+        children: [
+          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
+            layout: "portrait",
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 220, after: 200 },
+            children: [tRun("KEGIATAN HARIAN KELOMPOK", { bold: true })],
+          }),
+          buildDxaMetaTable(
+            [
+              ["Kelompok", "111"],
+              ["Desa", settings.villageName.replace(/^Desa\s+/i, "")],
+              ["Kecamatan", settings.districtName.replace(/^Kecamatan\s+/i, "")],
+              ["Kabupaten", settings.regencyName.replace(/^Kabupaten\s+/i, "")],
+              ["Tema", settings.themeName || "Muncang Berdaya"],
+            ],
+            PORTRAIT_USABLE_DXA,
+            { labelW: 2200, compact: true }
+          ),
+          new Paragraph({ spacing: { before: 160, after: 0 }, children: [] }),
+          new Table({
+            width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+            columnWidths: colWidths,
+            layout: TableLayoutType.FIXED,
+            rows: [
+              new TableRow({
+                tableHeader: true,
+                cantSplit: true,
+                children: [
+                  new TableCell({
+                    width: { size: colWidths[0], type: WidthType.DXA },
+                    borders: THIN_BORDER,
+                    margins: { top: 90, bottom: 90, left: 120, right: 120 },
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 0 },
+                        children: [tRun("Hari/Tanggal", { bold: true })],
+                      }),
+                    ],
+                  }),
+                  new TableCell({
+                    width: { size: colWidths[1], type: WidthType.DXA },
+                    borders: THIN_BORDER,
+                    margins: { top: 90, bottom: 90, left: 120, right: 120 },
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 0 },
+                        children: [
+                          tRun("Uraian Tentang Kegiatan", { bold: true }),
+                        ],
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+              ...bodyRows,
+              signRow,
+            ],
+          }),
+        ],
+      },
+    ],
+  });
+
+  return deliverDocx(doc, "Kegiatan_Harian_Kelompok_111_Desa_Muncang.docx", {
+    mode,
+    folderKey: "harian",
+  });
 }
 
-function buildFormalMetaTable(
-  pairs: [string, string][],
-  compact = false
-): Table {
-  const colWidths = [2900, 320, 12178];
-  const padY = compact ? 5 : 15;
-  const after = compact ? 0 : 20;
-  return new Table({
-    width: { size: LANDSCAPE_USABLE_DXA, type: WidthType.DXA },
-    columnWidths: colWidths,
-    layout: TableLayoutType.FIXED,
-    borders: INVISIBLE_TABLE_BORDERS,
-    rows: pairs.map(
-      ([label, value]) =>
-        new TableRow({
-          children: [
-            new TableCell({
-              width: { size: colWidths[0], type: WidthType.DXA },
-              borders: NO_BORDER,
-              margins: { top: padY, bottom: padY, left: 0, right: 40 },
-              children: [
-                new Paragraph({
-                  spacing: { after, line: compact ? 220 : 240 },
-                  children: [run(label, { bold: true })],
-                }),
+export async function downloadDailyLogbookDocx(
+  settings: SiteSettings,
+  journals: JournalEntry[]
+) {
+  await exportDailyLogbookDocx(settings, journals, "download");
+}
+
+export async function exportWeeklyReportDocx(
+  settings: SiteSettings,
+  report: WeeklyReport,
+  mode: DocxDeliveryMode = "download"
+): Promise<DocxDeliveryResult> {
+  const { logoUnsil, logoKkn } = await loadKopLogos();
+
+  function sectionParagraphs(title: string, body: string): Paragraph[] {
+    const lines = splitParagraphLines(body || "Belum ada");
+    return [
+      new Paragraph({
+        spacing: { before: 200, after: 80 },
+        children: [tRun(title, { bold: true })],
+      }),
+      ...lines.map(
+        (line) =>
+          new Paragraph({
+            alignment: AlignmentType.BOTH,
+            indent: { left: 360 },
+            spacing: { after: 60, line: 240 },
+            children: [tRun(line)],
+          })
+      ),
+    ];
+  }
+
+  const sigWidths = [4213, 600, 4213];
+  const label = report.weekNumber === 0 ? "Pra-KKN" : `Ke-${report.weekNumber}`;
+  const filename = `Laporan_Mingguan_${label}_KKN_111_Desa_Muncang.docx`;
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 },
+            margin: { top: 1080, bottom: 1080, left: 1440, right: 1440 },
+          },
+        },
+        children: [
+          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
+            layout: "portrait",
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 220, after: 200 },
+            children: [tRun("LAPORAN MINGGUAN KELOMPOK", { bold: true })],
+          }),
+          buildDxaMetaTable(
+            [
+              ["Kelompok KKN", "111"],
+              [
+                "Lokasi",
+                `${settings.villageName}, ${settings.districtName}, ${settings.regencyName}`,
               ],
-            }),
-            new TableCell({
-              width: { size: colWidths[1], type: WidthType.DXA },
-              borders: NO_BORDER,
-              margins: { top: padY, bottom: padY, left: 0, right: 40 },
-              children: [
-                new Paragraph({
-                  spacing: { after, line: compact ? 220 : 240 },
-                  children: [run(":")],
-                }),
+              ["Tema KKN", settings.themeName || "Muncang Berdaya"],
+              [
+                "Jumlah Peserta KKN per Kelompok",
+                String(report.participantCount),
               ],
-            }),
-            new TableCell({
-              width: { size: colWidths[2], type: WidthType.DXA },
-              borders: NO_BORDER,
-              margins: { top: padY, bottom: padY, left: 0, right: 0 },
-              children: [
-                new Paragraph({
-                  spacing: { after, line: compact ? 220 : 240 },
-                  children: [run(value)],
-                }),
+              [
+                "Laporan berkala minggu ke",
+                report.weekNumber === 0 ? "Pra-KKN" : String(report.weekNumber),
               ],
-            }),
-          ],
-        })
-    ),
+            ],
+            PORTRAIT_USABLE_DXA,
+            { labelW: 3600, compact: true }
+          ),
+          ...sectionParagraphs(
+            "1. Program KKN yang telah dilaksanakan",
+            report.programsExecuted
+          ),
+          ...sectionParagraphs(
+            "2. Tingkat pencapaian pelaksanaan program KKN",
+            report.achievementLevel
+          ),
+          ...sectionParagraphs(
+            "3. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
+            report.obstaclesAndSolutions
+          ),
+          new Paragraph({
+            alignment: AlignmentType.RIGHT,
+            spacing: { before: 360, after: 120 },
+            children: [
+              tRun(`Tasikmalaya, ${report.signDate || "………………… 2026"}`),
+            ],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 160 },
+            children: [tRun("Mengetahui,")],
+          }),
+          new Table({
+            width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+            columnWidths: sigWidths,
+            layout: TableLayoutType.FIXED,
+            borders: INVISIBLE_TABLE_BORDERS,
+            rows: [
+              new TableRow({
+                cantSplit: true,
+                children: [
+                  new TableCell({
+                    width: { size: sigWidths[0], type: WidthType.DXA },
+                    borders: NO_BORDER,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 720 },
+                        children: [tRun("Dosen Pembimbing")],
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        children: [
+                          tRun(settings.dplShortName || settings.dplName, {
+                            bold: true,
+                          }),
+                        ],
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        children: [tRun(`NIP. ${settings.dplNip}`)],
+                      }),
+                    ],
+                  }),
+                  new TableCell({
+                    width: { size: sigWidths[1], type: WidthType.DXA },
+                    borders: NO_BORDER,
+                    children: [new Paragraph({ children: [] })],
+                  }),
+                  new TableCell({
+                    width: { size: sigWidths[2], type: WidthType.DXA },
+                    borders: NO_BORDER,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 720 },
+                        children: [tRun("Koordinator Desa")],
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        children: [tRun(settings.kordesName, { bold: true })],
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        children: [tRun(`NPM. ${settings.kordesNpm}`)],
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      },
+    ],
   });
+
+  return deliverDocx(doc, filename, { mode, folderKey: "mingguan" });
+}
+
+export async function downloadWeeklyReportDocx(
+  settings: SiteSettings,
+  report: WeeklyReport
+) {
+  await exportWeeklyReportDocx(settings, report, "download");
 }
 
 function buildMatrixSignatureTable(
@@ -694,12 +477,12 @@ function buildMatrixSignatureTable(
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0, line: 225 },
-                children: [run("Mengetahui,")],
+                children: [tRun("Mengetahui,")],
               }),
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0, line: 225 },
-                children: [run("Dosen Pembimbing,")],
+                children: [tRun("Dosen Pembimbing,")],
               }),
               new Paragraph({
                 spacing: { before: sigSpace, after: 0 },
@@ -709,7 +492,7 @@ function buildMatrixSignatureTable(
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0 },
                 children: [
-                  run(settings.dplShortName || "Ir. Randi Rizal, Ph.D.", {
+                  tRun(settings.dplShortName || "Ir. Randi Rizal, Ph.D.", {
                     bold: true,
                   }),
                 ],
@@ -723,12 +506,12 @@ function buildMatrixSignatureTable(
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0, line: 225 },
-                children: [run("")],
+                children: [tRun("")],
               }),
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0, line: 225 },
-                children: [run("Ketua Kelompok,")],
+                children: [tRun("Ketua Kelompok,")],
               }),
               new Paragraph({
                 spacing: { before: sigSpace, after: 0 },
@@ -738,7 +521,7 @@ function buildMatrixSignatureTable(
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0 },
                 children: [
-                  run(settings.kordesName || "Budi Adi Saputra", {
+                  tRun(settings.kordesName || "Budi Adi Saputra", {
                     bold: true,
                   }),
                 ],
@@ -751,14 +534,12 @@ function buildMatrixSignatureTable(
   });
 }
 
-export async function downloadProgramMatrixDocx(
+export async function exportProgramMatrixDocx(
   settings: SiteSettings,
-  items: ProgramKerja[]
-) {
-  const [logoUnsil, logoKkn] = await Promise.all([
-    fetchPublicImageBytes("/images/logo-unsil.png"),
-    fetchPublicImageBytes("/images/logo-kelompok.png"),
-  ]);
+  items: ProgramKerja[],
+  mode: DocxDeliveryMode = "download"
+): Promise<DocxDeliveryResult> {
+  const { logoUnsil, logoKkn } = await loadKopLogos();
 
   const calendar = buildKknCalendar(settings.startDate, settings.endDate);
   const totalDays = Math.max(1, calendar.days.length);
@@ -804,7 +585,7 @@ export async function downloadProgramMatrixDocx(
             children: [
               new Paragraph({
                 spacing: { after: 0, line: 220 },
-                children: [run(tier, { bold: true })],
+                children: [tRun(tier, { bold: true })],
               }),
             ],
           }),
@@ -829,7 +610,7 @@ export async function downloadProgramMatrixDocx(
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
                   spacing: { after: 0, line: 220 },
-                  children: [run(String(idx + 1))],
+                  children: [tRun(String(idx + 1))],
                 }),
               ],
             }),
@@ -841,7 +622,7 @@ export async function downloadProgramMatrixDocx(
               children: [
                 new Paragraph({
                   spacing: { after: 0, line: 220 },
-                  children: [run(item?.title ?? "")],
+                  children: [tRun(item?.title ?? "")],
                 }),
               ],
             }),
@@ -871,7 +652,7 @@ export async function downloadProgramMatrixDocx(
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
                   spacing: { after: 0, line: 220 },
-                  children: [run(statusText)],
+                  children: [tRun(statusText)],
                 }),
               ],
             }),
@@ -897,13 +678,16 @@ export async function downloadProgramMatrixDocx(
           },
         },
         children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, true),
+          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
+            layout: "landscape",
+            compact: true,
+          }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { before: 80, after: 60 },
-            children: [run("MATRIKS PROGRAM (TIME SCHEDULE)", { bold: true })],
+            children: [tRun("MATRIKS PROGRAM (TIME SCHEDULE)", { bold: true })],
           }),
-          buildFormalMetaTable(
+          buildDxaMetaTable(
             [
               ["KELOMPOK", "111"],
               ["DESA", upperClean(settings.villageName, /^Desa\s+/i)],
@@ -915,7 +699,8 @@ export async function downloadProgramMatrixDocx(
               ["TEMA", upperClean(settings.themeName || "MUNCANG BERDAYA")],
               ["BULAN", monthLine],
             ],
-            true
+            LANDSCAPE_USABLE_DXA,
+            { labelW: 2900, boldLabel: true, compact: true }
           ),
           new Paragraph({ spacing: { before: 60, after: 0 }, children: [] }),
           new Table({
@@ -938,7 +723,7 @@ export async function downloadProgramMatrixDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 0 },
-                        children: [run("No", { bold: true })],
+                        children: [tRun("No", { bold: true })],
                       }),
                     ],
                   }),
@@ -953,7 +738,7 @@ export async function downloadProgramMatrixDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 0 },
-                        children: [run("Kegiatan", { bold: true })],
+                        children: [tRun("Kegiatan", { bold: true })],
                       }),
                     ],
                   }),
@@ -968,7 +753,7 @@ export async function downloadProgramMatrixDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 0 },
-                        children: [run("Hari ke-", { bold: true })],
+                        children: [tRun("Hari ke-", { bold: true })],
                       }),
                     ],
                   }),
@@ -983,7 +768,7 @@ export async function downloadProgramMatrixDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 0 },
-                        children: [run("Ket.", { bold: true })],
+                        children: [tRun("Ket.", { bold: true })],
                       }),
                     ],
                   }),
@@ -1004,7 +789,7 @@ export async function downloadProgramMatrixDocx(
                         new Paragraph({
                           alignment: AlignmentType.CENTER,
                           spacing: { after: 0 },
-                          children: [run(String(day.dayNumber), { bold: true })],
+                          children: [tRun(String(day.dayNumber), { bold: true })],
                         }),
                       ],
                     })
@@ -1018,8 +803,8 @@ export async function downloadProgramMatrixDocx(
           new Paragraph({
             spacing: { before: 80, after: 0, line: 220 },
             children: [
-              run("Catatan: ", { bold: true }),
-              run(
+              tRun("Catatan: ", { bold: true }),
+              tRun(
                 "Sel berwarna hijau menandakan hari pelaksanaan kegiatan. Kolom Keterangan diisi dengan status program (Selesai, Sedang Berjalan, Belum Berjalan, atau Gagal/Tidak Jadi) dan diperbarui secara berkala."
               ),
             ],
@@ -1029,18 +814,25 @@ export async function downloadProgramMatrixDocx(
     ],
   });
 
-  const blob = await Packer.toBlob(doc);
-  triggerDownload(blob, "MATRIKS PROGRAM KKN 111.docx");
+  return deliverDocx(doc, "MATRIKS PROGRAM KKN 111.docx", {
+    mode,
+    folderKey: "laporan-kegiatan",
+  });
 }
 
-export async function downloadProgramPlanDocx(
+export async function downloadProgramMatrixDocx(
   settings: SiteSettings,
   items: ProgramKerja[]
 ) {
-  const [logoUnsil, logoKkn] = await Promise.all([
-    fetchPublicImageBytes("/images/logo-unsil.png"),
-    fetchPublicImageBytes("/images/logo-kelompok.png"),
-  ]);
+  await exportProgramMatrixDocx(settings, items, "download");
+}
+
+export async function exportProgramPlanDocx(
+  settings: SiteSettings,
+  items: ProgramKerja[],
+  mode: DocxDeliveryMode = "download"
+): Promise<DocxDeliveryResult> {
+  const { logoUnsil, logoKkn } = await loadKopLogos();
 
   const headerShade = {
     type: ShadingType.CLEAR,
@@ -1089,7 +881,7 @@ export async function downloadProgramPlanDocx(
             children: [
               new Paragraph({
                 spacing: { after: 0 },
-                children: [run(tier, { bold: true })],
+                children: [tRun(tier, { bold: true })],
               }),
             ],
           }),
@@ -1116,12 +908,14 @@ export async function downloadProgramPlanDocx(
         [String(idx + 1)],
         [item?.title ?? ""],
         [item ? item.pic || item.division || "-" : ""],
-        splitFormalLines(item?.targetAudience || "-"),
+        splitParagraphLines(item?.targetAudience || "-"),
         [locLabel || "-"],
         [item?.budget?.trim() || "-"],
         [item?.budgetSource?.trim() || "-"],
         [durationLabel || "-"],
-        splitFormalLines(item?.output || (item ? normalizeProkerStatus(item.status) : "")),
+        splitParagraphLines(
+          item?.output || (item ? normalizeProkerStatus(item.status) : "")
+        ),
       ];
 
       dataRows.push(
@@ -1142,7 +936,7 @@ export async function downloadProgramPlanDocx(
                       after: lIdx < lines.length - 1 ? 40 : 0,
                       line: 240,
                     },
-                    children: [run(line)],
+                    children: [tRun(line)],
                   })
               ),
             });
@@ -1166,22 +960,29 @@ export async function downloadProgramPlanDocx(
           },
         },
         children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, false),
+          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
+            layout: "landscape",
+            compact: false,
+          }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { before: 160, after: 140 },
-            children: [run("RENCANA PROGRAM KKN", { bold: true })],
+            children: [tRun("RENCANA PROGRAM KKN", { bold: true })],
           }),
-          buildFormalMetaTable([
-            ["KELOMPOK", "111"],
-            ["DESA", upperClean(settings.villageName, /^Desa\s+/i)],
-            ["KECAMATAN", upperClean(settings.districtName, /^Kecamatan\s+/i)],
+          buildDxaMetaTable(
             [
-              "KABUPATEN/KOTA",
-              upperClean(settings.regencyName, /^Kabupaten\s+/i),
+              ["KELOMPOK", "111"],
+              ["DESA", upperClean(settings.villageName, /^Desa\s+/i)],
+              ["KECAMATAN", upperClean(settings.districtName, /^Kecamatan\s+/i)],
+              [
+                "KABUPATEN/KOTA",
+                upperClean(settings.regencyName, /^Kabupaten\s+/i),
+              ],
+              ["TEMA", upperClean(settings.themeName || "MUNCANG BERDAYA")],
             ],
-            ["TEMA", upperClean(settings.themeName || "MUNCANG BERDAYA")],
-          ]),
+            LANDSCAPE_USABLE_DXA,
+            { labelW: 2900, boldLabel: true }
+          ),
           new Paragraph({ spacing: { before: 120, after: 0 }, children: [] }),
           new Table({
             width: { size: LANDSCAPE_USABLE_DXA, type: WidthType.DXA },
@@ -1203,7 +1004,7 @@ export async function downloadProgramPlanDocx(
                         new Paragraph({
                           alignment: AlignmentType.CENTER,
                           spacing: { after: 0 },
-                          children: [run(col.label, { bold: true })],
+                          children: [tRun(col.label, { bold: true })],
                         }),
                       ],
                     })
@@ -1219,28 +1020,42 @@ export async function downloadProgramPlanDocx(
     ],
   });
 
-  const blob = await Packer.toBlob(doc);
-  triggerDownload(blob, "RENCANA PROGRAM KKN.docx");
+  return deliverDocx(doc, "RENCANA PROGRAM KKN.docx", {
+    mode,
+    folderKey: "laporan-kegiatan",
+  });
+}
+
+export async function downloadProgramPlanDocx(
+  settings: SiteSettings,
+  items: ProgramKerja[]
+) {
+  await exportProgramPlanDocx(settings, items, "download");
 }
 
 /**
  * TABEL KEGIATAN KELOMPOK (Acuan Kegiatan Non-Formal Mingguan)
- * Matches the group's weekly Saturday–Friday calendar table layout.
+ * Uses formal Portrait Kop Surat + Landscape weekly tables if preferred, or clean Portrait 1" margins.
  */
-export async function downloadGroupAgendaDocx(
+export async function exportGroupAgendaDocx(
   settings: SiteSettings,
-  dailyAgenda?: DailyAgendaEntry[]
-) {
+  dailyAgenda?: DailyAgendaEntry[],
+  mode: DocxDeliveryMode = "download"
+): Promise<DocxDeliveryResult> {
+  const { logoUnsil, logoKkn } = await loadKopLogos();
   const calendar = buildKknCalendar(settings.startDate, settings.endDate);
   const entries = resolveDailyAgenda(dailyAgenda ?? settings.dailyAgenda);
   const byDate = new Map(entries.map((e) => [e.date, e]));
 
   const weekShade = { type: ShadingType.CLEAR, color: "auto", fill: "D9E2F3" };
   const children: (Paragraph | Table)[] = [
+    buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
+      layout: "portrait",
+    }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { after: 280 },
-      children: [run("TABEL KEGIATAN KELOMPOK", { bold: true })],
+      spacing: { before: 220, after: 200 },
+      children: [tRun("TABEL KEGIATAN KELOMPOK", { bold: true })],
     }),
   ];
 
@@ -1251,31 +1066,39 @@ export async function downloadGroupAgendaDocx(
       first && last
         ? formatWeekRangeFullId(first.isoDate, last.isoDate)
         : wk.shortRange;
-    const colWidth = Math.floor(100 / Math.max(1, wk.days.length));
+    const dayCount = Math.max(1, wk.days.length);
+    const colW = Math.floor(PORTRAIT_USABLE_DXA / dayCount);
+    const colWidths = Array(dayCount).fill(colW);
+    colWidths[dayCount - 1] = PORTRAIT_USABLE_DXA - colW * (dayCount - 1);
 
     children.push(
       new Paragraph({
-        spacing: { before: 180, after: 80 },
-        children: [run(rangeTitle)],
+        spacing: { before: 160, after: 60 },
+        children: [tRun(rangeTitle, { bold: true })],
       })
     );
 
     children.push(
       new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
+        width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+        columnWidths: colWidths,
+        layout: TableLayoutType.FIXED,
         rows: [
           new TableRow({
+            cantSplit: true,
             children: [
               new TableCell({
-                columnSpan: wk.days.length,
+                columnSpan: dayCount,
+                width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
                 borders: THIN_BORDER,
                 shading: weekShade,
-                margins: { top: 80, bottom: 80, left: 100, right: 100 },
+                margins: { top: 70, bottom: 70, left: 80, right: 80 },
                 children: [
                   new Paragraph({
                     alignment: AlignmentType.CENTER,
+                    spacing: { after: 0 },
                     children: [
-                      run(`Minggu Ke-${wk.weekNumber}`, { bold: true }),
+                      tRun(`Minggu Ke-${wk.weekNumber}`, { bold: true }),
                     ],
                   }),
                 ],
@@ -1283,34 +1106,44 @@ export async function downloadGroupAgendaDocx(
             ],
           }),
           new TableRow({
+            cantSplit: true,
             children: wk.days.map(
-              (d) =>
+              (d, idx) =>
                 new TableCell({
-                  width: { size: colWidth, type: WidthType.PERCENTAGE },
+                  width: { size: colWidths[idx], type: WidthType.DXA },
                   borders: THIN_BORDER,
-                  margins: { top: 70, bottom: 70, left: 80, right: 80 },
+                  margins: { top: 60, bottom: 60, left: 60, right: 60 },
                   children: [
                     new Paragraph({
-                      children: [run(getFullWeekdayId(d.isoDate))],
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 0 },
+                      children: [
+                        tRun(getFullWeekdayId(d.isoDate), { bold: true }),
+                      ],
                     }),
                   ],
                 })
             ),
           }),
           new TableRow({
-            children: wk.days.map((d) => {
+            cantSplit: true,
+            children: wk.days.map((d, idx) => {
               const item = byDate.get(d.isoDate);
               const lines = item?.activities?.length ? item.activities : [""];
               return new TableCell({
-                width: { size: colWidth, type: WidthType.PERCENTAGE },
+                width: { size: colWidths[idx], type: WidthType.DXA },
                 borders: THIN_BORDER,
-                margins: { top: 90, bottom: 140, left: 80, right: 80 },
+                margins: { top: 80, bottom: 120, left: 60, right: 60 },
                 children: lines.map(
-                  (line, idx) =>
+                  (line, lIdx) =>
                     new Paragraph({
-                      spacing: { after: idx < lines.length - 1 ? 60 : 0 },
+                      spacing: { after: lIdx < lines.length - 1 ? 50 : 0, line: 230 },
                       children: [
-                        run(lines.length > 1 ? `• ${line}` : line),
+                        new TextRun({
+                          text: lines.length > 1 ? `- ${line}` : line,
+                          font: DOCX_FONT,
+                          size: 24,
+                        }),
                       ],
                     })
                 ),
@@ -1327,7 +1160,8 @@ export async function downloadGroupAgendaDocx(
       {
         properties: {
           page: {
-            margin: { top: 1080, bottom: 1080, left: 1080, right: 1080 },
+            size: { width: 11906, height: 16838 },
+            margin: { top: 1080, bottom: 1080, left: 1440, right: 1440 },
           },
         },
         children,
@@ -1335,6 +1169,15 @@ export async function downloadGroupAgendaDocx(
     ],
   });
 
-  const blob = await Packer.toBlob(doc);
-  triggerDownload(blob, "TABEL_KEGIATAN_KELOMPOK_KKN111_Muncang.docx");
+  return deliverDocx(doc, "TABEL KEGIATAN KELOMPOK.docx", {
+    mode,
+    folderKey: "laporan-kegiatan",
+  });
+}
+
+export async function downloadGroupAgendaDocx(
+  settings: SiteSettings,
+  dailyAgenda?: DailyAgendaEntry[]
+) {
+  await exportGroupAgendaDocx(settings, dailyAgenda, "download");
 }

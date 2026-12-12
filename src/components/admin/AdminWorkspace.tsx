@@ -9,6 +9,7 @@ import {
   CheckCircle,
   Compass,
   FilePdf,
+  FileText,
   GearSix,
   House,
   Images,
@@ -22,6 +23,7 @@ import {
 } from "@phosphor-icons/react";
 import { PwaInstallButton } from "@/components/PwaInstallButton";
 import { AdminAgendaTab } from "@/components/admin/AdminAgendaTab";
+import { AdminSecretaryTab } from "@/components/admin/AdminSecretaryTab";
 import {
   AdminGalleryTab,
   AdminJournalsTab,
@@ -42,6 +44,7 @@ type AdminTab =
   | "village"
   | "proker"
   | "agenda"
+  | "secretary"
   | "journals"
   | "gallery"
   | "weekly"
@@ -52,6 +55,7 @@ const MENU: { key: AdminTab; label: string; icon: typeof House }[] = [
   { key: "members", label: "Anggota & IG", icon: UsersThree },
   { key: "proker", label: "Matriks & Proker", icon: Compass },
   { key: "agenda", label: "Agenda Harian", icon: CalendarCheck },
+  { key: "secretary", label: "Administrasi & Surat", icon: FileText },
   { key: "journals", label: "Jurnal & Logbook", icon: Notebook },
   { key: "weekly", label: "Laporan Mingguan", icon: FilePdf },
   { key: "gallery", label: "Galeri Foto", icon: Images },
@@ -354,6 +358,18 @@ export function AdminWorkspace({
                   ...prev,
                   settings: { ...prev.settings, dailyAgenda },
                 }))
+              }
+              onNotify={notify}
+            />
+          ) : null}
+
+          {tab === "secretary" ? (
+            <AdminSecretaryTab
+              settings={db.settings}
+              members={db.members}
+              proker={db.proker}
+              onSettingsUpdated={(nextSettings) =>
+                commitDb((prev) => ({ ...prev, settings: nextSettings }))
               }
               onNotify={notify}
             />
