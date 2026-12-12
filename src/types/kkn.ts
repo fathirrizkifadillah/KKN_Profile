@@ -103,6 +103,7 @@ export interface SiteSettings {
   instagramUrl: string;
   tiktokHandle: string;
   tiktokUrl: string;
+  driveFolderUrl?: string;
   showMemberNpm: boolean;
   principles: GroupPrinciple[];
   dailyAgenda?: DailyAgendaEntry[];

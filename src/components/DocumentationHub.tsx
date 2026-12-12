@@ -13,6 +13,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { LocationLink } from "@/components/LocationLink";
+import { parseJournalImages } from "@/lib/journal-media";
 import { parseLocation } from "@/lib/location";
 import type { GalleryItem, JournalEntry, SiteSettings } from "@/types/kkn";
 
@@ -52,7 +53,13 @@ export function DocumentationHub({
   >("Semua");
   const [locationFilter, setLocationFilter] = useState("Semua");
   const [activeJournal, setActiveJournal] = useState<JournalEntry | null>(null);
+  const [activeJournalPhotoIdx, setActiveJournalPhotoIdx] = useState(0);
   const [activePhoto, setActivePhoto] = useState<GalleryItem | null>(null);
+
+  function openJournal(entry: JournalEntry, photoIdx = 0) {
+    setActiveJournal(entry);
+    setActiveJournalPhotoIdx(photoIdx);
+  }
 
   const startDateIso = settings.startDate || "2026-12-05";
 
@@ -196,63 +203,116 @@ export function DocumentationHub({
           </div>
         ) : (
           <div className="space-y-6">
-            {filteredJournals.map((entry) => (
-              <article
-                key={entry.id}
-                className="overflow-hidden rounded-2xl border border-line bg-surface/95 backdrop-blur-xs"
-              >
-                <div className="grid grid-cols-1 lg:grid-cols-12">
-                  {entry.coverImage ? (
-                    <div className="lg:col-span-4">
-                      <img
-                        src={entry.coverImage}
-                        alt={entry.title}
-                        className="h-56 w-full object-cover lg:h-full"
-                      />
-                    </div>
-                  ) : null}
-                  <div
-                    className={`flex flex-col justify-between p-6 sm:p-8 ${
-                      entry.coverImage ? "lg:col-span-8" : "lg:col-span-12"
-                    }`}
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
-                        <span className="font-semibold text-maroon">
-                          {entry.category}
-                        </span>
-                        <span className="text-line-strong">/</span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <CalendarBlank size={14} />
-                          {formatDateId(entry.date)}
-                        </span>
-                        <LocationLink rawLocation={entry.location} />
-                      </div>
-
-                      <h2 className="mt-3 font-display text-2xl font-semibold text-ink">
-                        {entry.title}
-                      </h2>
-                      <p className="mt-2.5 max-w-[65ch] text-sm leading-relaxed text-ink-muted">
-                        {entry.summary}
-                      </p>
-                    </div>
-
-                    <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-                      <span className="text-xs text-ink-muted">
-                        Ditulis oleh {entry.author}
-                      </span>
+            {filteredJournals.map((entry) => {
+              const photos = parseJournalImages(entry.coverImage);
+              return (
+                <article
+                  key={entry.id}
+                  className="overflow-hidden rounded-2xl border border-line bg-surface/95 backdrop-blur-xs"
+                >
+                  <div className="grid grid-cols-1 lg:grid-cols-12">
+                    {photos.length === 1 ? (
                       <button
                         type="button"
-                        onClick={() => setActiveJournal(entry)}
-                        className="shrink-0 cursor-pointer whitespace-nowrap text-sm font-medium text-maroon hover:underline"
+                        onClick={() => openJournal(entry, 0)}
+                        className="block cursor-pointer overflow-hidden bg-paper-deep text-left lg:col-span-4"
                       >
-                        Baca catatan lengkap
+                        <img
+                          src={photos[0]}
+                          alt={entry.title}
+                          className="h-56 w-full object-cover transition-transform duration-300 hover:scale-[1.02] lg:h-full"
+                        />
                       </button>
+                    ) : photos.length === 2 ? (
+                      <div className="grid grid-cols-2 gap-1 bg-paper-deep lg:col-span-4 lg:grid-cols-1 lg:grid-rows-2">
+                        {photos.map((url, pIdx) => (
+                          <button
+                            key={url}
+                            type="button"
+                            onClick={() => openJournal(entry, pIdx)}
+                            className="block h-44 w-full cursor-pointer overflow-hidden text-left lg:h-full"
+                          >
+                            <img
+                              src={url}
+                              alt={`${entry.title} — foto ${pIdx + 1}`}
+                              className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    ) : photos.length >= 3 ? (
+                      <div className="grid grid-cols-2 gap-1 bg-paper-deep lg:col-span-4">
+                        <button
+                          type="button"
+                          onClick={() => openJournal(entry, 0)}
+                          className="col-span-2 block h-44 w-full cursor-pointer overflow-hidden text-left lg:h-40"
+                        >
+                          <img
+                            src={photos[0]}
+                            alt={`${entry.title} — foto 1`}
+                            className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                          />
+                        </button>
+                        {photos.slice(1, 3).map((url, subIdx) => (
+                          <button
+                            key={url}
+                            type="button"
+                            onClick={() => openJournal(entry, subIdx + 1)}
+                            className="block h-28 w-full cursor-pointer overflow-hidden text-left lg:h-28"
+                          >
+                            <img
+                              src={url}
+                              alt={`${entry.title} — foto ${subIdx + 2}`}
+                              className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div
+                      className={`flex flex-col justify-between p-6 sm:p-8 ${
+                        photos.length > 0 ? "lg:col-span-8" : "lg:col-span-12"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+                          <span className="font-semibold text-maroon">
+                            {entry.category}
+                          </span>
+                          <span className="text-line-strong">/</span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <CalendarBlank size={14} />
+                            {formatDateId(entry.date)}
+                          </span>
+                          <LocationLink rawLocation={entry.location} />
+                        </div>
+
+                        <h2 className="mt-3 font-display text-2xl font-semibold text-ink">
+                          {entry.title}
+                        </h2>
+                        <p className="mt-2.5 max-w-[65ch] text-sm leading-relaxed text-ink-muted">
+                          {entry.summary}
+                        </p>
+                      </div>
+
+                      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+                        <span className="text-xs text-ink-muted">
+                          Ditulis oleh {entry.author}
+                          {photos.length > 1 ? ` · ${photos.length} foto` : ""}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openJournal(entry, 0)}
+                          className="shrink-0 cursor-pointer whitespace-nowrap text-sm font-medium text-maroon hover:underline"
+                        >
+                          Baca catatan lengkap
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )
       ) : tab === "linimasa" ? (
@@ -302,13 +362,43 @@ export function DocumentationHub({
                           Dokumentasi oleh {entry.author}
                         </p>
                       </div>
-                      {entry.coverImage ? (
-                        <img
-                          src={entry.coverImage}
-                          alt={entry.title}
-                          className="h-28 w-full shrink-0 rounded-xl object-cover sm:w-36"
-                        />
-                      ) : null}
+                      {(() => {
+                        const photos = parseJournalImages(entry.coverImage);
+                        if (photos.length === 0) return null;
+                        if (photos.length === 1) {
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => openJournal(entry, 0)}
+                              className="block h-28 w-full shrink-0 cursor-pointer overflow-hidden rounded-xl sm:w-36"
+                            >
+                              <img
+                                src={photos[0]}
+                                alt={entry.title}
+                                className="h-full w-full object-cover"
+                              />
+                            </button>
+                          );
+                        }
+                        return (
+                          <div className="grid w-full shrink-0 grid-cols-3 gap-1.5 sm:w-52">
+                            {photos.map((url, pIdx) => (
+                              <button
+                                key={url}
+                                type="button"
+                                onClick={() => openJournal(entry, pIdx)}
+                                className="block h-20 w-full cursor-pointer overflow-hidden rounded-lg bg-paper-deep"
+                              >
+                                <img
+                                  src={url}
+                                  alt={`${entry.title} — foto ${pIdx + 1}`}
+                                  className="h-full w-full object-cover"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </article>
                 </li>
@@ -424,13 +514,47 @@ export function DocumentationHub({
                 </button>
               </div>
 
-              {activeJournal.coverImage ? (
-                <img
-                  src={activeJournal.coverImage}
-                  alt={activeJournal.title}
-                  className="mt-5 h-64 w-full rounded-2xl object-cover"
-                />
-              ) : null}
+              {(() => {
+                const modalPhotos = parseJournalImages(activeJournal.coverImage);
+                if (modalPhotos.length === 0) return null;
+                const safeIdx = Math.min(
+                  activeJournalPhotoIdx,
+                  modalPhotos.length - 1
+                );
+                return (
+                  <div className="mt-5 space-y-2.5">
+                    <div className="overflow-hidden rounded-2xl bg-paper-deep">
+                      <img
+                        src={modalPhotos[safeIdx]}
+                        alt={`${activeJournal.title} — foto ${safeIdx + 1}`}
+                        className="max-h-80 w-full object-cover"
+                      />
+                    </div>
+                    {modalPhotos.length > 1 ? (
+                      <div className="grid grid-cols-3 gap-2">
+                        {modalPhotos.map((url, idx) => (
+                          <button
+                            key={url}
+                            type="button"
+                            onClick={() => setActiveJournalPhotoIdx(idx)}
+                            className={`overflow-hidden rounded-xl border transition-all ${
+                              idx === safeIdx
+                                ? "border-maroon ring-2 ring-maroon/25"
+                                : "cursor-pointer border-line opacity-75 hover:opacity-100"
+                            }`}
+                          >
+                            <img
+                              src={url}
+                              alt={`${activeJournal.title} — pratinjau ${idx + 1}`}
+                              className="h-20 w-full object-cover"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })()}
 
               <div className="mt-5 space-y-4 text-base leading-relaxed text-ink-muted">
                 {activeJournal.content.split("\n").map((para, i) => (

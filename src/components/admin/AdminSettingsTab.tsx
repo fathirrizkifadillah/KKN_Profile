@@ -382,6 +382,28 @@ export function AdminSettingsTab({
             className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
           />
         </div>
+
+        <div className="space-y-1.5 md:col-span-2">
+          <label className="block text-sm font-medium text-ink">
+            Link Folder Google Drive Dokumentasi (untuk PDD)
+          </label>
+          <input
+            type="text"
+            inputMode="url"
+            value={form.driveFolderUrl ?? ""}
+            onChange={(e) =>
+              setForm({ ...form, driveFolderUrl: e.target.value })
+            }
+            placeholder="https://drive.google.com/drive/folders/..."
+            className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+          />
+          <p className="text-xs text-ink-muted">
+            Setel akses folder dokumentasi KKN di Google Drive ke{" "}
+            <strong>Siapa saja yang memiliki link (Pelihat)</strong>. Setelah
+            disimpan, PDD bisa langsung memilih foto dari folder ini di tab
+            Jurnal &amp; Galeri.
+          </p>
+        </div>
       </div>
 
       <div className="rounded-xl border border-line bg-surface p-4">

@@ -322,6 +322,7 @@ export function AdminWorkspace({
           {tab === "members" ? (
             <AdminMembersTab
               members={db.members}
+              driveFolderUrl={db.settings.driveFolderUrl}
               onChange={(members) => commitDb((prev) => ({ ...prev, members }))}
               onNotify={notify}
             />
@@ -369,6 +370,7 @@ export function AdminWorkspace({
 
           {tab === "gallery" ? (
             <AdminGalleryTab
+              settings={db.settings}
               items={db.gallery}
               onChange={(gallery) => commitDb((prev) => ({ ...prev, gallery }))}
               onNotify={notify}

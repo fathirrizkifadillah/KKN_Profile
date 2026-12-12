@@ -10,6 +10,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
+import { JournalPhotosField } from "@/components/admin/JournalPhotosField";
 import { LocationPickerField } from "@/components/admin/LocationPickerField";
 import { uploadClientMedia } from "@/lib/client-upload";
 import {
@@ -17,6 +18,7 @@ import {
   downloadProgramMatrixDocx,
   downloadProgramPlanDocx,
 } from "@/lib/export-lppm-docx";
+import { parseJournalImages } from "@/lib/journal-media";
 import { parseLocation } from "@/lib/location";
 import {
   normalizeProkerStatus,
@@ -918,15 +920,12 @@ export function AdminJournalsTab({
               />
             </div>
 
-            <ImageUploadField
-              folder="journals"
-              label="Foto Sampul (opsional)"
-              buttonLabel="Unggah gambar"
-              removeLabel="Hapus foto sampul"
+            <JournalPhotosField
               value={editing.coverImage}
-              onChange={(url) =>
+              driveFolderUrl={settings.driveFolderUrl}
+              onChange={(serialized) =>
                 setEditing((prev) =>
-                  prev ? { ...prev, coverImage: url } : prev
+                  prev ? { ...prev, coverImage: serialized } : prev
                 )
               }
               onUploadingChange={setUploading}
@@ -961,18 +960,26 @@ export function AdminJournalsTab({
       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {items.map((item) => {
           const loc = parseLocation(item.location);
+          const photos = parseJournalImages(item.coverImage);
           return (
             <div
               key={item.id}
               className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                {item.coverImage ? (
-                  <img
-                    src={item.coverImage}
-                    alt={item.title}
-                    className="h-12 w-16 shrink-0 rounded-lg object-cover ring-1 ring-line"
-                  />
+                {photos.length > 0 ? (
+                  <div className="relative h-12 w-16 shrink-0 overflow-hidden rounded-lg ring-1 ring-line">
+                    <img
+                      src={photos[0]}
+                      alt={item.title}
+                      className="h-full w-full object-cover"
+                    />
+                    {photos.length > 1 ? (
+                      <span className="font-mono-num absolute right-1 bottom-1 rounded bg-ink/75 px-1 text-[9px] font-semibold text-paper">
+                        {photos.length}
+                      </span>
+                    ) : null}
+                  </div>
                 ) : (
                   <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-line-strong bg-paper/60 text-[10px] text-ink-muted">
                     Tanpa foto
@@ -982,6 +989,7 @@ export function AdminJournalsTab({
                   <p className="text-xs text-ink-muted">
                     {item.date} &mdash; {loc.label || "Lokasi belum diisi"} &mdash;{" "}
                     {item.category}
+                    {photos.length > 1 ? ` · ${photos.length} foto` : ""}
                     {loc.mapUrl ? " · Maps tertaut" : ""}
                   </p>
                   <p className="mt-0.5 truncate font-semibold text-ink">
@@ -1016,10 +1024,12 @@ export function AdminJournalsTab({
 }
 
 export function AdminGalleryTab({
+  settings,
   items,
   onChange,
   onNotify,
 }: {
+  settings: SiteSettings;
   items: GalleryItem[];
   onChange: (next: GalleryItem[]) => void;
   onNotify: (msg: string, tone?: "ok" | "err") => void;
@@ -1133,11 +1143,25 @@ export function AdminGalleryTab({
             <ImageUploadField
               folder="gallery"
               label="Berkas Foto"
-              buttonLabel="Pilih & unggah foto"
+              buttonLabel="Unggah dari HP/Laptop"
               removeLabel="Hapus pratinjau"
+              enableDrivePicker
+              driveFolderUrl={settings.driveFolderUrl}
               value={editing.imageUrl}
               onChange={(url) =>
                 setEditing((prev) => (prev ? { ...prev, imageUrl: url } : prev))
+              }
+              onDrivePicked={(picked) =>
+                setEditing((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        imageUrl: picked.url,
+                        title: prev.title || picked.name,
+                        takenDate: picked.date || prev.takenDate,
+                      }
+                    : prev
+                )
               }
               onUploadingChange={setUploading}
               onNotify={onNotify}

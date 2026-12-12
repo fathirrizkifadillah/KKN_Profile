@@ -26,10 +26,12 @@ const EMPTY_MEMBER: Omit<Member, "id"> = {
 
 export function AdminMembersTab({
   members,
+  driveFolderUrl,
   onChange,
   onNotify,
 }: {
   members: Member[];
+  driveFolderUrl?: string;
   onChange: (next: Member[]) => void;
   onNotify: (msg: string, tone?: "ok" | "err") => void;
 }) {
@@ -269,6 +271,8 @@ export function AdminMembersTab({
               buttonLabel="Unggah foto"
               removeLabel="Hapus foto"
               previewVariant="square"
+              enableDrivePicker
+              driveFolderUrl={driveFolderUrl}
               value={editing.photoUrl}
               onChange={(url) =>
                 setEditing((prev) => (prev ? { ...prev, photoUrl: url } : prev))
