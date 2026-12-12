@@ -25,12 +25,12 @@ import {
   resolveProgramTier,
 } from "@/lib/proker-format";
 import { buildKknCalendar } from "@/lib/schedule";
-import { DIVISIONS } from "@/lib/seed-data";
 import type {
   GalleryCategory,
   GalleryItem,
   JournalEntry,
   MatrixWeek,
+  Member,
   ProgramKerja,
   ProkerCategory,
   ProkerStatus,
@@ -58,11 +58,13 @@ async function uploadMedia(
 
 export function AdminProkerTab({
   settings,
+  members,
   items,
   onChange,
   onNotify,
 }: {
   settings: SiteSettings;
+  members: Member[];
   items: ProgramKerja[];
   onChange: (next: ProgramKerja[]) => void;
   onNotify: (msg: string, tone?: "ok" | "err") => void;
@@ -71,9 +73,21 @@ export function AdminProkerTab({
     () => buildKknCalendar(settings.startDate, settings.endDate),
     [settings.startDate, settings.endDate]
   );
+  const memberNames = useMemo(
+    () =>
+      members
+        .filter((m) => !m.isVacant && m.name.trim())
+        .map((m) => m.name.trim()),
+    [members]
+  );
+  const pjPresetOptions = useMemo(
+    () => [...memberNames, "Seluruh Anggota Kelompok 111"],
+    [memberNames]
+  );
   const [editing, setEditing] = useState<
     (Omit<ProgramKerja, "id" | "createdAt"> & { id?: string; createdAt?: string; objectivesText: string }) | null
   >(null);
+  const [customPjMode, setCustomPjMode] = useState(false);
   const [saving, setSaving] = useState(false);
 
   async function handleSave(e: React.FormEvent) {
@@ -83,13 +97,14 @@ export function AdminProkerTab({
     try {
       const sortedDays = [...editing.days].sort((a, b) => a - b);
       const derivedWeeks = deriveWeeksFromDays(sortedDays, editing.praKkn);
+      const pjName = editing.pic.trim() || editing.division.trim();
       const payload = {
         id: editing.id,
         createdAt: editing.createdAt,
         title: editing.title,
         category: editing.category,
-        division: editing.division,
-        pic: editing.pic,
+        division: pjName,
+        pic: pjName,
         targetAudience: editing.targetAudience,
         output: editing.output,
         weeks: derivedWeeks,
@@ -182,12 +197,14 @@ export function AdminProkerTab({
           </button>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const defaultPj = memberNames[0] || "";
+              setCustomPjMode(false);
               setEditing({
                 title: "",
                 category: "Program Utama (50%)",
-                division: DIVISIONS[0],
-                pic: "",
+                division: defaultPj,
+                pic: defaultPj,
                 targetAudience: "Masyarakat Desa Muncang",
                 output: "",
                 weeks: ["M1"],
@@ -202,8 +219,8 @@ export function AdminProkerTab({
                 summary: "",
                 objectives: [],
                 objectivesText: "",
-              })
-            }
+              });
+            }}
             className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-maroon px-4 text-sm font-semibold text-paper hover:bg-maroon-soft"
           >
             <Plus size={17} weight="bold" />
@@ -268,21 +285,55 @@ export function AdminProkerTab({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Divisi Penanggung Jawab
+                Penanggung Jawab / Inisiator (Nama Orang)
               </label>
               <select
-                value={editing.division}
-                onChange={(e) =>
-                  setEditing({ ...editing, division: e.target.value })
+                value={
+                  customPjMode ||
+                  (editing.pic && !pjPresetOptions.includes(editing.pic))
+                    ? "__custom__"
+                    : editing.pic || ""
                 }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === "__custom__") {
+                    setCustomPjMode(true);
+                    if (pjPresetOptions.includes(editing.pic)) {
+                      setEditing({ ...editing, pic: "", division: "" });
+                    }
+                  } else {
+                    setCustomPjMode(false);
+                    setEditing({ ...editing, pic: val, division: val });
+                  }
+                }}
                 className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
               >
-                {DIVISIONS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
+                <option value="">-- Pilih nama penanggung jawab --</option>
+                {pjPresetOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
                   </option>
                 ))}
+                <option value="__custom__">
+                  Tulis nama lain / lebih dari 1 orang...
+                </option>
               </select>
+              {customPjMode ||
+              (editing.pic && !pjPresetOptions.includes(editing.pic)) ? (
+                <input
+                  type="text"
+                  value={editing.pic}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      pic: e.target.value,
+                      division: e.target.value,
+                    })
+                  }
+                  placeholder="Contoh: Amanda Dwi Fani & Fathir Rizki Fadillah"
+                  className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+                />
+              ) : null}
             </div>
 
             <div className="space-y-1.5">
@@ -326,19 +377,6 @@ export function AdminProkerTab({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Pencetus Ide / Inisiator / PJ
-              </label>
-              <input
-                type="text"
-                value={editing.pic}
-                onChange={(e) => setEditing({ ...editing, pic: e.target.value })}
-                placeholder="Contoh: Amanda Dwi Fani / Divisi Acara"
-                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-ink">
                 Peserta / Sasaran Kegiatan
               </label>
               <input
@@ -348,6 +386,21 @@ export function AdminProkerTab({
                   setEditing({ ...editing, targetAudience: e.target.value })
                 }
                 placeholder="Contoh: Siswa SDN 1 Muncang / Pelaku UMKM"
+                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-ink">
+                Target Luaran / Keterangan Tambahan
+              </label>
+              <input
+                type="text"
+                value={editing.output}
+                onChange={(e) =>
+                  setEditing({ ...editing, output: e.target.value })
+                }
+                placeholder="Contoh: Peta digital desa, modul edukasi, dokumentasi kegiatan"
                 className="h-10 w-full rounded-xl border border-line px-3 text-sm"
               />
             </div>
@@ -378,21 +431,6 @@ export function AdminProkerTab({
                   setEditing({ ...editing, budgetSource: e.target.value })
                 }
                 placeholder="Contoh: Kas Kelompok / Swadaya"
-                className="h-10 w-full rounded-xl border border-line px-3 text-sm"
-              />
-            </div>
-
-            <div className="space-y-1.5 md:col-span-2">
-              <label className="block text-xs font-semibold text-ink">
-                Target Luaran / Keterangan Tambahan
-              </label>
-              <input
-                type="text"
-                value={editing.output}
-                onChange={(e) =>
-                  setEditing({ ...editing, output: e.target.value })
-                }
-                placeholder="Contoh: Peta digital desa, modul edukasi, dokumentasi kegiatan"
                 className="h-10 w-full rounded-xl border border-line px-3 text-sm"
               />
             </div>
@@ -598,7 +636,11 @@ export function AdminProkerTab({
                   <span className="font-mono-num text-ink-muted">
                     {item.progress}%
                   </span>
-                  <span className="text-ink-muted">{item.division}</span>
+                  {item.pic || item.division ? (
+                    <span className="text-ink-muted">
+                      PJ: {item.pic || item.division}
+                    </span>
+                  ) : null}
                   {item.budget ? (
                     <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] text-ink-muted">
                       Biaya: {item.budget}
@@ -626,12 +668,18 @@ export function AdminProkerTab({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const currentPj = item.pic || item.division || "";
+                    setCustomPjMode(
+                      Boolean(currentPj && !pjPresetOptions.includes(currentPj))
+                    );
                     setEditing({
                       ...item,
+                      pic: currentPj,
+                      division: currentPj,
                       objectivesText: item.objectives.join("\n"),
-                    })
-                  }
+                    });
+                  }}
                   className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium hover:border-maroon hover:text-maroon"
                 >
                   <PencilSimple size={14} />

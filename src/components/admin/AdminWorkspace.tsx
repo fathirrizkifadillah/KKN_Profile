@@ -338,6 +338,7 @@ export function AdminWorkspace({
           {tab === "proker" ? (
             <AdminProkerTab
               settings={db.settings}
+              members={db.members}
               items={db.proker}
               onChange={(proker) => commitDb((prev) => ({ ...prev, proker }))}
               onNotify={notify}

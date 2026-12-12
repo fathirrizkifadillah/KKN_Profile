@@ -24,7 +24,6 @@ import {
   resolveProgramTier,
 } from "@/lib/proker-format";
 import { buildKknCalendar, type KknCalendarDay } from "@/lib/schedule";
-import { DIVISIONS } from "@/lib/seed-data";
 import type {
   DailyAgendaEntry,
   ProgramKerja,
@@ -97,8 +96,17 @@ export function ProkerCatalog({
   const [weekFilter, setWeekFilter] = useState<"all" | number>("all");
   const [tierFilter, setTierFilter] = useState<"Semua" | ProgramTier>("Semua");
   const [statusFilter, setStatusFilter] = useState<"Semua" | ProkerStatus>("Semua");
-  const [divisionFilter, setDivisionFilter] = useState<string>("Semua");
+  const [pjFilter, setPjFilter] = useState<string>("Semua");
   const [activeItem, setActiveItem] = useState<ProgramKerja | null>(null);
+
+  const pjOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of items) {
+      const label = (p.pic || p.division || "").trim();
+      if (label) set.add(label);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "id"));
+  }, [items]);
 
   const visibleDays = useMemo(() => {
     if (weekFilter === "all") return calendar.days;
@@ -125,10 +133,15 @@ export function ProkerCatalog({
       ) {
         return false;
       }
-      if (divisionFilter !== "Semua" && p.division !== divisionFilter) return false;
+      if (
+        pjFilter !== "Semua" &&
+        (p.pic || p.division || "").trim() !== pjFilter
+      ) {
+        return false;
+      }
       return true;
     });
-  }, [items, tierFilter, statusFilter, divisionFilter]);
+  }, [items, tierFilter, statusFilter, pjFilter]);
 
   const groupedByTier = useMemo(() => {
     const tiersToShow = tierFilter === "Semua" ? PROGRAM_TIERS : [tierFilter];
@@ -260,19 +273,21 @@ export function ProkerCatalog({
                 ))}
               </select>
 
-              <select
-                aria-label="Saring berdasarkan divisi"
-                value={divisionFilter}
-                onChange={(e) => setDivisionFilter(e.target.value)}
-                className="h-9 rounded-full border border-line bg-surface px-3.5 py-0 text-xs font-medium leading-9 text-ink focus:border-maroon focus:outline-none"
-              >
-                <option value="Semua">Semua Divisi</option>
-                {DIVISIONS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
+              {pjOptions.length > 0 ? (
+                <select
+                  aria-label="Saring berdasarkan penanggung jawab"
+                  value={pjFilter}
+                  onChange={(e) => setPjFilter(e.target.value)}
+                  className="h-9 max-w-[200px] rounded-full border border-line bg-surface px-3.5 py-0 text-xs font-medium leading-9 text-ink focus:border-maroon focus:outline-none"
+                >
+                  <option value="Semua">Semua PJ</option>
+                  {pjOptions.map((pj) => (
+                    <option key={pj} value={pj}>
+                      {pj}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
             </>
           ) : null}
 
@@ -508,8 +523,7 @@ export function ProkerCatalog({
                                   {item.title}
                                 </p>
                                 <p className="mt-0.5 line-clamp-2 text-[10px] text-ink-muted sm:line-clamp-none sm:text-[11px]">
-                                  {item.division.replace(/^Divisi\s+/i, "")}
-                                  {item.pic ? ` · PJ: ${item.pic}` : ""}
+                                  PJ: {item.pic || item.division || "Belum ditentukan"}
                                 </p>
                               </div>
                             </div>
@@ -626,7 +640,9 @@ export function ProkerCatalog({
                               {resolveProgramTier(item.category)}
                             </span>
                           </div>
-                          <span className="text-ink-muted">{item.division}</span>
+                          <span className="text-ink-muted">
+                            PJ: {item.pic || item.division || "-"}
+                          </span>
                         </div>
 
                         <h3 className="mt-3 font-display text-2xl font-semibold text-ink">
@@ -637,11 +653,11 @@ export function ProkerCatalog({
                         </p>
 
                         <dl className="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-line bg-paper/60 p-3.5 text-xs sm:grid-cols-2">
-                          {item.pic ? (
+                          {item.pic || item.division ? (
                             <div>
-                              <dt className="text-ink-muted">Penggagas / PJ</dt>
+                              <dt className="text-ink-muted">Penanggung Jawab</dt>
                               <dd className="mt-0.5 font-medium text-ink">
-                                {item.pic}
+                                {item.pic || item.division}
                               </dd>
                             </div>
                           ) : null}
@@ -742,8 +758,8 @@ export function ProkerCatalog({
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-semibold text-maroon">
-                    {activeItem.status} &mdash; {activeItem.category} &mdash;{" "}
-                    {activeItem.division}
+                    {normalizeProkerStatus(activeItem.status)} &mdash;{" "}
+                    {resolveProgramTier(activeItem.category)}
                   </p>
                   <h3
                     id="proker-detail-title"
