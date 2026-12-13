@@ -2,7 +2,10 @@
 
 import { useMemo, useState } from "react";
 import {
+  CloudArrowUp,
   Eye,
+  FileDoc,
+  FilePdf,
   PencilSimple,
   Plus,
   Trash,
@@ -26,13 +29,11 @@ import { RichTextareaField } from "@/components/admin/RichTextareaField";
 import { uploadClientMedia } from "@/lib/client-upload";
 import type { DocxDeliveryResult } from "@/lib/docx-shared";
 import {
-  exportDailyLogbookDocx,
   exportProgramMatrixDocx,
   exportProgramPlanDocx,
   exportSingleDailyLogbookDocx,
 } from "@/lib/export-lppm-docx";
 import {
-  exportDailyLogbookPdf,
   exportProgramMatrixPdf,
   exportProgramPlanPdf,
   exportSingleDailyLogbookPdf,
@@ -778,18 +779,26 @@ export function AdminJournalsTab({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [selectedDayId, setSelectedDayId] = useState<string>("");
+  const [selectedJournalIds, setSelectedJournalIds] = useState<string[]>([]);
   const [rowPreview, setRowPreview] = useState<{
     entry: JournalEntry;
     dayNum: number;
     preview: PreviewDocumentState;
   } | null>(null);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
+  const [batchBusy, setBatchBusy] = useState<string | null>(null);
+  const [batchProgress, setBatchProgress] = useState<string>("");
   const [rowSetupOpen, setRowSetupOpen] = useState(false);
-  const [rowDrivePending, setRowDrivePending] = useState<{
-    entry: JournalEntry;
-    dayNum: number;
-    format: "docx" | "pdf";
-  } | null>(null);
+  const [drivePending, setDrivePending] = useState<
+    | {
+        kind: "single";
+        entry: JournalEntry;
+        dayNum: number;
+        format: "docx" | "pdf";
+      }
+    | { kind: "batch"; format: "docx" | "pdf" }
+    | null
+  >(null);
 
   const sortedChronological = useMemo(
     () => [...items].sort((a, b) => a.date.localeCompare(b.date)),
@@ -801,18 +810,45 @@ export function AdminJournalsTab({
     [sortedChronological]
   );
 
-  const activeTargetId =
-    selectedDayId === "all" || sortedChronological.some((j) => j.id === selectedDayId)
-      ? selectedDayId
-      : sortedChronological[sortedChronological.length - 1]?.id ?? "all";
+  const selectedIdSet = useMemo(
+    () =>
+      new Set(
+        selectedJournalIds.filter((id) => items.some((entry) => entry.id === id))
+      ),
+    [selectedJournalIds, items]
+  );
 
-  const selectedSingleEntry =
-    activeTargetId !== "all"
-      ? sortedChronological.find((j) => j.id === activeTargetId) ?? null
-      : null;
+  const selectedEntriesOrdered = useMemo(
+    () => sortedChronological.filter((j) => selectedIdSet.has(j.id)),
+    [sortedChronological, selectedIdSet]
+  );
+
+  const selectedSingleEntry = useMemo(() => {
+    if (sortedChronological.length === 0) return null;
+    return (
+      sortedChronological.find((j) => j.id === selectedDayId) ??
+      sortedChronological[sortedChronological.length - 1]
+    );
+  }, [sortedChronological, selectedDayId]);
+
   const selectedDayNum = selectedSingleEntry
     ? dayNumberById.get(selectedSingleEntry.id) ?? 1
     : 1;
+
+  function toggleSelectJournal(id: string) {
+    setSelectedJournalIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function toggleSelectAll() {
+    if (items.length === 0) return;
+    if (selectedIdSet.size === items.length) {
+      setSelectedJournalIds([]);
+    } else {
+      setSelectedJournalIds(sortedChronological.map((j) => j.id));
+    }
+  }
 
   async function handleRowSingleExport(
     entry: JournalEntry,
@@ -843,7 +879,7 @@ export function AdminJournalsTab({
           },
         });
       } else if (mode === "drive") {
-        setRowDrivePending(null);
+        setDrivePending(null);
         onNotify(
           `HARI KE-${dayNum} tersimpan ke Google Drive (${pickedTarget?.folderPath || res.folderPath || res.folderName || "HARIAN"}).`
         );
@@ -854,12 +890,69 @@ export function AdminJournalsTab({
       const msg =
         err instanceof Error ? err.message : "Gagal memproses dokumen harian.";
       if (msg.includes("Hubungkan Simpan ke Drive")) {
-        setRowDrivePending(null);
+        setDrivePending(null);
         setRowSetupOpen(true);
       }
       onNotify(msg, "err");
     } finally {
       setRowBusy(null);
+    }
+  }
+
+  async function handleBatchSeparateExport(
+    format: "docx" | "pdf",
+    mode: "download" | "drive",
+    pickedTarget?: DriveSaveTarget
+  ) {
+    if (selectedEntriesOrdered.length === 0) return;
+    setBatchBusy(`${format}-${mode}`);
+    try {
+      const total = selectedEntriesOrdered.length;
+      for (let i = 0; i < total; i += 1) {
+        const entry = selectedEntriesOrdered[i];
+        const dayNum = dayNumberById.get(entry.id) ?? i + 1;
+        setBatchProgress(`${i + 1}/${total}`);
+        const delivery =
+          mode === "drive" && pickedTarget?.folderId
+            ? { mode: "drive" as const, folderIdOverride: pickedTarget.folderId }
+            : ("download" as const);
+        if (format === "pdf") {
+          await exportSingleDailyLogbookPdf(settings, entry, dayNum, delivery);
+        } else {
+          await exportSingleDailyLogbookDocx(settings, entry, dayNum, delivery);
+        }
+        if (mode === "download" && i < total - 1) {
+          await new Promise((r) => setTimeout(r, 320));
+        }
+      }
+
+      const tags = selectedEntriesOrdered
+        .map((e) => `H-${dayNumberById.get(e.id) ?? 1}`)
+        .join(", ");
+
+      if (mode === "drive") {
+        setDrivePending(null);
+        onNotify(
+          `${total} file terpisah (${tags}) tersimpan ke Google Drive (${pickedTarget?.folderPath || "HARIAN"}).`
+        );
+      } else {
+        onNotify(
+          `${total} file ${format.toUpperCase()} terpisah (${tags}) berhasil diunduh.`
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Gagal mengekspor dokumen harian terpilih.";
+      if (msg.includes("Hubungkan Simpan ke Drive")) {
+        setDrivePending(null);
+        setRowSetupOpen(true);
+      }
+      onNotify(msg, "err");
+    } finally {
+      setBatchBusy(null);
+      setBatchProgress("");
     }
   }
 
@@ -917,93 +1010,74 @@ export function AdminJournalsTab({
             Jurnal &amp; Logbook Harian ({items.length})
           </h2>
           <p className="text-sm text-ink-muted">
-            Ekspor per hari (HARI KE-1, KE-2, ...) sesuai format Google Drive
-            atau rekap gabungan semua hari (.docx &amp; .pdf).
+            Ekspor satuan (HARI KE-1, KE-2, ...) atau centang beberapa hari di
+            bawah untuk digenerate menjadi file terpisah (.docx &amp; .pdf).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {sortedChronological.length > 0 ? (
-            <select
-              value={activeTargetId}
-              onChange={(e) => setSelectedDayId(e.target.value)}
-              aria-label="Pilih hari logbook untuk diekspor"
-              className="h-10 max-w-[240px] rounded-xl border border-line bg-surface px-3 text-xs font-medium text-ink"
-            >
-              {sortedChronological.map((j, idx) => (
-                <option key={j.id} value={j.id}>
-                  HARI KE-{idx + 1} · {j.date}
-                </option>
-              ))}
-              <option value="all">Rekap Gabungan Semua Hari</option>
-            </select>
-          ) : null}
+          {sortedChronological.length > 0 && selectedSingleEntry ? (
+            <>
+              <select
+                value={selectedSingleEntry.id}
+                onChange={(e) => setSelectedDayId(e.target.value)}
+                aria-label="Pilih satu hari logbook untuk pratinjau cepat"
+                className="h-10 max-w-[240px] rounded-xl border border-line bg-surface px-3 text-xs font-medium text-ink"
+              >
+                {sortedChronological.map((j, idx) => (
+                  <option key={j.id} value={j.id}>
+                    HARI KE-{idx + 1} · {j.date}
+                  </option>
+                ))}
+              </select>
 
-          <DocumentExportBar
-            prefix={selectedSingleEntry ? `HARI KE-${selectedDayNum}` : "Rekap"}
-            previewTitle={
-              selectedSingleEntry
-                ? `Kegiatan Harian — HARI KE-${selectedDayNum} (${selectedSingleEntry.date})`
-                : "Rekap Kegiatan Harian Kelompok"
-            }
-            defaultFolderKey="harian"
-            onPreviewPdf={() =>
-              selectedSingleEntry
-                ? exportSingleDailyLogbookPdf(
+              <DocumentExportBar
+                prefix={`HARI KE-${selectedDayNum}`}
+                previewTitle={`Kegiatan Harian — HARI KE-${selectedDayNum} (${selectedSingleEntry.date})`}
+                defaultFolderKey="harian"
+                onPreviewPdf={() =>
+                  exportSingleDailyLogbookPdf(
                     settings,
                     selectedSingleEntry,
                     selectedDayNum,
                     "preview"
                   )
-                : exportDailyLogbookPdf(settings, items, "preview")
-            }
-            onDownloadDocx={() =>
-              selectedSingleEntry
-                ? exportSingleDailyLogbookDocx(
+                }
+                onDownloadDocx={() =>
+                  exportSingleDailyLogbookDocx(
                     settings,
                     selectedSingleEntry,
                     selectedDayNum,
                     "download"
                   )
-                : exportDailyLogbookDocx(settings, items, "download")
-            }
-            onDownloadPdf={() =>
-              selectedSingleEntry
-                ? exportSingleDailyLogbookPdf(
+                }
+                onDownloadPdf={() =>
+                  exportSingleDailyLogbookPdf(
                     settings,
                     selectedSingleEntry,
                     selectedDayNum,
                     "download"
                   )
-                : exportDailyLogbookPdf(settings, items, "download")
-            }
-            onDriveDocx={(folderIdOverride) =>
-              selectedSingleEntry
-                ? exportSingleDailyLogbookDocx(
+                }
+                onDriveDocx={(folderIdOverride) =>
+                  exportSingleDailyLogbookDocx(
                     settings,
                     selectedSingleEntry,
                     selectedDayNum,
                     { mode: "drive", folderIdOverride }
                   )
-                : exportDailyLogbookDocx(settings, items, {
-                    mode: "drive",
-                    folderIdOverride,
-                  })
-            }
-            onDrivePdf={(folderIdOverride) =>
-              selectedSingleEntry
-                ? exportSingleDailyLogbookPdf(
+                }
+                onDrivePdf={(folderIdOverride) =>
+                  exportSingleDailyLogbookPdf(
                     settings,
                     selectedSingleEntry,
                     selectedDayNum,
                     { mode: "drive", folderIdOverride }
                   )
-                : exportDailyLogbookPdf(settings, items, {
-                    mode: "drive",
-                    folderIdOverride,
-                  })
-            }
-            onNotify={onNotify}
-          />
+                }
+                onNotify={onNotify}
+              />
+            </>
+          ) : null}
           <button
             type="button"
             onClick={() =>
@@ -1169,82 +1243,194 @@ export function AdminJournalsTab({
           Belum ada jurnal harian. Klik &ldquo;Tulis jurnal baru&rdquo; untuk menambahkan.
         </div>
       ) : (
-      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-        {items.map((item) => {
-          const loc = parseLocation(item.location);
-          const photos = parseJournalImages(item.coverImage);
-          const dayNum = dayNumberById.get(item.id) ?? 1;
-          return (
-            <div
-              key={item.id}
-              className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                {photos.length > 0 ? (
-                  <div className="relative h-12 w-16 shrink-0 overflow-hidden rounded-lg ring-1 ring-line">
-                    <img
-                      src={photos[0]}
-                      alt={item.title}
-                      className="h-full w-full object-cover"
-                    />
-                    {photos.length > 1 ? (
-                      <span className="font-mono-num absolute right-1 bottom-1 rounded bg-ink/75 px-1 text-[9px] font-semibold text-paper">
-                        {photos.length}
-                      </span>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-line-strong bg-paper/60 text-[10px] text-ink-muted">
-                    Tanpa foto
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs text-ink-muted">
-                    <span className="font-mono-num font-semibold text-maroon">
-                      Hari ke-{dayNum}
-                    </span>{" "}
-                    &middot; {item.date} &mdash; {loc.label || "Lokasi belum diisi"} &mdash;{" "}
-                    {item.category}
-                    {photos.length > 1 ? ` · ${photos.length} foto` : ""}
-                    {loc.mapUrl ? " · Maps tertaut" : ""}
-                  </p>
-                  <p className="mt-0.5 truncate font-semibold text-ink">
-                    {item.title}
-                  </p>
+        <div className="space-y-3">
+          {/* Batch Multi-Select Separate File Export Bar */}
+          <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-paper/75 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
+                <input
+                  type="checkbox"
+                  checked={items.length > 0 && selectedIdSet.size === items.length}
+                  onChange={toggleSelectAll}
+                  className="h-4 w-4 cursor-pointer accent-maroon"
+                />
+                <span>Pilih Semua ({items.length})</span>
+              </label>
+
+              {selectedEntriesOrdered.length > 0 ? (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="rounded-full bg-maroon-tint px-2.5 py-0.5 font-semibold text-maroon">
+                    {selectedEntriesOrdered.length} hari dipilih (file terpisah)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedJournalIds([])}
+                    className="cursor-pointer font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+                  >
+                    Kosongkan
+                  </button>
                 </div>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={rowBusy !== null}
-                  onClick={() =>
-                    void handleRowSingleExport(item, dayNum, "pdf", "preview")
-                  }
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-maroon/25 bg-paper px-2.5 text-xs font-semibold text-maroon hover:bg-maroon-tint disabled:opacity-60"
-                >
-                  <Eye size={14} />
-                  <span>Preview H-{dayNum}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing(item)}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium hover:border-maroon hover:text-maroon"
-                >
-                  <PencilSimple size={14} />
-                  <span>Edit</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(item)}
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
-                >
-                  <Trash size={14} />
-                </button>
-              </div>
+              ) : (
+                <span className="text-xs text-ink-muted">
+                  Centang hari yang ingin digenerate menjadi file masing-masing.
+                </span>
+              )}
             </div>
-          );
-        })}
-      </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={selectedEntriesOrdered.length === 0 || batchBusy !== null}
+                onClick={() => void handleBatchSeparateExport("docx", "download")}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-maroon/30 bg-surface px-2.5 text-xs font-semibold text-maroon transition-colors hover:bg-maroon-tint disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <FileDoc size={15} weight="bold" />
+                <span>
+                  {batchBusy === "docx-download"
+                    ? `Unduh ${batchProgress}...`
+                    : selectedEntriesOrdered.length > 0
+                      ? `Unduh ${selectedEntriesOrdered.length} .docx`
+                      : ".docx Terpisah"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={selectedEntriesOrdered.length === 0 || batchBusy !== null}
+                onClick={() => void handleBatchSeparateExport("pdf", "download")}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-maroon/30 bg-surface px-2.5 text-xs font-semibold text-maroon transition-colors hover:bg-maroon-tint disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <FilePdf size={15} weight="bold" />
+                <span>
+                  {batchBusy === "pdf-download"
+                    ? `Unduh ${batchProgress}...`
+                    : selectedEntriesOrdered.length > 0
+                      ? `Unduh ${selectedEntriesOrdered.length} .pdf`
+                      : ".pdf Terpisah"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={selectedEntriesOrdered.length === 0 || batchBusy !== null}
+                onClick={() => setDrivePending({ kind: "batch", format: "docx" })}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-sage/35 bg-sage-tint/60 px-2.5 text-xs font-semibold text-sage-deep transition-colors hover:bg-sage-tint disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <CloudArrowUp size={15} weight="bold" />
+                <span>
+                  {batchBusy === "docx-drive"
+                    ? `Kirim ${batchProgress}...`
+                    : selectedEntriesOrdered.length > 0
+                      ? `${selectedEntriesOrdered.length} .docx Drive`
+                      : "Drive .docx"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={selectedEntriesOrdered.length === 0 || batchBusy !== null}
+                onClick={() => setDrivePending({ kind: "batch", format: "pdf" })}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-maroon px-2.5 text-xs font-semibold text-paper transition-colors hover:bg-maroon-soft disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <CloudArrowUp size={15} weight="bold" />
+                <span>
+                  {batchBusy === "pdf-drive"
+                    ? `Kirim ${batchProgress}...`
+                    : selectedEntriesOrdered.length > 0
+                      ? `${selectedEntriesOrdered.length} .pdf Drive`
+                      : "Drive .pdf"}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+            {items.map((item) => {
+              const loc = parseLocation(item.location);
+              const photos = parseJournalImages(item.coverImage);
+              const dayNum = dayNumberById.get(item.id) ?? 1;
+              const isSelected = selectedIdSet.has(item.id);
+              return (
+                <div
+                  key={item.id}
+                  className={`flex flex-col gap-3 p-4 transition-colors sm:flex-row sm:items-center sm:justify-between ${
+                    isSelected ? "bg-maroon-tint/25" : ""
+                  }`}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelectJournal(item.id)}
+                      aria-label={`Pilih Hari ke-${dayNum}: ${item.title}`}
+                      className="h-4 w-4 shrink-0 cursor-pointer accent-maroon"
+                    />
+                    {photos.length > 0 ? (
+                      <div className="relative h-12 w-16 shrink-0 overflow-hidden rounded-lg ring-1 ring-line">
+                        <img
+                          src={photos[0]}
+                          alt={item.title}
+                          className="h-full w-full object-cover"
+                        />
+                        {photos.length > 1 ? (
+                          <span className="font-mono-num absolute right-1 bottom-1 rounded bg-ink/75 px-1 text-[9px] font-semibold text-paper">
+                            {photos.length}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-line-strong bg-paper/60 text-[10px] text-ink-muted">
+                        Tanpa foto
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-ink-muted">
+                        <span className="font-mono-num font-semibold text-maroon">
+                          Hari ke-{dayNum}
+                        </span>{" "}
+                        &middot; {item.date} &mdash; {loc.label || "Lokasi belum diisi"} &mdash;{" "}
+                        {item.category}
+                        {photos.length > 1 ? ` · ${photos.length} foto` : ""}
+                        {loc.mapUrl ? " · Maps tertaut" : ""}
+                      </p>
+                      <p className="mt-0.5 truncate font-semibold text-ink">
+                        {item.title}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={rowBusy !== null}
+                      onClick={() =>
+                        void handleRowSingleExport(item, dayNum, "pdf", "preview")
+                      }
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-maroon/25 bg-paper px-2.5 text-xs font-semibold text-maroon hover:bg-maroon-tint disabled:opacity-60"
+                    >
+                      <Eye size={14} />
+                      <span>Preview H-{dayNum}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditing(item)}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line px-2.5 text-xs font-medium hover:border-maroon hover:text-maroon"
+                    >
+                      <PencilSimple size={14} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(item)}
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-muted hover:text-red-700"
+                    >
+                      <Trash size={14} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       <PdfPreviewModal
@@ -1275,7 +1461,8 @@ export function AdminJournalsTab({
         onDriveDocx={
           rowPreview
             ? () =>
-                setRowDrivePending({
+                setDrivePending({
+                  kind: "single",
                   entry: rowPreview.entry,
                   dayNum: rowPreview.dayNum,
                   format: "docx",
@@ -1285,7 +1472,8 @@ export function AdminJournalsTab({
         onDrivePdf={
           rowPreview
             ? () =>
-                setRowDrivePending({
+                setDrivePending({
+                  kind: "single",
                   entry: rowPreview.entry,
                   dayNum: rowPreview.dayNum,
                   format: "pdf",
@@ -1296,25 +1484,38 @@ export function AdminJournalsTab({
       />
 
       <DriveSaveTargetModal
-        open={rowDrivePending !== null}
+        open={drivePending !== null}
         fileLabel={
-          rowDrivePending
-            ? `HARI KE-${rowDrivePending.dayNum}.${rowDrivePending.format}`
-            : ""
+          drivePending?.kind === "single"
+            ? `HARI KE-${drivePending.dayNum}.${drivePending.format}`
+            : drivePending?.kind === "batch"
+              ? `${selectedEntriesOrdered.length} file harian terpisah (.${drivePending.format})`
+              : ""
         }
         defaultFolderKey="harian"
-        onClose={() => !rowBusy && setRowDrivePending(null)}
+        onClose={() => !rowBusy && !batchBusy && setDrivePending(null)}
         onConfirm={(target) => {
-          if (!rowDrivePending) return;
-          void handleRowSingleExport(
-            rowDrivePending.entry,
-            rowDrivePending.dayNum,
-            rowDrivePending.format,
-            "drive",
-            target
-          );
+          if (!drivePending) return;
+          if (drivePending.kind === "single") {
+            void handleRowSingleExport(
+              drivePending.entry,
+              drivePending.dayNum,
+              drivePending.format,
+              "drive",
+              target
+            );
+          } else {
+            void handleBatchSeparateExport(
+              drivePending.format,
+              "drive",
+              target
+            );
+          }
         }}
-        busy={Boolean(rowBusy && rowBusy.endsWith("-drive"))}
+        busy={Boolean(
+          (rowBusy && rowBusy.endsWith("-drive")) ||
+            (batchBusy && batchBusy.endsWith("-drive"))
+        )}
       />
 
       <DriveSetupModal

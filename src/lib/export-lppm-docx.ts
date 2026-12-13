@@ -423,44 +423,20 @@ export async function exportWeeklyReportDocx(
             width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
             columnWidths: sigWidths,
             layout: TableLayoutType.FIXED,
+            borders: INVISIBLE_TABLE_BORDERS,
             rows: [
               new TableRow({
                 cantSplit: true,
                 children: [
                   new TableCell({
                     width: { size: sigWidths[0], type: WidthType.DXA },
-                    borders: THIN_BORDER,
-                    margins: { top: 90, bottom: 90, left: 100, right: 100 },
+                    borders: NO_BORDER,
                     children: [
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
-                        spacing: { after: 0 },
-                        children: [tRun("Dosen Pembimbing")],
+                        spacing: { after: 680 },
+                        children: [tRun("Dosen Pembimbing,")],
                       }),
-                    ],
-                  }),
-                  new TableCell({
-                    width: { size: sigWidths[1], type: WidthType.DXA },
-                    borders: THIN_BORDER,
-                    margins: { top: 90, bottom: 90, left: 100, right: 100 },
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 0 },
-                        children: [tRun("Koordinator Desa")],
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-              new TableRow({
-                cantSplit: true,
-                children: [
-                  new TableCell({
-                    width: { size: sigWidths[0], type: WidthType.DXA },
-                    borders: THIN_BORDER,
-                    margins: { top: 880, bottom: 120, left: 100, right: 100 },
-                    children: [
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 20 },
@@ -479,9 +455,13 @@ export async function exportWeeklyReportDocx(
                   }),
                   new TableCell({
                     width: { size: sigWidths[1], type: WidthType.DXA },
-                    borders: THIN_BORDER,
-                    margins: { top: 880, bottom: 120, left: 100, right: 100 },
+                    borders: NO_BORDER,
                     children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 680 },
+                        children: [tRun("Koordinator Desa,")],
+                      }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 20 },

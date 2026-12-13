@@ -374,62 +374,23 @@ export async function exportWeeklyReportPdf(
     afterGap: 6,
   });
 
-  const halfW = ctx.contentWidth / 2;
   const dplName = settings.dplShortName || settings.dplName;
 
-  runAutoTable(ctx, {
-    startY: y,
-    body: [
-      [
-        {
-          content: "Dosen Pembimbing",
-          styles: { halign: "center", valign: "middle", minCellHeight: 24 },
-        },
-        {
-          content: "Koordinator Desa",
-          styles: { halign: "center", valign: "middle", minCellHeight: 24 },
-        },
-      ],
-      [
-        {
-          content: "",
-          styles: { minCellHeight: 82 },
-        },
-        {
-          content: "",
-          styles: { minCellHeight: 82 },
-        },
-      ],
-    ],
-    theme: "grid",
-    rowPageBreak: "avoid",
-    columnStyles: {
-      0: { cellWidth: halfW },
-      1: { cellWidth: ctx.contentWidth - halfW },
+  drawTwoColumnSignaturePdf(
+    ctx,
+    {
+      roleLines: ["Dosen Pembimbing,"],
+      name: dplName,
+      idLine: `NIP. ${settings.dplNip}`,
     },
-    didDrawCell(data) {
-      if (data.section === "body" && data.row.index === 1) {
-        const cx = data.cell.x + data.cell.width / 2;
-        const nameY = data.cell.y + data.cell.height - 25;
-        const idY = nameY + 14;
-        ctx.doc.setFont(PDF_FONT, "bold");
-        ctx.doc.setFontSize(12);
-        if (data.column.index === 0) {
-          ctx.doc.text(dplName, cx, nameY, { align: "center" });
-          ctx.doc.setFont(PDF_FONT, "normal");
-          ctx.doc.text(`NIP. ${settings.dplNip}`, cx, idY, {
-            align: "center",
-          });
-        } else {
-          ctx.doc.text(settings.kordesName, cx, nameY, { align: "center" });
-          ctx.doc.setFont(PDF_FONT, "normal");
-          ctx.doc.text(`NPM. ${settings.kordesNpm}`, cx, idY, {
-            align: "center",
-          });
-        }
-      }
+    {
+      roleLines: ["Koordinator Desa,"],
+      name: settings.kordesName,
+      idLine: `NPM. ${settings.kordesNpm}`,
     },
-  });
+    y,
+    { align: "center", gapPt: 48 }
+  );
 
   return deliverPdf(ctx.doc, filename, { mode, folderKey: "mingguan" });
 }
