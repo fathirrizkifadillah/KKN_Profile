@@ -9,6 +9,10 @@ import {
   uploadBase64ToDrive,
 } from "@/lib/docx-shared";
 import type { DriveFolderKey } from "@/lib/drive-folders";
+import {
+  type InlineBoldSegment,
+  parseInlineBoldSegments,
+} from "@/lib/rich-text";
 import type { SiteSettings } from "@/types/kkn";
 
 export const PDF_FONT = "times";
@@ -310,6 +314,193 @@ export function drawHeadingPdf(
   return y + afterGap;
 }
 
+export type RichCluster = InlineBoldSegment[];
+
+export interface WrappedRichLine {
+  clusters: RichCluster[];
+  clusterWidths: number[];
+  wordsWidth: number;
+  indentPt: number;
+  availW: number;
+  spaceW: number;
+}
+
+function tokenizeRichClusters(
+  text: string,
+  baseBold: boolean
+): RichCluster[] {
+  const segments = parseInlineBoldSegments(text || "");
+  const clusters: RichCluster[] = [];
+  let current: RichCluster = [];
+
+  for (const seg of segments) {
+    const parts = seg.text.split(/(\s+)/);
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) {
+        if (current.length > 0) {
+          clusters.push(current);
+          current = [];
+        }
+      } else {
+        current.push({ text: part, bold: Boolean(baseBold || seg.bold) });
+      }
+    }
+  }
+
+  if (current.length > 0) {
+    clusters.push(current);
+  }
+  return clusters;
+}
+
+export function layoutRichLinesPdf(
+  doc: jsPDF,
+  text: string,
+  opts: {
+    size?: number;
+    maxWidth: number;
+    firstLineIndentPt?: number;
+    bold?: boolean;
+    italic?: boolean;
+  }
+): WrappedRichLine[] {
+  const size = opts.size ?? PDF_FONT_SIZE_12;
+  const maxWidth = opts.maxWidth;
+  const firstIndent = Math.max(0, Math.min(maxWidth * 0.35, opts.firstLineIndentPt ?? 0));
+  const italic = Boolean(opts.italic);
+
+  doc.setFontSize(size);
+  doc.setFont(PDF_FONT, italic ? "italic" : "normal");
+  const spaceW = doc.getTextWidth(" ");
+
+  const measureCluster = (cluster: RichCluster): number => {
+    let w = 0;
+    for (const seg of cluster) {
+      const style =
+        seg.bold && italic
+          ? "bolditalic"
+          : seg.bold
+            ? "bold"
+            : italic
+              ? "italic"
+              : "normal";
+      doc.setFont(PDF_FONT, style);
+      w += doc.getTextWidth(seg.text);
+    }
+    return w;
+  };
+
+  const clusters = tokenizeRichClusters(text, Boolean(opts.bold));
+  if (clusters.length === 0) return [];
+
+  const lines: WrappedRichLine[] = [];
+  let lineClusters: RichCluster[] = [];
+  let lineClusterWidths: number[] = [];
+  let lineWordsW = 0;
+
+  const currentIndent = () => (lines.length === 0 ? firstIndent : 0);
+  const currentAvail = () => Math.max(40, maxWidth - currentIndent());
+
+  for (const cluster of clusters) {
+    const cw = measureCluster(cluster);
+    const availW = currentAvail();
+    const nextWidth =
+      lineClusters.length === 0
+        ? cw
+        : lineWordsW + lineClusters.length * spaceW + cw;
+
+    if (lineClusters.length > 0 && nextWidth > availW) {
+      lines.push({
+        clusters: lineClusters,
+        clusterWidths: lineClusterWidths,
+        wordsWidth: lineWordsW,
+        indentPt: currentIndent(),
+        availW,
+        spaceW,
+      });
+      lineClusters = [cluster];
+      lineClusterWidths = [cw];
+      lineWordsW = cw;
+    } else {
+      lineClusters.push(cluster);
+      lineClusterWidths.push(cw);
+      lineWordsW += cw;
+    }
+  }
+
+  if (lineClusters.length > 0) {
+    lines.push({
+      clusters: lineClusters,
+      clusterWidths: lineClusterWidths,
+      wordsWidth: lineWordsW,
+      indentPt: currentIndent(),
+      availW: currentAvail(),
+      spaceW,
+    });
+  }
+
+  doc.setFont(PDF_FONT, "normal");
+  return lines;
+}
+
+export function drawWrappedRichLineAt(
+  doc: jsPDF,
+  line: WrappedRichLine,
+  baseX: number,
+  y: number,
+  opts: {
+    pageWidth: number;
+    marginX: number;
+    size?: number;
+    align?: "left" | "center" | "right" | "justify";
+    isLastLine?: boolean;
+    italic?: boolean;
+  }
+) {
+  const size = opts.size ?? PDF_FONT_SIZE_12;
+  const align = opts.align ?? "left";
+  const italic = Boolean(opts.italic);
+  doc.setFontSize(size);
+  doc.setTextColor(0, 0, 0);
+
+  const n = line.clusters.length;
+  const naturalTotalW =
+    line.wordsWidth + Math.max(0, n - 1) * line.spaceW;
+
+  let cursorX = baseX + line.indentPt;
+  let gap = line.spaceW;
+
+  if (align === "justify" && !opts.isLastLine && n > 1) {
+    gap = Math.min(
+      line.spaceW * 3.5,
+      Math.max(line.spaceW, (line.availW - line.wordsWidth) / (n - 1))
+    );
+  } else if (align === "center") {
+    cursorX = opts.pageWidth / 2 - naturalTotalW / 2;
+  } else if (align === "right") {
+    cursorX = opts.pageWidth - opts.marginX - naturalTotalW;
+  }
+
+  for (let ci = 0; ci < n; ci += 1) {
+    const cluster = line.clusters[ci];
+    for (const seg of cluster) {
+      const style =
+        seg.bold && italic
+          ? "bolditalic"
+          : seg.bold
+            ? "bold"
+            : italic
+              ? "italic"
+              : "normal";
+      doc.setFont(PDF_FONT, style);
+      doc.text(seg.text, cursorX, y);
+      cursorX += doc.getTextWidth(seg.text);
+    }
+    if (ci < n - 1) cursorX += gap;
+  }
+}
+
 export function drawParagraphPdf(
   ctx: PdfPageContext,
   text: string,
@@ -323,53 +514,46 @@ export function drawParagraphPdf(
     afterGap?: number;
     maxWidth?: number;
     xOffset?: number;
+    firstLineIndentPt?: number;
   }
 ): number {
   const size = opts?.size ?? PDF_FONT_SIZE_12;
-  const lineHeight = opts?.lineHeight ?? Math.round(size * 1.28);
+  const lineHeight = opts?.lineHeight ?? Math.round(size * 1.25);
   const align = opts?.align ?? "left";
-  const afterGap = opts?.afterGap ?? 10;
+  const afterGap = opts?.afterGap ?? 6;
   const maxWidth = opts?.maxWidth ?? ctx.contentWidth;
   const xOffset = opts?.xOffset ?? 0;
-  const fontStyle =
-    opts?.bold && opts?.italic
-      ? "bolditalic"
-      : opts?.bold
-        ? "bold"
-        : opts?.italic
-          ? "italic"
-          : "normal";
 
   const { doc, marginX, pageWidth } = ctx;
-  doc.setFont(PDF_FONT, fontStyle);
-  doc.setFontSize(size);
-  doc.setTextColor(0, 0, 0);
+  const wrappedLines = layoutRichLinesPdf(doc, text || "", {
+    size,
+    maxWidth,
+    firstLineIndentPt: opts?.firstLineIndentPt,
+    bold: opts?.bold,
+    italic: opts?.italic,
+  });
 
-  const wrapped = doc.splitTextToSize(text || "", maxWidth) as string[];
+  if (wrappedLines.length === 0) {
+    return startY + afterGap;
+  }
+
   let y = ensurePdfSpace(
     ctx,
     startY,
-    Math.min(wrapped.length, 3) * lineHeight + 4
+    Math.min(wrappedLines.length, 2) * lineHeight + 2
   );
 
-  if (align === "justify" && wrapped.length > 1) {
-    // Draw justify per page cleanly without breaking justification inside a paragraph
-    const totalH = wrapped.length * lineHeight;
-    y = ensurePdfSpace(ctx, y, totalH);
-    doc.text(text, marginX + xOffset, y, { maxWidth, align: "justify" });
-    y += totalH;
-  } else {
-    const xPos =
-      align === "center"
-        ? pageWidth / 2
-        : align === "right"
-          ? pageWidth - marginX
-          : marginX + xOffset;
-    for (const line of wrapped) {
-      y = ensurePdfSpace(ctx, y, lineHeight);
-      doc.text(line, xPos, y, { align });
-      y += lineHeight;
-    }
+  for (let i = 0; i < wrappedLines.length; i += 1) {
+    y = ensurePdfSpace(ctx, y, lineHeight);
+    drawWrappedRichLineAt(doc, wrappedLines[i], marginX + xOffset, y, {
+      pageWidth,
+      marginX,
+      size,
+      align,
+      isLastLine: i === wrappedLines.length - 1,
+      italic: opts?.italic,
+    });
+    y += lineHeight;
   }
 
   doc.setFont(PDF_FONT, "normal");

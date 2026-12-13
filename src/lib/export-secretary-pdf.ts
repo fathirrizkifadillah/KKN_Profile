@@ -6,8 +6,8 @@ import {
   type DocxDeliveryResult,
   formatIndonesianDateLong,
   formatIndonesianWeekdayAndDate,
-  splitParagraphLines,
 } from "@/lib/docx-shared";
+import { parseRichParagraphs } from "@/lib/rich-text";
 import type {
   BeritaAcaraInput,
   DaftarHadirInput,
@@ -136,7 +136,9 @@ export async function exportBeritaAcaraPdf(
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
   const dateInfo = formatIndonesianWeekdayAndDate(input.date);
-  const descParagraphs = splitParagraphLines(input.description);
+  const descParagraphs = parseRichParagraphs(input.description, {
+    autoProseIndent: true,
+  });
 
   const safeTitle = (input.title || "Kegiatan")
     .trim()
@@ -173,11 +175,12 @@ export async function exportBeritaAcaraPdf(
     { labelWidth: 124, xOffset: 16, afterGap: 4 }
   );
 
-  for (const line of descParagraphs) {
-    y = drawParagraphPdf(ctx, line, y, {
+  for (const para of descParagraphs) {
+    y = drawParagraphPdf(ctx, para.text, y, {
       align: "justify",
       xOffset: 16,
       maxWidth: ctx.contentWidth - 16,
+      firstLineIndentPt: para.indentLevel * 27,
       afterGap: 6,
     });
   }
@@ -381,8 +384,12 @@ export async function exportSuratKeluarPdf(
     ? formatIndonesianWeekdayAndDate(input.eventDate)
     : null;
 
-  const openingLines = splitParagraphLines(input.openingBody);
-  const closingLines = splitParagraphLines(input.closingBody);
+  const openingLines = parseRichParagraphs(input.openingBody, {
+    autoProseIndent: true,
+  });
+  const closingLines = parseRichParagraphs(input.closingBody, {
+    autoProseIndent: true,
+  });
 
   const eventPairs: Array<[string, string]> = [];
   if (eventDateInfo?.full) eventPairs.push(["Hari, tanggal", eventDateInfo.full]);
@@ -429,9 +436,10 @@ export async function exportSuratKeluarPdf(
     afterGap: 12,
   });
 
-  for (const line of openingLines) {
-    y = drawParagraphPdf(ctx, line, y, {
+  for (const para of openingLines) {
+    y = drawParagraphPdf(ctx, para.text, y, {
       align: "justify",
+      firstLineIndentPt: para.indentLevel * 27,
       afterGap: 6,
     });
   }
@@ -446,8 +454,10 @@ export async function exportSuratKeluarPdf(
   }
 
   for (let i = 0; i < closingLines.length; i += 1) {
-    y = drawParagraphPdf(ctx, closingLines[i], y, {
+    const para = closingLines[i];
+    y = drawParagraphPdf(ctx, para.text, y, {
       align: "justify",
+      firstLineIndentPt: para.indentLevel * 27,
       afterGap: i === closingLines.length - 1 ? 14 : 6,
     });
   }

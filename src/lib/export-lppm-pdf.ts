@@ -20,13 +20,16 @@ import {
   drawMetaPairsPdf,
   drawParagraphPdf,
   drawTwoColumnSignaturePdf,
+  drawWrappedRichLineAt,
   ensurePdfSpace,
+  layoutRichLinesPdf,
   loadKopPdfLogos,
   PDF_FONT,
   type PdfKopLogos,
   type PdfPageContext,
   runAutoTable,
 } from "@/lib/pdf-shared";
+import { parseRichParagraphs } from "@/lib/rich-text";
 import {
   normalizeProkerStatus,
   PROGRAM_TIERS,
@@ -120,9 +123,13 @@ async function buildDailyLogbookPdf(
     ctx.doc.setFontSize(12);
     const titleLines = ctx.doc.splitTextToSize(entry.title, descMaxW) as string[];
     ctx.doc.setFont(PDF_FONT, "normal");
-    const cLines = splitParagraphLines(entry.content || entry.summary);
-    const bodyBlocks = cLines.map(
-      (p) => ctx.doc.splitTextToSize(p, descMaxW) as string[]
+    const parsedParas = parseRichParagraphs(entry.content || entry.summary);
+    const bodyBlocks = parsedParas.map((p) =>
+      layoutRichLinesPdf(ctx.doc, p.text, {
+        size: 12,
+        maxWidth: descMaxW,
+        firstLineIndentPt: p.indentLevel * 24,
+      })
     );
     const bodyLineCount = bodyBlocks.reduce((acc, b) => acc + b.length, 0);
     const computedH =
@@ -131,7 +138,7 @@ async function buildDailyLogbookPdf(
       titleLines.length * logLineH +
       2 +
       bodyLineCount * logLineH +
-      Math.max(0, bodyBlocks.length - 1) * 2 +
+      Math.max(0, bodyBlocks.length - 1) * 3 +
       10;
     const minCellHeight = singleDayMode
       ? Math.max(110, computedH)
@@ -205,11 +212,18 @@ async function buildDailyLogbookPdf(
         cy += 2;
         ctx.doc.setFont(PDF_FONT, "normal");
         for (let bi = 0; bi < m.bodyBlocks.length; bi += 1) {
-          for (const wLine of m.bodyBlocks[bi]) {
-            ctx.doc.text(wLine, x, cy);
+          const bLines = m.bodyBlocks[bi];
+          for (let li = 0; li < bLines.length; li += 1) {
+            drawWrappedRichLineAt(ctx.doc, bLines[li], x, cy, {
+              pageWidth: ctx.pageWidth,
+              marginX: ctx.marginX,
+              size: 12,
+              align: "left",
+              isLastLine: li === bLines.length - 1,
+            });
             cy += logLineH;
           }
-          if (bi < m.bodyBlocks.length - 1) cy += 2;
+          if (bi < m.bodyBlocks.length - 1) cy += 3;
         }
       }
 
@@ -324,12 +338,13 @@ export async function exportWeeklyReportPdf(
 
   const drawSection = (title: string, body: string) => {
     y = drawParagraphPdf(ctx, title, y, { bold: true, afterGap: 4 });
-    const lines = splitParagraphLines(body || "Belum ada");
-    for (const line of lines) {
-      y = drawParagraphPdf(ctx, line, y, {
+    const paras = parseRichParagraphs(body || "Belum ada");
+    for (const para of paras) {
+      y = drawParagraphPdf(ctx, para.text, y, {
         align: "justify",
         xOffset: 18,
         maxWidth: ctx.contentWidth - 18,
+        firstLineIndentPt: para.indentLevel * 27,
         afterGap: 4,
       });
     }

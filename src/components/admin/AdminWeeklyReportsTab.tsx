@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FloppyDisk } from "@phosphor-icons/react";
 import { DocumentExportBar } from "@/components/admin/DocxDriveButton";
+import { RichTextareaField } from "@/components/admin/RichTextareaField";
 import { exportWeeklyReportDocx } from "@/lib/export-lppm-docx";
 import { exportWeeklyReportPdf } from "@/lib/export-lppm-pdf";
 import type { SiteSettings, WeeklyReport } from "@/types/kkn";
@@ -186,51 +187,38 @@ export function AdminWeeklyReportsTab({
           </select>
         </div>
 
-        <div className="space-y-1.5 md:col-span-3">
-          <label className="block text-xs font-semibold text-ink">
-            1. Program KKN yang telah dilaksanakan
-          </label>
-          <textarea
-            rows={4}
-            value={form.programsExecuted}
-            onChange={(e) =>
-              setForm({ ...form, programsExecuted: e.target.value })
-            }
-            placeholder="Tuliskan daftar program yang telah berjalan pada minggu ini..."
-            className="w-full rounded-xl border border-line bg-surface p-3 text-sm"
-          />
-        </div>
+        <RichTextareaField
+          label="A. Program KKN yang telah dilaksanakan"
+          rows={4}
+          value={form.programsExecuted}
+          onChange={(nextVal) =>
+            setForm({ ...form, programsExecuted: nextVal })
+          }
+          placeholder="Tuliskan daftar program yang telah berjalan pada minggu ini..."
+          className="md:col-span-3"
+        />
 
-        <div className="space-y-1.5 md:col-span-3">
-          <label className="block text-xs font-semibold text-ink">
-            2. Tingkat pencapaian pelaksanaan program KKN
-          </label>
-          <textarea
-            rows={4}
-            value={form.achievementLevel}
-            onChange={(e) =>
-              setForm({ ...form, achievementLevel: e.target.value })
-            }
-            placeholder="Tuliskan persentase capaian atau hasil konkret yang telah tercapai..."
-            className="w-full rounded-xl border border-line bg-surface p-3 text-sm"
-          />
-        </div>
+        <RichTextareaField
+          label="B. Tingkat pencapaian pelaksanaan program KKN"
+          rows={4}
+          value={form.achievementLevel}
+          onChange={(nextVal) =>
+            setForm({ ...form, achievementLevel: nextVal })
+          }
+          placeholder="Tuliskan persentase capaian atau hasil konkret yang telah tercapai..."
+          className="md:col-span-3"
+        />
 
-        <div className="space-y-1.5 md:col-span-3">
-          <label className="block text-xs font-semibold text-ink">
-            3. Kendala dalam pelaksanaan program dan upaya pemecahan masalah
-            (problem solving)
-          </label>
-          <textarea
-            rows={4}
-            value={form.obstaclesAndSolutions}
-            onChange={(e) =>
-              setForm({ ...form, obstaclesAndSolutions: e.target.value })
-            }
-            placeholder="Tuliskan kendala di lapangan beserta solusi yang dilakukan tim..."
-            className="w-full rounded-xl border border-line bg-surface p-3 text-sm"
-          />
-        </div>
+        <RichTextareaField
+          label="C. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving)"
+          rows={4}
+          value={form.obstaclesAndSolutions}
+          onChange={(nextVal) =>
+            setForm({ ...form, obstaclesAndSolutions: nextVal })
+          }
+          placeholder="Tuliskan kendala di lapangan beserta solusi yang dilakukan tim..."
+          className="md:col-span-3"
+        />
       </div>
 
       <div className="rounded-xl border border-line bg-paper/70 p-4 text-xs text-ink-muted">

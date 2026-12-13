@@ -34,8 +34,10 @@ import {
   splitParagraphLines,
   THIN_BORDER,
   tRun,
+  tRunsFromInline,
 } from "@/lib/docx-shared";
 import { parseLocation } from "@/lib/location";
+import { parseRichParagraphs } from "@/lib/rich-text";
 import {
   normalizeProkerStatus,
   PROGRAM_TIERS,
@@ -92,7 +94,7 @@ async function buildDailyLogbookDocument(
   const bodyRows: TableRow[] =
     entries.length > 0
       ? entries.map((entry) => {
-          const contentLines = splitParagraphLines(
+          const contentLines = parseRichParagraphs(
             entry.content || entry.summary
           );
           return new TableRow({
@@ -124,14 +126,18 @@ async function buildDailyLogbookDocument(
                     children: [tRun(entry.title, { bold: true })],
                   }),
                   ...contentLines.map(
-                    (line, lIdx) =>
+                    (para, lIdx) =>
                       new Paragraph({
                         alignment: AlignmentType.BOTH,
+                        indent:
+                          para.indentLevel > 0
+                            ? { firstLine: para.indentLevel * 540 }
+                            : undefined,
                         spacing: {
                           after: lIdx < contentLines.length - 1 ? 60 : 0,
                           line: 240,
                         },
-                        children: [tRun(line)],
+                        children: tRunsFromInline(para.text),
                       })
                   ),
                 ],
@@ -324,19 +330,24 @@ export async function exportWeeklyReportDocx(
   const { logoUnsil, logoKkn } = await loadKopLogos();
 
   function sectionParagraphs(title: string, body: string): Paragraph[] {
-    const lines = splitParagraphLines(body || "Belum ada");
+    const paras = parseRichParagraphs(body || "Belum ada");
     return [
       new Paragraph({
         spacing: { before: 200, after: 80 },
         children: [tRun(title, { bold: true })],
       }),
-      ...lines.map(
-        (line) =>
+      ...paras.map(
+        (para) =>
           new Paragraph({
             alignment: AlignmentType.BOTH,
-            indent: { left: 360 },
+            indent: {
+              left: 360,
+              ...(para.indentLevel > 0
+                ? { firstLine: para.indentLevel * 540 }
+                : {}),
+            },
             spacing: { after: 60, line: 240 },
-            children: [tRun(line)],
+            children: tRunsFromInline(para.text),
           })
       ),
     ];

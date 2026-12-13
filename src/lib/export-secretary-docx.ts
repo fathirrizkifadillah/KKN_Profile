@@ -28,7 +28,9 @@ import {
   splitParagraphLines,
   THIN_BORDER,
   tRun,
+  tRunsFromInline,
 } from "@/lib/docx-shared";
+import { parseRichParagraphs } from "@/lib/rich-text";
 import type { SiteSettings } from "@/types/kkn";
 
 export interface SuratIzinInput {
@@ -116,7 +118,7 @@ export async function exportSuratIzinDocx(
           new Paragraph({
             alignment: AlignmentType.BOTH,
             spacing: { before: 180, after: 360, line: 276 },
-            children: [tRun(bodyStatement)],
+            children: tRunsFromInline(bodyStatement),
           }),
           new Table({
             width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
@@ -214,7 +216,9 @@ export async function exportBeritaAcaraDocx(
   const { logoUnsil, logoKkn } = await loadKopLogos();
   const dateInfo = formatIndonesianWeekdayAndDate(input.date);
   const sigWidths = [4363, 300, 4363];
-  const descParagraphs = splitParagraphLines(input.description);
+  const descParagraphs = parseRichParagraphs(input.description, {
+    autoProseIndent: true,
+  });
 
   const safeTitle = (input.title || "Kegiatan")
     .trim()
@@ -262,12 +266,17 @@ export async function exportBeritaAcaraDocx(
           ),
           new Paragraph({ spacing: { before: 60, after: 0 }, children: [] }),
           ...descParagraphs.map(
-            (line) =>
+            (para) =>
               new Paragraph({
                 alignment: AlignmentType.BOTH,
-                indent: { left: 320 },
+                indent: {
+                  left: 320,
+                  ...(para.indentLevel > 0
+                    ? { firstLine: para.indentLevel * 540 }
+                    : {}),
+                },
                 spacing: { after: 120, line: 276 },
-                children: [tRun(line)],
+                children: tRunsFromInline(para.text),
               })
           ),
           new Paragraph({ spacing: { before: 180, after: 0 }, children: [] }),
@@ -731,8 +740,12 @@ export async function exportSuratKeluarDocx(
     : null;
 
   const sigWidths = [4363, 300, 4363];
-  const openingLines = splitParagraphLines(input.openingBody);
-  const closingLines = splitParagraphLines(input.closingBody);
+  const openingLines = parseRichParagraphs(input.openingBody, {
+    autoProseIndent: true,
+  });
+  const closingLines = parseRichParagraphs(input.closingBody, {
+    autoProseIndent: true,
+  });
 
   const eventPairs: [string, string][] = [];
   if (eventDateInfo?.full) eventPairs.push(["Hari, tanggal", eventDateInfo.full]);
@@ -790,11 +803,15 @@ export async function exportSuratKeluarDocx(
             children: [tRun(input.recipientPlace.trim() || "Di Tempat")],
           }),
           ...openingLines.map(
-            (line) =>
+            (para) =>
               new Paragraph({
                 alignment: AlignmentType.BOTH,
+                indent:
+                  para.indentLevel > 0
+                    ? { firstLine: para.indentLevel * 540 }
+                    : undefined,
                 spacing: { after: 140, line: 276 },
-                children: [tRun(line)],
+                children: tRunsFromInline(para.text),
               })
           ),
           ...(eventPairs.length > 0
@@ -807,11 +824,15 @@ export async function exportSuratKeluarDocx(
               ]
             : []),
           ...closingLines.map(
-            (line) =>
+            (para) =>
               new Paragraph({
                 alignment: AlignmentType.BOTH,
+                indent:
+                  para.indentLevel > 0
+                    ? { firstLine: para.indentLevel * 540 }
+                    : undefined,
                 spacing: { after: 280, line: 276 },
-                children: [tRun(line)],
+                children: tRunsFromInline(para.text),
               })
           ),
           new Paragraph({

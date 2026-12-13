@@ -22,6 +22,7 @@ import {
   PdfPreviewModal,
   type PreviewDocumentState,
 } from "@/components/admin/PdfPreviewModal";
+import { RichTextareaField } from "@/components/admin/RichTextareaField";
 import { uploadClientMedia } from "@/lib/client-upload";
 import type { DocxDeliveryResult } from "@/lib/docx-shared";
 import {
@@ -1120,20 +1121,16 @@ export function AdminJournalsTab({
               />
             </div>
 
-            <div className="space-y-1.5 md:col-span-2">
-              <label className="block text-xs font-semibold text-ink">
-                Isi Catatan Lengkap
-              </label>
-              <textarea
-                rows={5}
-                required
-                value={editing.content}
-                onChange={(e) =>
-                  setEditing({ ...editing, content: e.target.value })
-                }
-                className="w-full rounded-xl border border-line p-3 text-sm"
-              />
-            </div>
+            <RichTextareaField
+              label="Isi Catatan Lengkap"
+              rows={5}
+              required
+              value={editing.content}
+              onChange={(nextVal) =>
+                setEditing({ ...editing, content: nextVal })
+              }
+              className="md:col-span-2"
+            />
 
             <JournalPhotosField
               value={editing.coverImage}

@@ -12,6 +12,7 @@ import {
   Notebook,
   UsersThree,
 } from "@phosphor-icons/react";
+import { RichInlineText } from "@/components/RichInlineText";
 import { buildKknCalendar } from "@/lib/schedule";
 import type { ReportDoc, SiteSettings, WeeklyReport } from "@/types/kkn";
 
@@ -169,11 +170,16 @@ export function ReportsHub({
                         Kegiatan yang Dijalankan
                       </h3>
                     </div>
-                    <p className="whitespace-pre-line text-sm leading-relaxed text-ink-muted sm:col-span-8 sm:text-base">
-                      {activeWeekly.programsExecuted === "Belum ada"
-                        ? "Catatan kegiatan minggu ini akan diperbarui seiring berlangsungnya program di Desa Muncang."
-                        : activeWeekly.programsExecuted}
-                    </p>
+                    <div className="text-sm leading-relaxed text-ink-muted sm:col-span-8 sm:text-base">
+                      {activeWeekly.programsExecuted === "Belum ada" ? (
+                        <p>
+                          Catatan kegiatan minggu ini akan diperbarui seiring
+                          berlangsungnya program di Desa Muncang.
+                        </p>
+                      ) : (
+                        <RichInlineText text={activeWeekly.programsExecuted} />
+                      )}
+                    </div>
                   </section>
 
                   <section className="grid grid-cols-1 gap-2 py-6 sm:grid-cols-12 sm:gap-6">
@@ -185,11 +191,16 @@ export function ReportsHub({
                         Capaian Minggu Ini
                       </h3>
                     </div>
-                    <p className="whitespace-pre-line text-sm leading-relaxed text-ink-muted sm:col-span-8 sm:text-base">
-                      {activeWeekly.achievementLevel === "Belum ada"
-                        ? "Ringkasan capaian dan hasil lapangan akan tercatat setelah evaluasi akhir minggu."
-                        : activeWeekly.achievementLevel}
-                    </p>
+                    <div className="text-sm leading-relaxed text-ink-muted sm:col-span-8 sm:text-base">
+                      {activeWeekly.achievementLevel === "Belum ada" ? (
+                        <p>
+                          Ringkasan capaian dan hasil lapangan akan tercatat
+                          setelah evaluasi akhir minggu.
+                        </p>
+                      ) : (
+                        <RichInlineText text={activeWeekly.achievementLevel} />
+                      )}
+                    </div>
                   </section>
 
                   <section className="grid grid-cols-1 gap-2 py-6 sm:grid-cols-12 sm:gap-6">
@@ -201,11 +212,18 @@ export function ReportsHub({
                         Tantangan &amp; Solusi Lapangan
                       </h3>
                     </div>
-                    <p className="whitespace-pre-line text-sm leading-relaxed text-ink-muted sm:col-span-8 sm:text-base">
-                      {activeWeekly.obstaclesAndSolutions === "Belum ada"
-                        ? "Evaluasi kendala dan langkah penyesuaian tim akan dirangkum di sini."
-                        : activeWeekly.obstaclesAndSolutions}
-                    </p>
+                    <div className="text-sm leading-relaxed text-ink-muted sm:col-span-8 sm:text-base">
+                      {activeWeekly.obstaclesAndSolutions === "Belum ada" ? (
+                        <p>
+                          Evaluasi kendala dan langkah penyesuaian tim akan
+                          dirangkum di sini.
+                        </p>
+                      ) : (
+                        <RichInlineText
+                          text={activeWeekly.obstaclesAndSolutions}
+                        />
+                      )}
+                    </div>
                   </section>
                 </div>
 
@@ -251,9 +269,9 @@ export function ReportsHub({
                   {ba.title}
                 </h2>
                 {ba.description ? (
-                  <p className="max-w-[65ch] whitespace-pre-line text-sm leading-relaxed text-ink-muted">
-                    {ba.description}
-                  </p>
+                  <div className="max-w-[65ch] text-sm leading-relaxed text-ink-muted">
+                    <RichInlineText text={ba.description} autoProseIndent />
+                  </div>
                 ) : ba.targetSummary ? (
                   <p className="text-sm text-ink-muted">{ba.targetSummary}</p>
                 ) : null}

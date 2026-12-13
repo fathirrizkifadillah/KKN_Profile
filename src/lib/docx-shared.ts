@@ -16,6 +16,7 @@ import {
   WidthType,
 } from "docx";
 import type { DriveFolderKey } from "@/lib/drive-folders";
+import { parseInlineBoldSegments } from "@/lib/rich-text";
 import type { SiteSettings } from "@/types/kkn";
 
 export const DOCX_FONT = "Times New Roman";
@@ -72,6 +73,26 @@ export function tRun(
     color: opts?.color,
     ...(opts?.underline ? { underline: {} } : {}),
   });
+}
+
+export function tRunsFromInline(
+  text: string,
+  opts?: {
+    bold?: boolean;
+    italics?: boolean;
+    size?: number;
+    underline?: boolean;
+    color?: string;
+  }
+): TextRun[] {
+  const segments = parseInlineBoldSegments(text);
+  if (segments.length === 0) return [tRun("", opts)];
+  return segments.map((seg) =>
+    tRun(seg.text, {
+      ...opts,
+      bold: Boolean(opts?.bold || seg.bold),
+    })
+  );
 }
 
 export function splitParagraphLines(text: string): string[] {

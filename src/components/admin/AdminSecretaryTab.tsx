@@ -22,6 +22,7 @@ import {
   PdfPreviewModal,
   type PreviewDocumentState,
 } from "@/components/admin/PdfPreviewModal";
+import { RichTextareaField } from "@/components/admin/RichTextareaField";
 import {
   toRomanMonth,
   type DocxDeliveryInput,
@@ -706,18 +707,14 @@ export function AdminSecretaryTab({
               />
             </div>
 
-            <div className="space-y-1.5 md:col-span-2">
-              <label className="block text-xs font-semibold text-ink">
-                Keperluan Izin
-              </label>
-              <textarea
-                rows={3}
-                value={izinReason}
-                onChange={(e) => setIzinReason(e.target.value)}
-                placeholder="Contoh: mengikuti Ujian Akhir Semester Mata Kuliah Praktikum PLC"
-                className="w-full rounded-xl border border-line p-3 text-sm"
-              />
-            </div>
+            <RichTextareaField
+              label="Keperluan Izin"
+              rows={3}
+              value={izinReason}
+              onChange={setIzinReason}
+              placeholder="Contoh: mengikuti **Ujian Akhir Semester** Mata Kuliah Praktikum PLC"
+              className="md:col-span-2"
+            />
           </div>
 
           {renderDeliveryButtons(
@@ -868,18 +865,14 @@ export function AdminSecretaryTab({
               />
             </div>
 
-            <div className="space-y-1.5 md:col-span-2">
-              <label className="block text-xs font-semibold text-ink">
-                Deskripsi Kegiatan
-              </label>
-              <textarea
-                rows={4}
-                value={baDescription}
-                onChange={(e) => setBaDescription(e.target.value)}
-                placeholder="Uraikan jalannya kegiatan secara ringkas dan jelas..."
-                className="w-full rounded-xl border border-line p-3 text-sm"
-              />
-            </div>
+            <RichTextareaField
+              label="Deskripsi Kegiatan"
+              rows={4}
+              value={baDescription}
+              onChange={setBaDescription}
+              placeholder="Pada hari Sabtu tanggal ... telah dilaksanakan kegiatan **Nama Kegiatan**. Paragraf awal otomatis menjorok ke dalam (atau tekan Tab)."
+              className="md:col-span-2"
+            />
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
@@ -1323,17 +1316,13 @@ export function AdminSecretaryTab({
               />
             </div>
 
-            <div className="space-y-1.5 md:col-span-2">
-              <label className="block text-xs font-semibold text-ink">
-                Paragraf Pembuka
-              </label>
-              <textarea
-                rows={3}
-                value={skOpeningBody}
-                onChange={(e) => setSkOpeningBody(e.target.value)}
-                className="w-full rounded-xl border border-line p-3 text-sm"
-              />
-            </div>
+            <RichTextareaField
+              label="Paragraf Pembuka"
+              rows={3}
+              value={skOpeningBody}
+              onChange={setSkOpeningBody}
+              className="md:col-span-2"
+            />
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
@@ -1386,17 +1375,13 @@ export function AdminSecretaryTab({
               />
             </div>
 
-            <div className="space-y-1.5 md:col-span-2">
-              <label className="block text-xs font-semibold text-ink">
-                Paragraf Penutup
-              </label>
-              <textarea
-                rows={2}
-                value={skClosingBody}
-                onChange={(e) => setSkClosingBody(e.target.value)}
-                className="w-full rounded-xl border border-line p-3 text-sm"
-              />
-            </div>
+            <RichTextareaField
+              label="Paragraf Penutup"
+              rows={2}
+              value={skClosingBody}
+              onChange={setSkClosingBody}
+              className="md:col-span-2"
+            />
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">

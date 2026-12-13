@@ -13,6 +13,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { LocationLink } from "@/components/LocationLink";
+import { RichInlineText } from "@/components/RichInlineText";
 import { parseJournalImages } from "@/lib/journal-media";
 import { parseLocation } from "@/lib/location";
 import type { GalleryItem, JournalEntry, SiteSettings } from "@/types/kkn";
@@ -290,9 +291,9 @@ export function DocumentationHub({
                         <h2 className="mt-3 font-display text-2xl font-semibold text-ink">
                           {entry.title}
                         </h2>
-                        <p className="mt-2.5 max-w-[65ch] text-sm leading-relaxed text-ink-muted">
-                          {entry.summary}
-                        </p>
+                        <div className="mt-2.5 max-w-[65ch] text-sm leading-relaxed text-ink-muted">
+                          <RichInlineText text={entry.summary} />
+                        </div>
                       </div>
 
                       <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
@@ -355,9 +356,9 @@ export function DocumentationHub({
                         <h3 className="font-display text-xl font-semibold text-ink">
                           {entry.title}
                         </h3>
-                        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-muted">
-                          {entry.content || entry.summary}
-                        </p>
+                        <div className="mt-2 text-sm leading-relaxed text-ink-muted">
+                          <RichInlineText text={entry.content || entry.summary} />
+                        </div>
                         <p className="mt-3 text-xs text-ink-muted">
                           Dokumentasi oleh {entry.author}
                         </p>
@@ -556,10 +557,11 @@ export function DocumentationHub({
                 );
               })()}
 
-              <div className="mt-5 space-y-4 text-base leading-relaxed text-ink-muted">
-                {activeJournal.content.split("\n").map((para, i) => (
-                  <p key={i}>{para}</p>
-                ))}
+              <div className="mt-5 text-base leading-relaxed text-ink-muted">
+                <RichInlineText
+                  text={activeJournal.content}
+                  className="space-y-4"
+                />
               </div>
 
               <p className="mt-6 border-t border-line pt-4 text-xs text-ink-muted">
