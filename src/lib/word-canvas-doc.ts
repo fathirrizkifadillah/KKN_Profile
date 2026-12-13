@@ -1,4 +1,5 @@
 import type { DriveFolderKey } from "@/lib/drive-folders";
+import type { LppmEditableDraft } from "@/lib/lppm-drafts";
 import { parseInlineBoldSegments, parseRichParagraphs } from "@/lib/rich-text";
 import {
   isBlankOrDotsPlaceholder,
@@ -22,12 +23,20 @@ export interface WordParagraphBlock {
 
 export interface WordTableCellSpec {
   paragraphs: WordParagraphBlock[];
+  colSpan?: number;
+  rowSpan?: number;
+  shadeHex?: string;
+  isHeader?: boolean;
+  isMatrixDay?: boolean;
+  matrixActive?: boolean;
+  valign?: "top" | "center";
 }
 
 export interface WordTableBlock {
   kind: "table";
-  variant: "meta" | "signature";
+  variant: "meta" | "signature" | "grid" | "matrix";
   indentLeft?: boolean;
+  colWidthsWeight?: number[];
   rows: WordTableCellSpec[][];
 }
 
@@ -36,6 +45,8 @@ export type WordDocBlock = WordParagraphBlock | WordTableBlock;
 export interface WordCanvasDocument {
   filenameBase: string;
   folderKey: DriveFolderKey;
+  orientation?: "portrait" | "landscape";
+  compactHeader?: boolean;
   blocks: WordDocBlock[];
 }
 
@@ -99,13 +110,23 @@ function makePara(
 }
 
 function makeMetaRows(
-  pairs: Array<[string, string]>
+  pairs: Array<[string, string]>,
+  opts?: { boldLabel?: boolean }
 ): WordTableCellSpec[][] {
   return pairs.map(([label, val]) => [
-    { paragraphs: [makePara(label)] },
-    { paragraphs: [makePara(":")] },
+    { paragraphs: [makePara(label, { bold: opts?.boldLabel })] },
+    { paragraphs: [makePara(":", { bold: opts?.boldLabel })] },
     { paragraphs: [makePara(val)] },
   ]);
+}
+
+function makeMultilineParas(
+  text: string,
+  opts?: { align?: WordParagraphBlock["align"]; bold?: boolean }
+): WordParagraphBlock[] {
+  const rawLines = (text || "").split(/\r?\n/);
+  const lines = rawLines.length > 0 ? rawLines : [""];
+  return lines.map((line) => makePara(line, opts));
 }
 
 function normalizeRuns(runs: WordInlineRun[]): WordInlineRun[] {
@@ -358,6 +379,345 @@ export function draftToWordCanvasDocument(
   };
 }
 
+/**
+ * Converts a Matriks or Rencana editable draft into a Landscape Word-canvas AST.
+ */
+export function lppmDraftToWordCanvasDocument(
+  editable: LppmEditableDraft
+): WordCanvasDocument {
+  if (editable.kind === "matriks") {
+    const d = editable.draft;
+    const dayNumbers = d.dayNumbers.length > 0 ? d.dayNumbers : [1];
+    const totalDays = dayNumbers.length;
+    const noW = 520;
+    const ketW = 1894;
+    const dayW = Math.floor(9504 / totalDays);
+    const kegW = Math.max(2400, 15398 - noW - dayW * totalDays - ketW);
+    const colWidthsWeight = [noW, kegW, ...Array(totalDays).fill(dayW), ketW];
+
+    const headerRow1: WordTableCellSpec[] = [
+      {
+        paragraphs: [makePara("No", { align: "center", bold: true })],
+        rowSpan: 2,
+        isHeader: true,
+        shadeHex: "D9E2F3",
+        valign: "center",
+      },
+      {
+        paragraphs: [makePara("Kegiatan", { align: "center", bold: true })],
+        rowSpan: 2,
+        isHeader: true,
+        shadeHex: "D9E2F3",
+        valign: "center",
+      },
+      {
+        paragraphs: [makePara("Hari ke-", { align: "center", bold: true })],
+        colSpan: totalDays,
+        isHeader: true,
+        shadeHex: "D9E2F3",
+        valign: "center",
+      },
+      {
+        paragraphs: [makePara("Ket.", { align: "center", bold: true })],
+        rowSpan: 2,
+        isHeader: true,
+        shadeHex: "D9E2F3",
+        valign: "center",
+      },
+    ];
+
+    const headerRow2: WordTableCellSpec[] = dayNumbers.map((dayNum) => ({
+      paragraphs: [makePara(String(dayNum), { align: "center", bold: true })],
+      isHeader: true,
+      shadeHex: "D9E2F3",
+      valign: "center",
+    }));
+
+    const tableRows: WordTableCellSpec[][] = [headerRow1, headerRow2];
+
+    for (const group of d.tiers) {
+      tableRows.push([
+        {
+          paragraphs: [makePara(group.tier, { align: "left", bold: true })],
+          colSpan: totalDays + 3,
+          shadeHex: "EBF1FA",
+          valign: "center",
+        },
+      ]);
+
+      const rowsToRender =
+        group.rows.length > 0
+          ? group.rows
+          : [{ no: "1", title: "", days: [], status: "" }];
+
+      rowsToRender.forEach((rowItem, idx) => {
+        const daySet = new Set(rowItem.days);
+        tableRows.push([
+          {
+            paragraphs: [
+              makePara(rowItem.no || String(idx + 1), { align: "center" }),
+            ],
+            valign: "center",
+          },
+          {
+            paragraphs: makeMultilineParas(rowItem.title, { align: "left" }),
+            valign: "center",
+          },
+          ...dayNumbers.map((dayNum): WordTableCellSpec => {
+            const active = daySet.has(dayNum);
+            return {
+              paragraphs: [makeSpacer("center")],
+              isMatrixDay: true,
+              matrixActive: active,
+              shadeHex: active ? "00B050" : undefined,
+              valign: "center",
+            };
+          }),
+          {
+            paragraphs: [makePara(rowItem.status, { align: "center" })],
+            valign: "center",
+          },
+        ]);
+      });
+    }
+
+    const topSpacers = Math.max(1, Math.round(d.signatureTopGapPt / 14));
+    const innerSpacers = Math.max(1, Math.round(d.signatureInnerGapPt / 16));
+
+    const blocks: WordDocBlock[] = [
+      makePara(d.heading || "MATRIKS PROGRAM (TIME SCHEDULE)", {
+        align: "center",
+        bold: true,
+      }),
+      {
+        kind: "table",
+        variant: "meta",
+        rows: makeMetaRows(
+          [
+            ["KELOMPOK", d.kelompok],
+            ["DESA", d.desa],
+            ["KECAMATAN", d.kecamatan],
+            ["KABUPATEN/KOTA", d.kabupaten],
+            ["TEMA", d.tema],
+            ["BULAN", d.bulan],
+          ],
+          { boldLabel: true }
+        ),
+      },
+      {
+        kind: "table",
+        variant: "matrix",
+        colWidthsWeight,
+        rows: tableRows,
+      },
+      ...makeSpacers(topSpacers),
+      {
+        kind: "table",
+        variant: "signature",
+        rows: [
+          [
+            {
+              paragraphs: [
+                makePara(d.mengetahuiLabel || "Mengetahui,", {
+                  align: "center",
+                }),
+                makePara(d.leftRole || "Dosen Pembimbing,", {
+                  align: "center",
+                }),
+                ...makeSpacers(innerSpacers, "center"),
+                makePara(d.leftName, { align: "center", bold: true }),
+              ],
+            },
+            {
+              paragraphs: [
+                makeSpacer("center"),
+                makePara(d.rightRole || "Ketua Kelompok,", { align: "center" }),
+                ...makeSpacers(innerSpacers, "center"),
+                makePara(d.rightName, { align: "center", bold: true }),
+              ],
+            },
+          ],
+        ],
+      },
+      ...(d.noteText.trim()
+        ? [makeSpacer(), makePara(d.noteText.trim())]
+        : []),
+    ];
+
+    return {
+      filenameBase: d.filenameBase || "MATRIKS PROGRAM KKN 111",
+      folderKey: "laporan-kegiatan",
+      orientation: "landscape",
+      compactHeader: true,
+      blocks,
+    };
+  }
+
+  // Rencana Program KKN
+  const d = editable.draft;
+  const colWidthsWeight = [28, 108, 92, 107, 92, 58, 60, 75, 150];
+  const headers = [
+    "No",
+    "Jenis Kegiatan",
+    "Pencetus Ide / Inisiator",
+    "Peserta Kegiatan",
+    "Tempat Kegiatan",
+    "Biaya Kegiatan",
+    "Sumber Biaya",
+    "Lama Kegiatan",
+    "Keterangan",
+  ];
+
+  const tableRows: WordTableCellSpec[][] = [
+    headers.map((h) => ({
+      paragraphs: [makePara(h, { align: "center", bold: true })],
+      isHeader: true,
+      shadeHex: "D9E2F3",
+      valign: "center",
+    })),
+  ];
+
+  for (const group of d.tiers) {
+    tableRows.push([
+      {
+        paragraphs: [makePara(group.tier, { align: "left", bold: true })],
+        colSpan: headers.length,
+        shadeHex: "EBF1FA",
+        valign: "center",
+      },
+    ]);
+
+    const rowsToRender =
+      group.rows.length > 0
+        ? group.rows
+        : [
+            {
+              no: "1",
+              title: "",
+              initiator: "",
+              audience: "",
+              location: "",
+              budget: "",
+              budgetSource: "",
+              duration: "",
+              notes: "",
+            },
+          ];
+
+    rowsToRender.forEach((item, idx) => {
+      tableRows.push([
+        {
+          paragraphs: [
+            makePara(item.no || String(idx + 1), { align: "center" }),
+          ],
+          valign: "center",
+        },
+        {
+          paragraphs: makeMultilineParas(item.title, { align: "left" }),
+          valign: "center",
+        },
+        {
+          paragraphs: makeMultilineParas(item.initiator, { align: "left" }),
+          valign: "center",
+        },
+        {
+          paragraphs: makeMultilineParas(item.audience, { align: "left" }),
+          valign: "center",
+        },
+        {
+          paragraphs: makeMultilineParas(item.location, { align: "left" }),
+          valign: "center",
+        },
+        {
+          paragraphs: makeMultilineParas(item.budget || "-", {
+            align: "center",
+          }),
+          valign: "center",
+        },
+        {
+          paragraphs: makeMultilineParas(item.budgetSource || "-", {
+            align: "center",
+          }),
+          valign: "center",
+        },
+        {
+          paragraphs: makeMultilineParas(item.duration, { align: "left" }),
+          valign: "center",
+        },
+        {
+          paragraphs: makeMultilineParas(item.notes, { align: "left" }),
+          valign: "center",
+        },
+      ]);
+    });
+  }
+
+  const topSpacers = Math.max(1, Math.round(d.signatureTopGapPt / 14));
+  const innerSpacers = Math.max(1, Math.round(d.signatureInnerGapPt / 16));
+
+  const blocks: WordDocBlock[] = [
+    makePara(d.heading || "RENCANA PROGRAM KKN", {
+      align: "center",
+      bold: true,
+    }),
+    {
+      kind: "table",
+      variant: "meta",
+      rows: makeMetaRows(
+        [
+          ["KELOMPOK", d.kelompok],
+          ["DESA", d.desa],
+          ["KECAMATAN", d.kecamatan],
+          ["KABUPATEN/KOTA", d.kabupaten],
+          ["TEMA", d.tema],
+        ],
+        { boldLabel: true }
+      ),
+    },
+    {
+      kind: "table",
+      variant: "grid",
+      colWidthsWeight,
+      rows: tableRows,
+    },
+    ...makeSpacers(topSpacers),
+    {
+      kind: "table",
+      variant: "signature",
+      rows: [
+        [
+          {
+            paragraphs: [
+              makePara(d.mengetahuiLabel || "Mengetahui,", {
+                align: "center",
+              }),
+              makePara(d.leftRole || "Dosen Pembimbing,", { align: "center" }),
+              ...makeSpacers(innerSpacers, "center"),
+              makePara(d.leftName, { align: "center", bold: true }),
+            ],
+          },
+          {
+            paragraphs: [
+              makeSpacer("center"),
+              makePara(d.rightRole || "Ketua Kelompok,", { align: "center" }),
+              ...makeSpacers(innerSpacers, "center"),
+              makePara(d.rightName, { align: "center", bold: true }),
+            ],
+          },
+        ],
+      ],
+    },
+  ];
+
+  return {
+    filenameBase: d.filenameBase || "RENCANA PROGRAM KKN",
+    folderKey: "laporan-kegiatan",
+    orientation: "landscape",
+    compactHeader: true,
+    blocks,
+  };
+}
+
 function escapeHtmlText(text: string): string {
   return text
     .replace(/&/g, "&amp;")
@@ -381,10 +741,10 @@ function runsToHtml(runs: WordInlineRun[]): string {
     .join("");
 }
 
-function paragraphToHtml(p: WordParagraphBlock): string {
+function paragraphToHtml(p: WordParagraphBlock, compact = false): string {
   const styles: string[] = [
     `text-align: ${p.align}`,
-    "margin: 0 0 3.5pt 0",
+    compact ? "margin: 0" : "margin: 0 0 3.5pt 0",
   ];
   if (p.firstLineIndentLevel > 0) {
     styles.push(`text-indent: ${p.firstLineIndentLevel * 27}pt`);
@@ -413,6 +773,87 @@ export function wordBlocksToHtml(blocks: WordDocBlock[]): string {
         return paragraphToHtml(block);
       }
 
+      if (block.variant === "grid" || block.variant === "matrix") {
+        const weights = block.colWidthsWeight ?? [];
+        const totalW = weights.reduce((a, b) => a + b, 0);
+        const colgroupHtml =
+          totalW > 0
+            ? `<colgroup>${weights
+                .map(
+                  (w) =>
+                    `<col style="width: ${((w / totalW) * 100).toFixed(2)}%;" />`
+                )
+                .join("")}</colgroup>`
+            : "";
+
+        const rowsHtml = block.rows
+          .map(
+            (row) =>
+              `<tr>${row
+                .map((cell) => {
+                  const attrs: string[] = [];
+                  if (cell.colSpan && cell.colSpan > 1) {
+                    attrs.push(`colspan="${cell.colSpan}"`);
+                  }
+                  if (cell.rowSpan && cell.rowSpan > 1) {
+                    attrs.push(`rowspan="${cell.rowSpan}"`);
+                  }
+                  if (cell.isHeader) attrs.push('data-header="1"');
+                  if (cell.valign) attrs.push(`data-valign="${cell.valign}"`);
+
+                  const effectiveShade = cell.isMatrixDay
+                    ? cell.matrixActive
+                      ? "00B050"
+                      : ""
+                    : cell.shadeHex || "";
+
+                  if (cell.isMatrixDay) {
+                    attrs.push('data-matrix-day="1"');
+                    attrs.push(
+                      `data-active="${cell.matrixActive ? "1" : "0"}"`
+                    );
+                    attrs.push('contenteditable="false"');
+                  }
+                  if (effectiveShade) {
+                    attrs.push(`data-shade="${effectiveShade}"`);
+                  }
+
+                  const pad = cell.isMatrixDay
+                    ? "2pt 1pt"
+                    : block.variant === "matrix"
+                      ? "2.5pt 3pt"
+                      : "3pt 4pt";
+                  const styleParts = [
+                    `vertical-align: ${
+                      cell.valign === "center" ? "middle" : "top"
+                    }`,
+                    `padding: ${pad}`,
+                    "border: 1px solid #000000",
+                    effectiveShade
+                      ? `background-color: #${effectiveShade}`
+                      : "",
+                    cell.isMatrixDay ? "cursor: pointer; text-align: center" : "",
+                  ].filter(Boolean);
+
+                  const innerHtml = cell.isMatrixDay
+                    ? '<p style="text-align: center; margin: 0;"><br /></p>'
+                    : cell.paragraphs
+                        .map((p) => paragraphToHtml(p, true))
+                        .join("");
+
+                  return `<td ${attrs.join(" ")} style="${styleParts.join(
+                    "; "
+                  )}">${innerHtml}</td>`;
+                })
+                .join("")}</tr>`
+          )
+          .join("");
+
+        const weightsAttr =
+          weights.length > 0 ? ` data-col-weights="${weights.join(",")}"` : "";
+        return `<table data-doc-table="${block.variant}"${weightsAttr} style="width: 100%; border-collapse: collapse; table-layout: fixed; margin: 4pt 0;">${colgroupHtml}<tbody>${rowsHtml}</tbody></table>`;
+      }
+
       if (block.variant === "signature") {
         const rowsHtml = block.rows
           .map(
@@ -421,7 +862,7 @@ export function wordBlocksToHtml(blocks: WordDocBlock[]): string {
                 .map(
                   (cell) =>
                     `<td style="width: 50%; vertical-align: top; padding: 2pt 6pt;">${cell.paragraphs
-                      .map(paragraphToHtml)
+                      .map((p) => paragraphToHtml(p, false))
                       .join("")}</td>`
                 )
                 .join("")}</tr>`
@@ -434,9 +875,15 @@ export function wordBlocksToHtml(blocks: WordDocBlock[]): string {
       const indentLeftStyle = block.indentLeft ? "margin-left: 16pt;" : "";
       const rowsHtml = block.rows
         .map((row) => {
-          const c0 = row[0]?.paragraphs.map(paragraphToHtml).join("") ?? "";
-          const c1 = row[1]?.paragraphs.map(paragraphToHtml).join("") ?? "";
-          const c2 = row[2]?.paragraphs.map(paragraphToHtml).join("") ?? "";
+          const c0 =
+            row[0]?.paragraphs.map((p) => paragraphToHtml(p, false)).join("") ??
+            "";
+          const c1 =
+            row[1]?.paragraphs.map((p) => paragraphToHtml(p, false)).join("") ??
+            "";
+          const c2 =
+            row[2]?.paragraphs.map((p) => paragraphToHtml(p, false)).join("") ??
+            "";
           return `<tr><td style="width: 28%; vertical-align: top; padding: 1pt 2pt;">${c0}</td><td style="width: 3%; vertical-align: top; padding: 1pt 2pt;">${c1}</td><td style="width: 69%; vertical-align: top; padding: 1pt 2pt;">${c2}</td></tr>`;
         })
         .join("");
@@ -670,9 +1117,25 @@ export function parseWordRootToBlocks(root: HTMLElement): WordDocBlock[] {
     if (child.nodeType === 1 && (child as HTMLElement).tagName.toUpperCase() === "TABLE") {
       flushInlineContainer();
       const tblEl = child as HTMLTableElement;
-      const variant =
-        tblEl.dataset?.docTable === "signature" ? "signature" : "meta";
+      const docTable = tblEl.dataset?.docTable;
+      const variant: WordTableBlock["variant"] =
+        docTable === "signature"
+          ? "signature"
+          : docTable === "matrix"
+            ? "matrix"
+            : docTable === "grid"
+              ? "grid"
+              : "meta";
       const indentLeft = tblEl.dataset?.indentLeft === "1";
+      const parsedWeights = tblEl.dataset?.colWeights
+        ? tblEl.dataset.colWeights
+            .split(",")
+            .map((n) => Number(n.trim()))
+            .filter((n) => Number.isFinite(n) && n > 0)
+        : undefined;
+      const colWidthsWeight =
+        parsedWeights && parsedWeights.length > 0 ? parsedWeights : undefined;
+
       const rows: WordTableCellSpec[][] = [];
       for (let r = 0; r < tblEl.rows.length; r += 1) {
         const tr = tblEl.rows[r];
@@ -680,22 +1143,57 @@ export function parseWordRootToBlocks(root: HTMLElement): WordDocBlock[] {
         for (let c = 0; c < tr.cells.length; c += 1) {
           const td = tr.cells[c];
           if (td.dataset?.spacer === "1") continue;
-          const paras = collectContainerParagraphs(
-            td,
-            variant === "signature" ? "center" : "left",
-            0
-          );
-          cellSpecs.push({
+          const isMatrixDay = td.dataset?.matrixDay === "1";
+          const matrixActive = td.dataset?.active === "1";
+          const isHeader = td.dataset?.header === "1";
+          const rawShade = td.dataset?.shade?.replace(/^#/, "").trim() || "";
+          const shadeHex = isMatrixDay
+            ? matrixActive
+              ? "00B050"
+              : undefined
+            : rawShade || undefined;
+          const valign =
+            td.dataset?.valign === "center"
+              ? "center"
+              : td.dataset?.valign === "top"
+                ? "top"
+                : undefined;
+
+          const paras = isMatrixDay
+            ? [makeSpacer("center")]
+            : collectContainerParagraphs(
+                td,
+                variant === "signature" ? "center" : "left",
+                0
+              );
+
+          const spec: WordTableCellSpec = {
             paragraphs:
               paras.length > 0
                 ? paras
                 : [makeSpacer(variant === "signature" ? "center" : "left")],
-          });
+          };
+          if (td.colSpan > 1) spec.colSpan = td.colSpan;
+          if (td.rowSpan > 1) spec.rowSpan = td.rowSpan;
+          if (shadeHex) spec.shadeHex = shadeHex;
+          if (isHeader) spec.isHeader = true;
+          if (isMatrixDay) {
+            spec.isMatrixDay = true;
+            spec.matrixActive = matrixActive;
+          }
+          if (valign) spec.valign = valign;
+          cellSpecs.push(spec);
         }
         if (cellSpecs.length > 0) rows.push(cellSpecs);
       }
       if (rows.length > 0) {
-        blocks.push({ kind: "table", variant, indentLeft, rows });
+        blocks.push({
+          kind: "table",
+          variant,
+          indentLeft,
+          ...(colWidthsWeight ? { colWidthsWeight } : {}),
+          rows,
+        });
       }
       continue;
     }

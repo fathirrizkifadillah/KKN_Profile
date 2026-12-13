@@ -9,9 +9,13 @@ import {
 import {
   type DocxDeliveryInput,
   type DocxDeliveryResult,
-  splitParagraphLines,
 } from "@/lib/docx-shared";
-import { parseLocation } from "@/lib/location";
+import {
+  type MatriksDraft,
+  type RencanaDraft,
+  resolveMatriksDraft,
+  resolveRencanaDraft,
+} from "@/lib/lppm-drafts";
 import {
   createFormalPdf,
   deliverPdf,
@@ -30,11 +34,6 @@ import {
   runAutoTable,
 } from "@/lib/pdf-shared";
 import { parseRichParagraphs } from "@/lib/rich-text";
-import {
-  normalizeProkerStatus,
-  PROGRAM_TIERS,
-  resolveProgramTier,
-} from "@/lib/proker-format";
 import { buildKknCalendar } from "@/lib/schedule";
 import type {
   DailyAgendaEntry,
@@ -61,20 +60,6 @@ function formatDayDateId(dateStr: string): string {
     month: "long",
     year: "numeric",
   }).format(parsed);
-}
-
-function upperClean(value: string, prefixRe?: RegExp): string {
-  const cleaned = prefixRe ? value.replace(prefixRe, "") : value;
-  return cleaned.trim().toUpperCase();
-}
-
-function deriveMonthUpper(settings: SiteSettings): string {
-  const iso = settings.startDate || "2026-12-05";
-  const parsed = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) return "DESEMBER";
-  return new Intl.DateTimeFormat("id-ID", { month: "long" })
-    .format(parsed)
-    .toUpperCase();
 }
 
 async function buildDailyLogbookPdf(
@@ -397,13 +382,19 @@ export async function exportWeeklyReportPdf(
 
 function drawLandscapeSignatureFooter(
   ctx: PdfPageContext,
-  settings: SiteSettings,
-  startY: number,
-  compact: boolean
+  opts: {
+    mengetahuiLabel: string;
+    leftRole: string;
+    leftName: string;
+    rightRole: string;
+    rightName: string;
+    innerGapPt: number;
+  },
+  startY: number
 ): number {
-  const gap = compact ? 34 : 48;
+  const gap = Math.max(28, opts.innerGapPt);
   const lineH = 14;
-  const needed = compact ? 95 : 120;
+  const needed = lineH * 3 + gap + 12;
   let y = ensurePdfSpace(ctx, startY, needed);
 
   const halfW = ctx.contentWidth / 2;
@@ -414,33 +405,31 @@ function drawLandscapeSignatureFooter(
   ctx.doc.setFontSize(12);
   ctx.doc.setTextColor(0, 0, 0);
 
-  ctx.doc.text("Mengetahui,", leftX, y, { align: "center" });
-  y += lineH;
-  ctx.doc.text("Dosen Pembimbing,", leftX, y, { align: "center" });
-  ctx.doc.text("Ketua Kelompok,", rightX, y, { align: "center" });
+  if (opts.mengetahuiLabel.trim()) {
+    ctx.doc.text(opts.mengetahuiLabel.trim(), leftX, y, { align: "center" });
+    y += lineH;
+  }
+  ctx.doc.text(opts.leftRole, leftX, y, { align: "center" });
+  ctx.doc.text(opts.rightRole, rightX, y, { align: "center" });
 
   y += gap;
   ctx.doc.setFont(PDF_FONT, "bold");
-  ctx.doc.text(settings.dplShortName || "Ir. Randi Rizal, Ph.D.", leftX, y, {
-    align: "center",
-  });
-  ctx.doc.text(settings.kordesName || "Budi Adi Saputra", rightX, y, {
-    align: "center",
-  });
+  ctx.doc.text(opts.leftName, leftX, y, { align: "center" });
+  ctx.doc.text(opts.rightName, rightX, y, { align: "center" });
   ctx.doc.setFont(PDF_FONT, "normal");
   return y + lineH;
 }
 
 export async function exportProgramMatrixPdf(
   settings: SiteSettings,
-  items: ProgramKerja[],
+  input: ProgramKerja[] | MatriksDraft,
   mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
-  const calendar = buildKknCalendar(settings.startDate, settings.endDate);
-  const totalDays = Math.max(1, calendar.days.length);
-  const monthLine = `${deriveMonthUpper(settings)} (${calendar.rangeLabel.toUpperCase()})`;
+  const draft = resolveMatriksDraft(settings, input);
+  const dayNumbers = draft.dayNumbers.length > 0 ? draft.dayNumbers : [1];
+  const totalDays = dayNumbers.length;
 
   const ctx = createFormalPdf("landscape", {
     marginX: 36,
@@ -449,7 +438,7 @@ export async function exportProgramMatrixPdf(
   });
 
   let y = drawFormalKopSuratPdf(ctx, settings, logos, { compact: true });
-  y = drawHeadingPdf(ctx, "MATRIKS PROGRAM (TIME SCHEDULE)", y, {
+  y = drawHeadingPdf(ctx, draft.heading || "MATRIKS PROGRAM (TIME SCHEDULE)", y, {
     align: "center",
     afterGap: 4,
   });
@@ -457,12 +446,12 @@ export async function exportProgramMatrixPdf(
   y = drawMetaPairsPdf(
     ctx,
     [
-      ["KELOMPOK", "111"],
-      ["DESA", upperClean(settings.villageName, /^Desa\s+/i)],
-      ["KECAMATAN", upperClean(settings.districtName, /^Kecamatan\s+/i)],
-      ["KABUPATEN/KOTA", upperClean(settings.regencyName, /^Kabupaten\s+/i)],
-      ["TEMA", upperClean(settings.themeName || "MUNCANG BERDAYA")],
-      ["BULAN", monthLine],
+      ["KELOMPOK", draft.kelompok],
+      ["DESA", draft.desa],
+      ["KECAMATAN", draft.kecamatan],
+      ["KABUPATEN/KOTA", draft.kabupaten],
+      ["TEMA", draft.tema],
+      ["BULAN", draft.bulan],
     ],
     y,
     { labelWidth: 145, size: 12, lineHeight: 13.5, boldLabel: true, compact: true, afterGap: 4 }
@@ -476,13 +465,15 @@ export async function exportProgramMatrixPdf(
 
   const body: RowInput[] = [];
 
-  for (const tier of PROGRAM_TIERS) {
-    const groupItems = items.filter((p) => resolveProgramTier(p.category) === tier);
-    const rowsToRender = groupItems.length > 0 ? groupItems : [null];
+  for (const group of draft.tiers) {
+    const rowsToRender =
+      group.rows.length > 0
+        ? group.rows
+        : [{ no: "1", title: "", days: [], status: "" }];
 
     body.push([
       {
-        content: tier,
+        content: group.tier,
         colSpan: totalDays + 3,
         styles: {
           fillColor: TIER_BLUE_RGB,
@@ -494,23 +485,19 @@ export async function exportProgramMatrixPdf(
       },
     ]);
 
-    rowsToRender.forEach((item, idx) => {
-      const daySet = new Set(item?.days ?? []);
-      const statusText = item ? normalizeProkerStatus(item.status) : "";
+    rowsToRender.forEach((rowItem, idx) => {
+      const daySet = new Set(rowItem.days);
 
       const row: CellInput[] = [
-        { content: String(idx + 1), styles: { halign: "center", valign: "middle" } },
-        { content: item?.title ?? "", styles: { halign: "left", valign: "middle" } },
-        ...calendar.days.map(
-          (day): CellInput => ({
+        { content: rowItem.no || String(idx + 1), styles: { halign: "center", valign: "middle" } },
+        { content: rowItem.title, styles: { halign: "left", valign: "middle" } },
+        ...dayNumbers.map(
+          (dayNum): CellInput => ({
             content: "",
-            styles:
-              item && daySet.has(day.dayNumber)
-                ? { fillColor: MATRIX_GREEN_RGB }
-                : {},
+            styles: daySet.has(dayNum) ? { fillColor: MATRIX_GREEN_RGB } : {},
           })
         ),
-        { content: statusText, styles: { halign: "center", valign: "middle" } },
+        { content: rowItem.status, styles: { halign: "center", valign: "middle" } },
       ];
       body.push(row);
     });
@@ -538,8 +525,8 @@ export async function exportProgramMatrixPdf(
       styles: { fillColor: HEADER_BLUE_RGB, halign: "center", valign: "middle" },
     },
   ];
-  const headRow2: CellInput[] = calendar.days.map((d) => ({
-    content: String(d.dayNumber),
+  const headRow2: CellInput[] = dayNumbers.map((d) => ({
+    content: String(d),
     styles: {
       fillColor: HEADER_BLUE_RGB,
       halign: "center",
@@ -578,17 +565,29 @@ export async function exportProgramMatrixPdf(
     columnStyles,
   });
 
-  y += 18;
-  y = drawLandscapeSignatureFooter(ctx, settings, y, true);
-  y += 4;
-  y = drawParagraphPdf(
+  y += draft.signatureTopGapPt;
+  y = drawLandscapeSignatureFooter(
     ctx,
-    "Catatan: Sel berwarna hijau menandakan hari pelaksanaan kegiatan. Kolom Keterangan diisi dengan status program (Selesai, Sedang Berjalan, Belum Berjalan, atau Gagal/Tidak Jadi) dan diperbarui secara berkala.",
-    y,
-    { size: 11, afterGap: 2 }
+    {
+      mengetahuiLabel: draft.mengetahuiLabel,
+      leftRole: draft.leftRole,
+      leftName: draft.leftName,
+      rightRole: draft.rightRole,
+      rightName: draft.rightName,
+      innerGapPt: draft.signatureInnerGapPt,
+    },
+    y
   );
 
-  return deliverPdf(ctx.doc, "MATRIKS PROGRAM KKN 111.pdf", {
+  if (draft.noteText.trim()) {
+    y += 6;
+    y = drawParagraphPdf(ctx, draft.noteText.trim(), y, {
+      size: 11,
+      afterGap: 2,
+    });
+  }
+
+  return deliverPdf(ctx.doc, `${draft.filenameBase || "MATRIKS PROGRAM KKN 111"}.pdf`, {
     mode,
     folderKey: "laporan-kegiatan",
   });
@@ -596,11 +595,13 @@ export async function exportProgramMatrixPdf(
 
 export async function exportProgramPlanPdf(
   settings: SiteSettings,
-  items: ProgramKerja[],
+  input: ProgramKerja[] | RencanaDraft,
   mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
+  const draft = resolveRencanaDraft(settings, input);
+
   const ctx = createFormalPdf("landscape", {
     marginX: 36,
     marginTop: 20,
@@ -608,7 +609,7 @@ export async function exportProgramPlanPdf(
   });
 
   let y = drawFormalKopSuratPdf(ctx, settings, logos, { compact: true });
-  y = drawHeadingPdf(ctx, "RENCANA PROGRAM KKN", y, {
+  y = drawHeadingPdf(ctx, draft.heading || "RENCANA PROGRAM KKN", y, {
     align: "center",
     afterGap: 4,
   });
@@ -616,11 +617,11 @@ export async function exportProgramPlanPdf(
   y = drawMetaPairsPdf(
     ctx,
     [
-      ["KELOMPOK", "111"],
-      ["DESA", upperClean(settings.villageName, /^Desa\s+/i)],
-      ["KECAMATAN", upperClean(settings.districtName, /^Kecamatan\s+/i)],
-      ["KABUPATEN/KOTA", upperClean(settings.regencyName, /^Kabupaten\s+/i)],
-      ["TEMA", upperClean(settings.themeName || "MUNCANG BERDAYA")],
+      ["KELOMPOK", draft.kelompok],
+      ["DESA", draft.desa],
+      ["KECAMATAN", draft.kecamatan],
+      ["KABUPATEN/KOTA", draft.kabupaten],
+      ["TEMA", draft.tema],
     ],
     y,
     { labelWidth: 145, lineHeight: 13.5, boldLabel: true, compact: true, afterGap: 4 }
@@ -641,13 +642,27 @@ export async function exportProgramPlanPdf(
   ];
 
   const body: RowInput[] = [];
-  for (const tier of PROGRAM_TIERS) {
-    const groupItems = items.filter((p) => resolveProgramTier(p.category) === tier);
-    const rowsToRender = groupItems.length > 0 ? groupItems : [null];
+  for (const group of draft.tiers) {
+    const rowsToRender =
+      group.rows.length > 0
+        ? group.rows
+        : [
+            {
+              no: "1",
+              title: "",
+              initiator: "",
+              audience: "",
+              location: "",
+              budget: "",
+              budgetSource: "",
+              duration: "",
+              notes: "",
+            },
+          ];
 
     body.push([
       {
-        content: tier,
+        content: group.tier,
         colSpan: headers.length,
         styles: {
           fillColor: TIER_BLUE_RGB,
@@ -659,35 +674,16 @@ export async function exportProgramPlanPdf(
     ]);
 
     rowsToRender.forEach((item, idx) => {
-      const locLabel = item
-        ? parseLocation(item.targetLocation).label.replace(/\.$/, "") || "-"
-        : "";
-      const dayCount = item?.days?.length ?? 0;
-      const durationLabel = item
-        ? item.schedule
-          ? dayCount > 0
-            ? `${dayCount} hari (${item.schedule})`
-            : item.schedule
-          : dayCount > 0
-            ? `${dayCount} hari`
-            : "Pra-KKN"
-        : "";
-
       body.push([
-        { content: String(idx + 1), styles: { halign: "center" } },
-        item?.title ?? "",
-        item ? item.pic || item.division || "-" : "",
-        splitParagraphLines(item?.targetAudience || "-").join("\n"),
-        locLabel || "-",
-        { content: item?.budget?.trim() || "-", styles: { halign: "center" } },
-        {
-          content: item?.budgetSource?.trim() || "-",
-          styles: { halign: "center" },
-        },
-        durationLabel || "-",
-        splitParagraphLines(
-          item?.output || (item ? normalizeProkerStatus(item.status) : "")
-        ).join("\n"),
+        { content: item.no || String(idx + 1), styles: { halign: "center" } },
+        item.title,
+        item.initiator,
+        item.audience,
+        item.location,
+        { content: item.budget || "-", styles: { halign: "center" } },
+        { content: item.budgetSource || "-", styles: { halign: "center" } },
+        item.duration,
+        item.notes,
       ]);
     });
   }
@@ -714,10 +710,21 @@ export async function exportProgramPlanPdf(
     ),
   });
 
-  y += 14;
-  drawLandscapeSignatureFooter(ctx, settings, y, true);
+  y += draft.signatureTopGapPt;
+  drawLandscapeSignatureFooter(
+    ctx,
+    {
+      mengetahuiLabel: draft.mengetahuiLabel,
+      leftRole: draft.leftRole,
+      leftName: draft.leftName,
+      rightRole: draft.rightRole,
+      rightName: draft.rightName,
+      innerGapPt: draft.signatureInnerGapPt,
+    },
+    y
+  );
 
-  return deliverPdf(ctx.doc, "RENCANA PROGRAM KKN.pdf", {
+  return deliverPdf(ctx.doc, `${draft.filenameBase || "RENCANA PROGRAM KKN"}.pdf`, {
     mode,
     folderKey: "laporan-kegiatan",
   });

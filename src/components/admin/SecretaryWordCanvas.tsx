@@ -78,11 +78,17 @@ export function SecretaryWordCanvas({
   initialHtml,
   seedKey,
   onBlocksChange,
+  orientation = "portrait",
+  compactHeader = false,
+  hintText,
 }: {
   settings: SiteSettings;
   initialHtml: string;
   seedKey: string;
   onBlocksChange: (blocks: WordDocBlock[]) => void;
+  orientation?: "portrait" | "landscape";
+  compactHeader?: boolean;
+  hintText?: string;
 }) {
   const editorRef = useRef<HTMLDivElement>(null);
   const [formats, setFormats] = useState<FormatState>({
@@ -195,7 +201,7 @@ export function SecretaryWordCanvas({
       if (cell && root) {
         const editableCells = Array.from(
           root.querySelectorAll<HTMLTableCellElement>(
-            "table[data-doc-table] td:not([data-spacer='1'])"
+            "table[data-doc-table] td:not([data-spacer='1']):not([data-matrix-day='1'])"
           )
         ).filter((td) => (td.textContent || "").trim() !== ":");
         const idx = editableCells.indexOf(cell);
@@ -219,6 +225,24 @@ export function SecretaryWordCanvas({
     if (!plain) return;
     document.execCommand("insertText", false, plain);
     emitBlocks();
+  }
+
+  function handleCanvasClick(e: React.MouseEvent<HTMLDivElement>) {
+    const root = editorRef.current;
+    const cell = closestTableCell(e.target as Node | null, root);
+    if (cell && cell.dataset.matrixDay === "1") {
+      e.preventDefault();
+      const nextActive = cell.dataset.active !== "1";
+      cell.dataset.active = nextActive ? "1" : "0";
+      if (nextActive) {
+        cell.dataset.shade = "00B050";
+        cell.style.backgroundColor = "#00B050";
+      } else {
+        delete cell.dataset.shade;
+        cell.style.backgroundColor = "";
+      }
+      emitBlocks();
+    }
   }
 
   const toolbarBtnClass = (active: boolean) =>
@@ -365,14 +389,30 @@ export function SecretaryWordCanvas({
         </div>
 
         <span className="text-[11px] text-ink-muted">
-          Klik teks di kertas A4 untuk mengetik · <kbd className="rounded border border-line bg-paper px-1 font-mono text-[10px]">Enter</kbd> baris kosong · <kbd className="rounded border border-line bg-paper px-1 font-mono text-[10px]">Tab</kbd> indentasi / pindah kolom
+          {hintText ?? (
+            <>
+              Klik teks di kertas A4 untuk mengetik ·{" "}
+              <kbd className="rounded border border-line bg-paper px-1 font-mono text-[10px]">
+                Enter
+              </kbd>{" "}
+              baris kosong ·{" "}
+              <kbd className="rounded border border-line bg-paper px-1 font-mono text-[10px]">
+                Tab
+              </kbd>{" "}
+              indentasi / pindah kolom
+            </>
+          )}
         </span>
       </div>
 
       {/* White A4 Paper Sheet */}
       <div className="overflow-x-auto pb-2">
         <div
-          className="mx-auto w-full min-w-[600px] max-w-[794px] rounded-xl border border-line-strong bg-white px-10 py-8 text-black shadow-md sm:px-14 sm:py-10"
+          className={
+            orientation === "landscape"
+              ? "mx-auto w-full min-w-[820px] max-w-[1060px] rounded-xl border border-line-strong bg-white px-7 py-6 text-black shadow-md sm:px-9 sm:py-7"
+              : "mx-auto w-full min-w-[600px] max-w-[794px] rounded-xl border border-line-strong bg-white px-10 py-8 text-black shadow-md sm:px-14 sm:py-10"
+          }
           style={{
             fontFamily: '"Times New Roman", Times, serif',
             fontSize: "12pt",
@@ -380,11 +420,19 @@ export function SecretaryWordCanvas({
           }}
         >
           {/* Non-editable Official Kop Surat */}
-          <div className="mb-4 flex items-center justify-between gap-3 border-b-2 border-black pb-2.5 select-none">
+          <div
+            className={`flex items-center justify-between gap-3 border-b-2 border-black select-none ${
+              compactHeader ? "mb-3 pb-2" : "mb-4 pb-2.5"
+            }`}
+          >
             <img
               src="/images/logo-unsil.png"
               alt="Logo Universitas Siliwangi"
-              className="h-16 w-16 shrink-0 object-contain"
+              className={
+                compactHeader
+                  ? "h-14 w-14 shrink-0 object-contain"
+                  : "h-16 w-16 shrink-0 object-contain"
+              }
             />
             <div className="flex-1 text-center leading-tight">
               <p className="text-[11pt] font-bold tracking-tight uppercase">
@@ -409,7 +457,11 @@ export function SecretaryWordCanvas({
             <img
               src="/images/logo-kelompok.png"
               alt="Logo KKN 111 Muncang"
-              className="h-16 w-16 shrink-0 object-contain"
+              className={
+                compactHeader
+                  ? "h-14 w-14 shrink-0 object-contain"
+                  : "h-16 w-16 shrink-0 object-contain"
+              }
             />
           </div>
 
@@ -419,13 +471,14 @@ export function SecretaryWordCanvas({
             contentEditable
             suppressContentEditableWarning
             spellCheck={false}
+            onClick={handleCanvasClick}
             onInput={emitBlocks}
             onKeyUp={syncFormatState}
             onMouseUp={syncFormatState}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
             aria-label="Kanvas editor dokumen bergaya Word"
-            className="min-h-[520px] outline-none [&_[data-doc-table]_td]:border [&_[data-doc-table]_td]:border-dashed [&_[data-doc-table]_td]:border-transparent hover:[&_[data-doc-table]_td]:border-black/15 focus:[&_[data-doc-table]_td]:border-black/20 [&_p]:min-h-[14pt] [&_ul]:list-disc [&_ul]:pl-8 [&_ol]:list-decimal [&_ol]:pl-8"
+            className="min-h-[520px] outline-none [&_[data-doc-table='meta']_td]:border [&_[data-doc-table='meta']_td]:border-dashed [&_[data-doc-table='meta']_td]:border-transparent hover:[&_[data-doc-table='meta']_td]:border-black/15 focus:[&_[data-doc-table='meta']_td]:border-black/20 [&_[data-doc-table='signature']_td]:border [&_[data-doc-table='signature']_td]:border-dashed [&_[data-doc-table='signature']_td]:border-transparent hover:[&_[data-doc-table='signature']_td]:border-black/15 focus:[&_[data-doc-table='signature']_td]:border-black/20 [&_[data-doc-table='matrix']]:text-[9.5pt] [&_[data-doc-table='grid']]:text-[10.5pt] hover:[&_td[data-matrix-day='1']]:outline hover:[&_td[data-matrix-day='1']]:outline-2 hover:[&_td[data-matrix-day='1']]:-outline-offset-2 hover:[&_td[data-matrix-day='1']]:outline-maroon [&_p]:min-h-[14pt] [&_ul]:list-disc [&_ul]:pl-8 [&_ol]:list-decimal [&_ol]:pl-8"
           />
         </div>
       </div>

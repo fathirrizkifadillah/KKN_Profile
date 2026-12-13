@@ -21,13 +21,18 @@ import { DriveSetupModal } from "@/components/admin/DriveSetupModal";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
 import { JournalPhotosField } from "@/components/admin/JournalPhotosField";
 import { LocationPickerField } from "@/components/admin/LocationPickerField";
+import { LppmManualEditor } from "@/components/admin/LppmManualEditor";
 import {
   PdfPreviewModal,
   type PreviewDocumentState,
 } from "@/components/admin/PdfPreviewModal";
 import { RichTextareaField } from "@/components/admin/RichTextareaField";
+import type { ManualEditSubMode } from "@/components/admin/SecretaryManualEditor";
 import { uploadClientMedia } from "@/lib/client-upload";
-import type { DocxDeliveryResult } from "@/lib/docx-shared";
+import type {
+  DocxDeliveryInput,
+  DocxDeliveryResult,
+} from "@/lib/docx-shared";
 import {
   exportProgramMatrixDocx,
   exportProgramPlanDocx,
@@ -38,8 +43,17 @@ import {
   exportProgramPlanPdf,
   exportSingleDailyLogbookPdf,
 } from "@/lib/export-lppm-pdf";
+import {
+  exportWordCanvasDocx,
+  exportWordCanvasPdf,
+} from "@/lib/export-word-blocks";
 import { parseJournalImages } from "@/lib/journal-media";
 import { parseLocation } from "@/lib/location";
+import {
+  buildMatriksDraft,
+  buildRencanaDraft,
+  type LppmEditableDraft,
+} from "@/lib/lppm-drafts";
 import {
   normalizeProkerStatus,
   PROGRAM_TIERS,
@@ -47,6 +61,11 @@ import {
   resolveProgramTier,
 } from "@/lib/proker-format";
 import { buildKknCalendar } from "@/lib/schedule";
+import {
+  lppmDraftToWordCanvasDocument,
+  type WordCanvasDocument,
+  type WordDocBlock,
+} from "@/lib/word-canvas-doc";
 import type {
   GalleryCategory,
   GalleryItem,
@@ -76,6 +95,22 @@ async function uploadMedia(
   folder: "gallery" | "journals" | "reports"
 ): Promise<{ url: string; sizeLabel: string }> {
   return uploadClientMedia(file, folder);
+}
+
+function executeLppmEditableDraft(
+  settings: SiteSettings,
+  editable: LppmEditableDraft,
+  format: "docx" | "pdf",
+  delivery: DocxDeliveryInput
+): Promise<DocxDeliveryResult> {
+  if (editable.kind === "matriks") {
+    return format === "pdf"
+      ? exportProgramMatrixPdf(settings, editable.draft, delivery)
+      : exportProgramMatrixDocx(settings, editable.draft, delivery);
+  }
+  return format === "pdf"
+    ? exportProgramPlanPdf(settings, editable.draft, delivery)
+    : exportProgramPlanDocx(settings, editable.draft, delivery);
 }
 
 export function AdminProkerTab({
@@ -111,6 +146,217 @@ export function AdminProkerTab({
   >(null);
   const [customPjMode, setCustomPjMode] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [lppmBusy, setLppmBusy] = useState<string | null>(null);
+  const [lppmDriveSetupOpen, setLppmDriveSetupOpen] = useState(false);
+  const [lppmDriveModal, setLppmDriveModal] = useState<{
+    fileLabel: string;
+    onConfirm: (target: DriveSaveTarget) => void;
+  } | null>(null);
+  const [lppmModal, setLppmModal] = useState<{
+    preview: PreviewDocumentState;
+    viewMode: "preview" | "edit";
+    editSubMode: ManualEditSubMode;
+    baselineEditable: LppmEditableDraft;
+    currentEditable: LppmEditableDraft;
+    wordDoc: WordCanvasDocument;
+    wordSeedCounter: number;
+    wordDirty: boolean;
+    isDirty: boolean;
+    isPreviewStale: boolean;
+  } | null>(null);
+
+  async function openLppmModal(
+    kind: "matriks" | "rencana",
+    openAs: "preview" | "edit"
+  ) {
+    const editable: LppmEditableDraft =
+      kind === "matriks"
+        ? { kind: "matriks", draft: buildMatriksDraft(settings, items) }
+        : { kind: "rencana", draft: buildRencanaDraft(settings, items) };
+    const previewTitle =
+      kind === "matriks"
+        ? "Matriks Program Kerja KKN 111"
+        : "Rencana Program Kerja KKN 111";
+
+    const clonedBaseline: LppmEditableDraft = structuredClone(editable);
+    const clonedCurrent: LppmEditableDraft = structuredClone(editable);
+    const initialWordDoc = lppmDraftToWordCanvasDocument(clonedCurrent);
+
+    if (openAs === "edit") {
+      setLppmModal({
+        preview: {
+          title: previewTitle,
+          filename: `${editable.draft.filenameBase || previewTitle}.pdf`,
+          blob: new Blob([]),
+        },
+        viewMode: "edit",
+        editSubMode: "word",
+        baselineEditable: clonedBaseline,
+        currentEditable: clonedCurrent,
+        wordDoc: initialWordDoc,
+        wordSeedCounter: 1,
+        wordDirty: false,
+        isDirty: false,
+        isPreviewStale: true,
+      });
+      return;
+    }
+
+    setLppmBusy("preview-pdf");
+    try {
+      const res = await executeLppmEditableDraft(
+        settings,
+        clonedCurrent,
+        "pdf",
+        "preview"
+      );
+      if (res.previewBlob) {
+        setLppmModal({
+          preview: {
+            title: previewTitle,
+            filename: res.filename,
+            blob: res.previewBlob,
+          },
+          viewMode: "preview",
+          editSubMode: "word",
+          baselineEditable: clonedBaseline,
+          currentEditable: clonedCurrent,
+          wordDoc: initialWordDoc,
+          wordSeedCounter: 1,
+          wordDirty: false,
+          isDirty: false,
+          isPreviewStale: false,
+        });
+      }
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Gagal menyiapkan preview.",
+        "err"
+      );
+    } finally {
+      setLppmBusy(null);
+    }
+  }
+
+  async function refreshLppmModalPreview() {
+    if (!lppmModal) return;
+    setLppmBusy("refresh-preview");
+    try {
+      const res =
+        lppmModal.wordDirty && lppmModal.wordDoc
+          ? await exportWordCanvasPdf(settings, lppmModal.wordDoc, "preview")
+          : await executeLppmEditableDraft(
+              settings,
+              lppmModal.currentEditable,
+              "pdf",
+              "preview"
+            );
+      if (res.previewBlob) {
+        setLppmModal((prev) =>
+          prev
+            ? {
+                ...prev,
+                preview: {
+                  ...prev.preview,
+                  filename: res.filename,
+                  blob: res.previewBlob!,
+                },
+                viewMode: "preview",
+                isPreviewStale: false,
+              }
+            : null
+        );
+      }
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Gagal memperbarui preview.",
+        "err"
+      );
+    } finally {
+      setLppmBusy(null);
+    }
+  }
+
+  function handleLppmModalViewMode(nextMode: "preview" | "edit") {
+    if (!lppmModal) return;
+    if (
+      nextMode === "preview" &&
+      (lppmModal.isPreviewStale || lppmModal.preview.blob.size === 0)
+    ) {
+      void refreshLppmModalPreview();
+      return;
+    }
+    setLppmModal((prev) => (prev ? { ...prev, viewMode: nextMode } : null));
+  }
+
+  async function runLppmModalDelivery(
+    format: "docx" | "pdf",
+    mode: "download" | "drive",
+    folderIdOverride?: string,
+    folderPathLabel?: string
+  ) {
+    if (!lppmModal) return;
+    const actionKey = `${mode}-${format}`;
+    setLppmBusy(actionKey);
+    try {
+      const delivery: DocxDeliveryInput =
+        mode === "drive" ? { mode: "drive", folderIdOverride } : "download";
+      const res =
+        lppmModal.wordDirty && lppmModal.wordDoc
+          ? format === "pdf"
+            ? await exportWordCanvasPdf(settings, lppmModal.wordDoc, delivery)
+            : await exportWordCanvasDocx(settings, lppmModal.wordDoc, delivery)
+          : await executeLppmEditableDraft(
+              settings,
+              lppmModal.currentEditable,
+              format,
+              delivery
+            );
+
+      if (mode === "drive") {
+        setLppmDriveModal(null);
+        onNotify(
+          `Tersimpan ke Google Drive (${folderPathLabel || res.folderPath || res.folderName || "Drive KKN"}).`
+        );
+      } else {
+        onNotify(
+          `Dokumen ${res.filename || format.toUpperCase()} berhasil diunduh.`
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal mengekspor dokumen.";
+      if (msg.includes("Hubungkan Simpan ke Drive")) {
+        setLppmDriveModal(null);
+        setLppmDriveSetupOpen(true);
+      }
+      onNotify(msg, "err");
+    } finally {
+      setLppmBusy(null);
+    }
+  }
+
+  function handleLppmModalExport(
+    format: "docx" | "pdf",
+    mode: "download" | "drive"
+  ) {
+    if (!lppmModal) return;
+    if (mode === "drive") {
+      setLppmDriveModal({
+        fileLabel: `${lppmModal.preview.title} (.${format})`,
+        onConfirm: (target) => {
+          void runLppmModalDelivery(
+            format,
+            "drive",
+            target.folderId,
+            target.folderPath
+          );
+        },
+      });
+      return;
+    }
+    void runLppmModalDelivery(format, "download");
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -205,6 +451,8 @@ export function AdminProkerTab({
             prefix="Matriks"
             previewTitle="Matriks Program Kerja KKN 111"
             defaultFolderKey="laporan-kegiatan"
+            onPreviewClick={() => void openLppmModal("matriks", "preview")}
+            onEditManual={() => void openLppmModal("matriks", "edit")}
             onPreviewPdf={() =>
               exportProgramMatrixPdf(settings, items, "preview")
             }
@@ -232,6 +480,8 @@ export function AdminProkerTab({
             prefix="Rencana"
             previewTitle="Rencana Program Kerja KKN 111"
             defaultFolderKey="laporan-kegiatan"
+            onPreviewClick={() => void openLppmModal("rencana", "preview")}
+            onEditManual={() => void openLppmModal("rencana", "edit")}
             onPreviewPdf={() =>
               exportProgramPlanPdf(settings, items, "preview")
             }
@@ -758,6 +1008,99 @@ export function AdminProkerTab({
         })}
       </div>
       )}
+
+      <PdfPreviewModal
+        preview={lppmModal?.preview ?? null}
+        onClose={() => setLppmModal(null)}
+        viewMode={lppmModal?.viewMode}
+        onViewModeChange={handleLppmModalViewMode}
+        hasManualEdits={lppmModal?.isDirty}
+        isPreviewStale={lppmModal?.isPreviewStale}
+        editableContent={
+          lppmModal ? (
+            <LppmManualEditor
+              settings={settings}
+              value={lppmModal.currentEditable}
+              wordDoc={lppmModal.wordDoc}
+              wordSeedKey={`${lppmModal.currentEditable.kind}-${lppmModal.wordSeedCounter}`}
+              editSubMode={lppmModal.editSubMode}
+              isDirty={lppmModal.isDirty}
+              wordDirty={lppmModal.wordDirty}
+              busy={lppmBusy === "refresh-preview"}
+              onEditSubModeChange={(subMode) =>
+                setLppmModal((prev) =>
+                  prev ? { ...prev, editSubMode: subMode } : null
+                )
+              }
+              onChange={(nextEditable) =>
+                setLppmModal((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        currentEditable: nextEditable,
+                        wordDoc: lppmDraftToWordCanvasDocument(nextEditable),
+                        wordSeedCounter: prev.wordSeedCounter + 1,
+                        wordDirty: false,
+                        isDirty: true,
+                        isPreviewStale: true,
+                      }
+                    : null
+                )
+              }
+              onWordBlocksChange={(blocks: WordDocBlock[]) =>
+                setLppmModal((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        wordDoc: { ...prev.wordDoc, blocks },
+                        wordDirty: true,
+                        isDirty: true,
+                        isPreviewStale: true,
+                      }
+                    : null
+                )
+              }
+              onReset={() =>
+                setLppmModal((prev) => {
+                  if (!prev) return null;
+                  const restored = structuredClone(prev.baselineEditable);
+                  return {
+                    ...prev,
+                    currentEditable: restored,
+                    wordDoc: lppmDraftToWordCanvasDocument(restored),
+                    wordSeedCounter: prev.wordSeedCounter + 1,
+                    wordDirty: false,
+                    isDirty: false,
+                    isPreviewStale: true,
+                  };
+                })
+              }
+              onApplyPreview={() => void refreshLppmModalPreview()}
+            />
+          ) : undefined
+        }
+        onDownloadDocx={() => handleLppmModalExport("docx", "download")}
+        onDownloadPdf={() => handleLppmModalExport("pdf", "download")}
+        onDriveDocx={() => handleLppmModalExport("docx", "drive")}
+        onDrivePdf={() => handleLppmModalExport("pdf", "drive")}
+        busyAction={lppmBusy}
+      />
+
+      <DriveSaveTargetModal
+        open={Boolean(lppmDriveModal)}
+        fileLabel={lppmDriveModal?.fileLabel ?? ""}
+        defaultFolderKey="laporan-kegiatan"
+        busy={
+          lppmBusy === "drive-docx" || lppmBusy === "drive-pdf"
+        }
+        onClose={() => setLppmDriveModal(null)}
+        onConfirm={(target) => lppmDriveModal?.onConfirm(target)}
+      />
+
+      <DriveSetupModal
+        open={lppmDriveSetupOpen}
+        onClose={() => setLppmDriveSetupOpen(false)}
+      />
     </div>
   );
 }

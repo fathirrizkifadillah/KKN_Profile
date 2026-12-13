@@ -7,6 +7,7 @@ import {
   Eye,
   FileDoc,
   FilePdf,
+  PencilSimple,
 } from "@phosphor-icons/react";
 import {
   DriveSaveTargetModal,
@@ -114,6 +115,8 @@ export function DocumentExportBar({
   previewTitle,
   defaultFolderKey = "laporan-kegiatan",
   onPreviewPdf,
+  onPreviewClick,
+  onEditManual,
   onDownloadDocx,
   onDownloadPdf,
   onDriveDocx,
@@ -124,6 +127,8 @@ export function DocumentExportBar({
   previewTitle?: string;
   defaultFolderKey?: DriveFolderKey;
   onPreviewPdf?: () => Promise<DocxDeliveryResult>;
+  onPreviewClick?: () => void;
+  onEditManual?: () => void;
   onDownloadDocx: () => Promise<DocxDeliveryResult | void>;
   onDownloadPdf: () => Promise<DocxDeliveryResult | void>;
   onDriveDocx: (folderIdOverride?: string) => Promise<DocxDeliveryResult>;
@@ -197,16 +202,35 @@ export function DocumentExportBar({
           </span>
         ) : null}
 
-        {onPreviewPdf ? (
+        {onPreviewClick || onPreviewPdf ? (
           <button
             type="button"
             disabled={busy !== null}
-            onClick={() => void runAction("preview-pdf", onPreviewPdf)}
+            onClick={() =>
+              onPreviewClick
+                ? onPreviewClick()
+                : onPreviewPdf
+                  ? void runAction("preview-pdf", onPreviewPdf)
+                  : undefined
+            }
             title={`Preview ${prefix ? `${prefix} ` : ""}(PDF)`}
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:border-maroon hover:text-maroon disabled:opacity-60"
           >
             <Eye size={15} weight="bold" />
             <span>{busy === "preview-pdf" ? "..." : "Preview"}</span>
+          </button>
+        ) : null}
+
+        {onEditManual ? (
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={onEditManual}
+            title={`Edit Manual ${prefix ? `${prefix} ` : ""}(Kanvas Word / Per Bagian)`}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-maroon/30 bg-surface px-2.5 text-xs font-semibold text-maroon transition-colors hover:bg-maroon-tint disabled:opacity-60"
+          >
+            <PencilSimple size={15} weight="bold" />
+            <span>Edit Manual</span>
           </button>
         ) : null}
 

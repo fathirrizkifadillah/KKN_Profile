@@ -31,18 +31,17 @@ import {
   loadKopLogos,
   NO_BORDER,
   PORTRAIT_USABLE_DXA,
-  splitParagraphLines,
   THIN_BORDER,
   tRun,
   tRunsFromInline,
 } from "@/lib/docx-shared";
-import { parseLocation } from "@/lib/location";
-import { parseRichParagraphs } from "@/lib/rich-text";
 import {
-  normalizeProkerStatus,
-  PROGRAM_TIERS,
-  resolveProgramTier,
-} from "@/lib/proker-format";
+  type MatriksDraft,
+  type RencanaDraft,
+  resolveMatriksDraft,
+  resolveRencanaDraft,
+} from "@/lib/lppm-drafts";
+import { parseRichParagraphs } from "@/lib/rich-text";
 import { buildKknCalendar } from "@/lib/schedule";
 import type {
   DailyAgendaEntry,
@@ -66,20 +65,6 @@ function formatDayDateId(dateStr: string): string {
     month: "long",
     year: "numeric",
   }).format(parsed);
-}
-
-function upperClean(value: string, prefixRe?: RegExp): string {
-  const cleaned = prefixRe ? value.replace(prefixRe, "") : value;
-  return cleaned.trim().toUpperCase();
-}
-
-function deriveMonthUpper(settings: SiteSettings): string {
-  const iso = settings.startDate || "2026-12-05";
-  const parsed = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) return "DESEMBER";
-  return new Intl.DateTimeFormat("id-ID", { month: "long" })
-    .format(parsed)
-    .toUpperCase();
 }
 
 async function buildDailyLogbookDocument(
@@ -493,12 +478,16 @@ export async function downloadWeeklyReportDocx(
   await exportWeeklyReportDocx(settings, report, "download");
 }
 
-function buildMatrixSignatureTable(
-  settings: SiteSettings,
-  compact = false
-): Table {
+function buildMatrixSignatureTable(opts: {
+  mengetahuiLabel: string;
+  leftRole: string;
+  leftName: string;
+  rightRole: string;
+  rightName: string;
+  innerGapPt: number;
+}): Table {
   const colWidths = [7699, 7699];
-  const sigSpace = compact ? 420 : 700;
+  const sigSpace = Math.max(360, Math.round(opts.innerGapPt * 14));
   return new Table({
     width: { size: LANDSCAPE_USABLE_DXA, type: WidthType.DXA },
     columnWidths: colWidths,
@@ -515,12 +504,12 @@ function buildMatrixSignatureTable(
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0, line: 225 },
-                children: [tRun("Mengetahui,")],
+                children: [tRun(opts.mengetahuiLabel)],
               }),
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0, line: 225 },
-                children: [tRun("Dosen Pembimbing,")],
+                children: [tRun(opts.leftRole)],
               }),
               new Paragraph({
                 spacing: { before: sigSpace, after: 0 },
@@ -529,11 +518,7 @@ function buildMatrixSignatureTable(
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0 },
-                children: [
-                  tRun(settings.dplShortName || "Ir. Randi Rizal, Ph.D.", {
-                    bold: true,
-                  }),
-                ],
+                children: [tRun(opts.leftName, { bold: true })],
               }),
             ],
           }),
@@ -549,7 +534,7 @@ function buildMatrixSignatureTable(
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0, line: 225 },
-                children: [tRun("Ketua Kelompok,")],
+                children: [tRun(opts.rightRole)],
               }),
               new Paragraph({
                 spacing: { before: sigSpace, after: 0 },
@@ -558,11 +543,7 @@ function buildMatrixSignatureTable(
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0 },
-                children: [
-                  tRun(settings.kordesName || "Budi Adi Saputra", {
-                    bold: true,
-                  }),
-                ],
+                children: [tRun(opts.rightName, { bold: true })],
               }),
             ],
           }),
@@ -574,13 +555,14 @@ function buildMatrixSignatureTable(
 
 export async function exportProgramMatrixDocx(
   settings: SiteSettings,
-  items: ProgramKerja[],
+  input: ProgramKerja[] | MatriksDraft,
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
+  const draft = resolveMatriksDraft(settings, input);
 
-  const calendar = buildKknCalendar(settings.startDate, settings.endDate);
-  const totalDays = Math.max(1, calendar.days.length);
+  const dayNumbers = draft.dayNumbers.length > 0 ? draft.dayNumbers : [1];
+  const totalDays = dayNumbers.length;
   const noW = 520;
   const ketW = 1894;
   const dayW = Math.floor(9504 / totalDays);
@@ -606,9 +588,11 @@ export async function exportProgramMatrixDocx(
 
   const dataRows: TableRow[] = [];
 
-  for (const tier of PROGRAM_TIERS) {
-    const groupItems = items.filter((p) => resolveProgramTier(p.category) === tier);
-    const rowsToRender = groupItems.length > 0 ? groupItems : [null];
+  for (const group of draft.tiers) {
+    const rowsToRender =
+      group.rows.length > 0
+        ? group.rows
+        : [{ no: "1", title: "", days: [], status: "" }];
 
     dataRows.push(
       new TableRow({
@@ -623,7 +607,7 @@ export async function exportProgramMatrixDocx(
             children: [
               new Paragraph({
                 spacing: { after: 0, line: 220 },
-                children: [tRun(tier, { bold: true })],
+                children: [tRun(group.tier, { bold: true })],
               }),
             ],
           }),
@@ -631,9 +615,8 @@ export async function exportProgramMatrixDocx(
       })
     );
 
-    rowsToRender.forEach((item, idx) => {
-      const daySet = new Set(item?.days ?? []);
-      const statusText = item ? normalizeProkerStatus(item.status) : "";
+    rowsToRender.forEach((rowItem, idx) => {
+      const daySet = new Set(rowItem.days);
 
       dataRows.push(
         new TableRow({
@@ -648,7 +631,7 @@ export async function exportProgramMatrixDocx(
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
                   spacing: { after: 0, line: 220 },
-                  children: [tRun(String(idx + 1))],
+                  children: [tRun(rowItem.no || String(idx + 1))],
                 }),
               ],
             }),
@@ -660,12 +643,12 @@ export async function exportProgramMatrixDocx(
               children: [
                 new Paragraph({
                   spacing: { after: 0, line: 220 },
-                  children: [tRun(item?.title ?? "")],
+                  children: [tRun(rowItem.title)],
                 }),
               ],
             }),
-            ...calendar.days.map((day) => {
-              const active = Boolean(item && daySet.has(day.dayNumber));
+            ...dayNumbers.map((dayNum) => {
+              const active = daySet.has(dayNum);
               return new TableCell({
                 width: { size: dayW, type: WidthType.DXA },
                 borders: THIN_BORDER,
@@ -690,7 +673,7 @@ export async function exportProgramMatrixDocx(
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
                   spacing: { after: 0, line: 220 },
-                  children: [tRun(statusText)],
+                  children: [tRun(rowItem.status)],
                 }),
               ],
             }),
@@ -700,7 +683,8 @@ export async function exportProgramMatrixDocx(
     });
   }
 
-  const monthLine = `${deriveMonthUpper(settings)} (${calendar.rangeLabel.toUpperCase()})`;
+  const sigBeforeDxa = Math.max(160, Math.round(draft.signatureTopGapPt * 16));
+  const filename = `${draft.filenameBase || "MATRIKS PROGRAM KKN 111"}.docx`;
 
   const doc = new Document({
     sections: [
@@ -723,19 +707,20 @@ export async function exportProgramMatrixDocx(
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { before: 80, after: 60 },
-            children: [tRun("MATRIKS PROGRAM (TIME SCHEDULE)", { bold: true })],
+            children: [
+              tRun(draft.heading || "MATRIKS PROGRAM (TIME SCHEDULE)", {
+                bold: true,
+              }),
+            ],
           }),
           buildDxaMetaTable(
             [
-              ["KELOMPOK", "111"],
-              ["DESA", upperClean(settings.villageName, /^Desa\s+/i)],
-              ["KECAMATAN", upperClean(settings.districtName, /^Kecamatan\s+/i)],
-              [
-                "KABUPATEN/KOTA",
-                upperClean(settings.regencyName, /^Kabupaten\s+/i),
-              ],
-              ["TEMA", upperClean(settings.themeName || "MUNCANG BERDAYA")],
-              ["BULAN", monthLine],
+              ["KELOMPOK", draft.kelompok],
+              ["DESA", draft.desa],
+              ["KECAMATAN", draft.kecamatan],
+              ["KABUPATEN/KOTA", draft.kabupaten],
+              ["TEMA", draft.tema],
+              ["BULAN", draft.bulan],
             ],
             LANDSCAPE_USABLE_DXA,
             { labelW: 2900, boldLabel: true, compact: true }
@@ -815,8 +800,8 @@ export async function exportProgramMatrixDocx(
               new TableRow({
                 tableHeader: true,
                 cantSplit: true,
-                children: calendar.days.map(
-                  (day) =>
+                children: dayNumbers.map(
+                  (dayNum) =>
                     new TableCell({
                       width: { size: dayW, type: WidthType.DXA },
                       borders: THIN_BORDER,
@@ -827,7 +812,7 @@ export async function exportProgramMatrixDocx(
                         new Paragraph({
                           alignment: AlignmentType.CENTER,
                           spacing: { after: 0 },
-                          children: [tRun(String(day.dayNumber), { bold: true })],
+                          children: [tRun(String(dayNum), { bold: true })],
                         }),
                       ],
                     })
@@ -836,23 +821,32 @@ export async function exportProgramMatrixDocx(
               ...dataRows,
             ],
           }),
-          new Paragraph({ spacing: { before: 110, after: 0 }, children: [] }),
-          buildMatrixSignatureTable(settings, true),
           new Paragraph({
-            spacing: { before: 80, after: 0, line: 220 },
-            children: [
-              tRun("Catatan: ", { bold: true }),
-              tRun(
-                "Sel berwarna hijau menandakan hari pelaksanaan kegiatan. Kolom Keterangan diisi dengan status program (Selesai, Sedang Berjalan, Belum Berjalan, atau Gagal/Tidak Jadi) dan diperbarui secara berkala."
-              ),
-            ],
+            spacing: { before: sigBeforeDxa, after: 0 },
+            children: [],
           }),
+          buildMatrixSignatureTable({
+            mengetahuiLabel: draft.mengetahuiLabel,
+            leftRole: draft.leftRole,
+            leftName: draft.leftName,
+            rightRole: draft.rightRole,
+            rightName: draft.rightName,
+            innerGapPt: draft.signatureInnerGapPt,
+          }),
+          ...(draft.noteText.trim()
+            ? [
+                new Paragraph({
+                  spacing: { before: 100, after: 0, line: 220 },
+                  children: [tRun(draft.noteText.trim())],
+                }),
+              ]
+            : []),
         ],
       },
     ],
   });
 
-  return deliverDocx(doc, "MATRIKS PROGRAM KKN 111.docx", {
+  return deliverDocx(doc, filename, {
     mode,
     folderKey: "laporan-kegiatan",
   });
@@ -867,10 +861,11 @@ export async function downloadProgramMatrixDocx(
 
 export async function exportProgramPlanDocx(
   settings: SiteSettings,
-  items: ProgramKerja[],
+  input: ProgramKerja[] | RencanaDraft,
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
+  const draft = resolveRencanaDraft(settings, input);
 
   const headerShade = {
     type: ShadingType.CLEAR,
@@ -902,9 +897,23 @@ export async function exportProgramPlanDocx(
 
   const dataRows: TableRow[] = [];
 
-  for (const tier of PROGRAM_TIERS) {
-    const groupItems = items.filter((p) => resolveProgramTier(p.category) === tier);
-    const rowsToRender = groupItems.length > 0 ? groupItems : [null];
+  for (const group of draft.tiers) {
+    const rowsToRender =
+      group.rows.length > 0
+        ? group.rows
+        : [
+            {
+              no: "1",
+              title: "",
+              initiator: "",
+              audience: "",
+              location: "",
+              budget: "",
+              budgetSource: "",
+              duration: "",
+              notes: "",
+            },
+          ];
 
     dataRows.push(
       new TableRow({
@@ -919,7 +928,7 @@ export async function exportProgramPlanDocx(
             children: [
               new Paragraph({
                 spacing: { after: 0 },
-                children: [tRun(tier, { bold: true })],
+                children: [tRun(group.tier, { bold: true })],
               }),
             ],
           }),
@@ -928,32 +937,20 @@ export async function exportProgramPlanDocx(
     );
 
     rowsToRender.forEach((item, idx) => {
-      const locLabel = item
-        ? parseLocation(item.targetLocation).label.replace(/\.$/, "") || "-"
-        : "";
-      const dayCount = item?.days?.length ?? 0;
-      const durationLabel = item
-        ? item.schedule
-          ? dayCount > 0
-            ? `${dayCount} hari (${item.schedule})`
-            : item.schedule
-          : dayCount > 0
-            ? `${dayCount} hari`
-            : "Pra-KKN"
-        : "";
-
+      const splitLines = (raw: string) => {
+        const ls = raw.split(/\r?\n/);
+        return ls.length > 0 ? ls : [""];
+      };
       const values: string[][] = [
-        [String(idx + 1)],
-        [item?.title ?? ""],
-        [item ? item.pic || item.division || "-" : ""],
-        splitParagraphLines(item?.targetAudience || "-"),
-        [locLabel || "-"],
-        [item?.budget?.trim() || "-"],
-        [item?.budgetSource?.trim() || "-"],
-        [durationLabel || "-"],
-        splitParagraphLines(
-          item?.output || (item ? normalizeProkerStatus(item.status) : "")
-        ),
+        [item.no || String(idx + 1)],
+        [item.title],
+        splitLines(item.initiator),
+        splitLines(item.audience),
+        splitLines(item.location),
+        [item.budget || "-"],
+        [item.budgetSource || "-"],
+        splitLines(item.duration),
+        splitLines(item.notes),
       ];
 
       dataRows.push(
@@ -984,6 +981,9 @@ export async function exportProgramPlanDocx(
     });
   }
 
+  const sigBeforeDxa = Math.max(200, Math.round(draft.signatureTopGapPt * 16));
+  const filename = `${draft.filenameBase || "RENCANA PROGRAM KKN"}.docx`;
+
   const doc = new Document({
     sections: [
       {
@@ -1005,18 +1005,15 @@ export async function exportProgramPlanDocx(
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { before: 160, after: 140 },
-            children: [tRun("RENCANA PROGRAM KKN", { bold: true })],
+            children: [tRun(draft.heading || "RENCANA PROGRAM KKN", { bold: true })],
           }),
           buildDxaMetaTable(
             [
-              ["KELOMPOK", "111"],
-              ["DESA", upperClean(settings.villageName, /^Desa\s+/i)],
-              ["KECAMATAN", upperClean(settings.districtName, /^Kecamatan\s+/i)],
-              [
-                "KABUPATEN/KOTA",
-                upperClean(settings.regencyName, /^Kabupaten\s+/i),
-              ],
-              ["TEMA", upperClean(settings.themeName || "MUNCANG BERDAYA")],
+              ["KELOMPOK", draft.kelompok],
+              ["DESA", draft.desa],
+              ["KECAMATAN", draft.kecamatan],
+              ["KABUPATEN/KOTA", draft.kabupaten],
+              ["TEMA", draft.tema],
             ],
             LANDSCAPE_USABLE_DXA,
             { labelW: 2900, boldLabel: true }
@@ -1051,14 +1048,24 @@ export async function exportProgramPlanDocx(
               ...dataRows,
             ],
           }),
-          new Paragraph({ spacing: { before: 280, after: 0 }, children: [] }),
-          buildMatrixSignatureTable(settings, false),
+          new Paragraph({
+            spacing: { before: sigBeforeDxa, after: 0 },
+            children: [],
+          }),
+          buildMatrixSignatureTable({
+            mengetahuiLabel: draft.mengetahuiLabel,
+            leftRole: draft.leftRole,
+            leftName: draft.leftName,
+            rightRole: draft.rightRole,
+            rightName: draft.rightName,
+            innerGapPt: draft.signatureInnerGapPt,
+          }),
         ],
       },
     ],
   });
 
-  return deliverDocx(doc, "RENCANA PROGRAM KKN.docx", {
+  return deliverDocx(doc, filename, {
     mode,
     folderKey: "laporan-kegiatan",
   });

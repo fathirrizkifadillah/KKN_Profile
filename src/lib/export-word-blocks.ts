@@ -3,23 +3,29 @@
 import {
   AlignmentType,
   Document,
+  PageOrientation,
   Paragraph,
+  ShadingType,
   Table,
   TableCell,
   TableLayoutType,
   TableRow,
   TextRun,
+  VerticalAlign,
   WidthType,
 } from "docx";
+import type { CellInput, RowInput } from "jspdf-autotable";
 import {
   buildFormalKopSuratTable,
   deliverDocx,
   type DocxDeliveryInput,
   type DocxDeliveryResult,
   INVISIBLE_TABLE_BORDERS,
+  LANDSCAPE_USABLE_DXA,
   loadKopLogos,
   NO_BORDER,
   PORTRAIT_USABLE_DXA,
+  THIN_BORDER,
   tRun,
 } from "@/lib/docx-shared";
 import {
@@ -32,6 +38,7 @@ import {
   PDF_FONT_SIZE_12,
   type PdfKopLogos,
   type PdfPageContext,
+  runAutoTable,
 } from "@/lib/pdf-shared";
 import type {
   WordCanvasDocument,
@@ -56,20 +63,29 @@ function mapDocxAlignment(
   }
 }
 
-function runsToDocxChildren(runs: WordInlineRun[]): TextRun[] {
+function runsToDocxChildren(
+  runs: WordInlineRun[],
+  sizeOverride?: number
+): TextRun[] {
   if (runs.length === 0) return [];
   return runs.map((r) =>
     tRun(r.text, {
       bold: r.bold,
       italics: r.italic,
       underline: r.underline,
+      ...(sizeOverride ? { size: sizeOverride } : {}),
     })
   );
 }
 
 function renderParagraphToDocx(
   para: WordParagraphBlock,
-  opts?: { isFirst?: boolean; insideCell?: boolean }
+  opts?: {
+    isFirst?: boolean;
+    insideCell?: boolean;
+    compactCell?: boolean;
+    sizeOverride?: number;
+  }
 ): Paragraph {
   const isSpacer = para.runs.length === 0;
   const indentObj: { left?: number; firstLine?: number } = {};
@@ -85,18 +101,169 @@ function renderParagraphToDocx(
     ...(Object.keys(indentObj).length > 0 ? { indent: indentObj } : {}),
     spacing: {
       before: opts?.isFirst ? 180 : 0,
-      after: isSpacer ? 160 : opts?.insideCell ? 20 : 60,
-      line: isSpacer ? 240 : 276,
+      after: opts?.compactCell
+        ? 0
+        : isSpacer
+          ? 160
+          : opts?.insideCell
+            ? 20
+            : 60,
+      line: opts?.compactCell ? 220 : isSpacer ? 240 : 276,
     },
-    children: runsToDocxChildren(para.runs),
+    children: runsToDocxChildren(para.runs, opts?.sizeOverride),
   });
 }
 
-function renderTableToDocx(table: WordTableBlock): Table {
+function resolveGridColumnCount(table: WordTableBlock): number {
+  if (table.colWidthsWeight && table.colWidthsWeight.length > 0) {
+    return table.colWidthsWeight.length;
+  }
+  let maxCols = 1;
+  for (const row of table.rows) {
+    const sum = row.reduce((acc, cell) => acc + (cell.colSpan ?? 1), 0);
+    if (sum > maxCols) maxCols = sum;
+  }
+  return maxCols;
+}
+
+function scaleColumnWidths(
+  weights: number[] | undefined,
+  colCount: number,
+  totalSize: number,
+  roundToInt: boolean
+): number[] {
+  const raw =
+    weights && weights.length === colCount
+      ? weights
+      : Array.from({ length: colCount }, () => 1);
+  const sumRaw = raw.reduce((a, b) => a + b, 0) || colCount;
+  const scaled = raw.map((w) => {
+    const exact = (w / sumRaw) * totalSize;
+    return roundToInt ? Math.max(80, Math.round(exact)) : Math.max(10, exact);
+  });
+  const currentSum = scaled.reduce((a, b) => a + b, 0);
+  const diff = totalSize - currentSum;
+  // Absorb any rounding residual into the widest column
+  let widestIdx = 0;
+  for (let i = 1; i < scaled.length; i += 1) {
+    if (scaled[i] > scaled[widestIdx]) widestIdx = i;
+  }
+  scaled[widestIdx] = Math.max(80, scaled[widestIdx] + diff);
+  return scaled;
+}
+
+function renderGridOrMatrixTableToDocx(
+  table: WordTableBlock,
+  usableDxa: number
+): Table {
+  const colCount = resolveGridColumnCount(table);
+  const colWidths = scaleColumnWidths(
+    table.colWidthsWeight,
+    colCount,
+    usableDxa,
+    true
+  );
+  const occupied = new Set<string>();
+  const isMatrix = table.variant === "matrix";
+
+  const rows = table.rows.map((row, rIdx) => {
+    let colCursor = 0;
+    const isHeaderRow = row.some((c) => c.isHeader);
+    const isMatrixDayNumRow = isMatrix && isHeaderRow && rIdx > 0;
+    const sizeOverride =
+      isMatrixDayNumRow && colCount > 28 ? 20 : undefined;
+
+    const cells = row.map((cell) => {
+      while (occupied.has(`${rIdx},${colCursor}`) && colCursor < colCount) {
+        colCursor += 1;
+      }
+      const cSpan = Math.max(1, cell.colSpan ?? 1);
+      const rSpan = Math.max(1, cell.rowSpan ?? 1);
+      for (let rr = rIdx; rr < rIdx + rSpan; rr += 1) {
+        for (let cc = colCursor; cc < colCursor + cSpan; cc += 1) {
+          occupied.add(`${rr},${cc}`);
+        }
+      }
+
+      let cellW = 0;
+      for (let cc = colCursor; cc < Math.min(colCount, colCursor + cSpan); cc += 1) {
+        cellW += colWidths[cc] ?? 0;
+      }
+      colCursor += cSpan;
+
+      const effectiveShade = cell.isMatrixDay
+        ? cell.matrixActive
+          ? "00B050"
+          : undefined
+        : cell.shadeHex?.replace(/^#/, "").trim().toUpperCase() || undefined;
+
+      const cellMargins = cell.isMatrixDay
+        ? { top: 32, bottom: 32, left: 10, right: 10 }
+        : isMatrix
+          ? { top: 32, bottom: 32, left: 60, right: 60 }
+          : { top: 45, bottom: 45, left: 65, right: 65 };
+
+      return new TableCell({
+        width: { size: Math.max(80, cellW), type: WidthType.DXA },
+        ...(cSpan > 1 ? { columnSpan: cSpan } : {}),
+        ...(rSpan > 1 ? { rowSpan: rSpan } : {}),
+        borders: THIN_BORDER,
+        verticalAlign:
+          cell.valign === "center" ? VerticalAlign.CENTER : VerticalAlign.TOP,
+        ...(effectiveShade
+          ? {
+              shading: {
+                type: ShadingType.CLEAR,
+                color: "auto",
+                fill: effectiveShade,
+              },
+            }
+          : {}),
+        margins: cellMargins,
+        children: cell.isMatrixDay
+          ? [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { after: 0, line: 220 },
+                children: [],
+              }),
+            ]
+          : cell.paragraphs.map((p) =>
+              renderParagraphToDocx(p, {
+                insideCell: true,
+                compactCell: true,
+                sizeOverride,
+              })
+            ),
+      });
+    });
+
+    return new TableRow({
+      cantSplit: true,
+      ...(isHeaderRow ? { tableHeader: true } : {}),
+      children: cells,
+    });
+  });
+
+  return new Table({
+    width: { size: usableDxa, type: WidthType.DXA },
+    columnWidths: colWidths,
+    layout: TableLayoutType.FIXED,
+    rows,
+  });
+}
+
+function renderTableToDocx(table: WordTableBlock, usableDxa: number): Table {
+  if (table.variant === "grid" || table.variant === "matrix") {
+    return renderGridOrMatrixTableToDocx(table, usableDxa);
+  }
+
   if (table.variant === "signature") {
-    const colWidths = [4363, 300, 4363];
+    const gapW = 300;
+    const halfW = Math.floor((usableDxa - gapW) / 2);
+    const colWidths = [halfW, gapW, usableDxa - halfW - gapW];
     return new Table({
-      width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+      width: { size: usableDxa, type: WidthType.DXA },
       columnWidths: colWidths,
       layout: TableLayoutType.FIXED,
       borders: INVISIBLE_TABLE_BORDERS,
@@ -133,16 +300,16 @@ function renderTableToDocx(table: WordTableBlock): Table {
 
   // Metadata alignment table (optional left indent + Label + ":" + Value)
   const indentLeft = table.indentLeft ? 320 : 0;
-  const labelW = 2450;
+  const labelW = usableDxa > 12000 ? 2900 : 2450;
   const colonW = 260;
-  const valueW = PORTRAIT_USABLE_DXA - indentLeft - labelW - colonW;
+  const valueW = usableDxa - indentLeft - labelW - colonW;
   const colWidths =
     indentLeft > 0
       ? [indentLeft, labelW, colonW, valueW]
       : [labelW, colonW, valueW];
 
   return new Table({
-    width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+    width: { size: usableDxa, type: WidthType.DXA },
     columnWidths: colWidths,
     layout: TableLayoutType.FIXED,
     borders: INVISIBLE_TABLE_BORDERS,
@@ -196,11 +363,13 @@ export async function exportWordCanvasDocx(
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
   const filename = `${canvasDoc.filenameBase || "Dokumen_KKN111"}.docx`;
+  const isLandscape = canvasDoc.orientation === "landscape";
+  const usableDxa = isLandscape ? LANDSCAPE_USABLE_DXA : PORTRAIT_USABLE_DXA;
 
   const children = canvasDoc.blocks.map((block, idx) =>
     block.kind === "paragraph"
       ? renderParagraphToDocx(block, { isFirst: idx === 0 })
-      : renderTableToDocx(block)
+      : renderTableToDocx(block, usableDxa)
   );
 
   const doc = new Document({
@@ -208,13 +377,22 @@ export async function exportWordCanvasDocx(
       {
         properties: {
           page: {
-            size: { width: 11906, height: 16838 },
-            margin: { top: 1080, bottom: 1200, left: 1440, right: 1440 },
+            size: isLandscape
+              ? {
+                  width: 11906,
+                  height: 16838,
+                  orientation: PageOrientation.LANDSCAPE,
+                }
+              : { width: 11906, height: 16838 },
+            margin: isLandscape
+              ? { top: 360, bottom: 360, left: 720, right: 720 }
+              : { top: 1080, bottom: 1200, left: 1440, right: 1440 },
           },
         },
         children: [
           buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-            layout: "portrait",
+            layout: isLandscape ? "landscape" : "portrait",
+            compact: Boolean(canvasDoc.compactHeader),
           }),
           ...children,
         ],
@@ -289,8 +467,9 @@ function layoutWordRunsPdf(
     Math.min(maxWidth * 0.35, firstLineIndentPt)
   );
   doc.setFontSize(PDF_FONT_SIZE_12);
-  doc.setFont(PDF_FONT, "normal");
-  const spaceW = doc.getTextWidth(" ");
+  const hasBold = runs.some((r) => r.bold);
+  doc.setFont(PDF_FONT, hasBold ? "bold" : "normal");
+  const spaceW = Math.max(doc.getTextWidth(" "), hasBold ? 3.5 : 3);
 
   const measureCluster = (cluster: PdfWordCluster): number => {
     let w = 0;
@@ -405,7 +584,7 @@ function measureWordParagraphPdfHeight(
   afterGap: number
 ): number {
   const lineH = 15;
-  if (para.runs.length === 0) return 14;
+  if (para.runs.length === 0) return lineH + afterGap;
   const firstIndent = para.firstLineIndentLevel * 27;
   const wrapped = layoutWordRunsPdf(ctx, para.runs, maxWidth, firstIndent);
   return Math.max(1, wrapped.length) * lineH + afterGap;
@@ -425,9 +604,10 @@ function drawWordParagraphPdf(
   const baseX = ctx.marginX + xOffset;
 
   if (para.runs.length === 0) {
+    const emptyStep = opts?.noPageBreak ? lineH + afterGap : 14;
     return opts?.noPageBreak
-      ? startY + 14
-      : ensurePdfSpace(ctx, startY, 14) + 14;
+      ? startY + emptyStep
+      : ensurePdfSpace(ctx, startY, emptyStep) + emptyStep;
   }
 
   const wrapped = layoutWordRunsPdf(
@@ -464,12 +644,131 @@ function drawWordParagraphPdf(
   return y + afterGap;
 }
 
+function hexToRgbTuple(hex?: string): [number, number, number] | undefined {
+  if (!hex) return undefined;
+  const clean = hex.replace(/^#/, "").trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return undefined;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function drawGridOrMatrixTablePdf(
+  ctx: PdfPageContext,
+  table: WordTableBlock,
+  startY: number
+): number {
+  const colCount = resolveGridColumnCount(table);
+  const colWidthsPt = scaleColumnWidths(
+    table.colWidthsWeight,
+    colCount,
+    ctx.contentWidth,
+    false
+  );
+  const isMatrix = table.variant === "matrix";
+
+  const headInputs: RowInput[] = [];
+  const bodyInputs: RowInput[] = [];
+
+  table.rows.forEach((row, rIdx) => {
+    const isHeaderRow = row.some((c) => c.isHeader);
+    const isMatrixDayNumRow = isMatrix && isHeaderRow && rIdx > 0;
+
+    const cells: CellInput[] = row.map((cell) => {
+      const content = cell.isMatrixDay
+        ? ""
+        : cell.paragraphs
+            .map((p) => p.runs.map((r) => r.text).join(""))
+            .join("\n")
+            .trim();
+
+      const firstAlign = cell.paragraphs[0]?.align ?? "left";
+      const anyBold = cell.paragraphs.some((p) =>
+        p.runs.some((r) => r.bold)
+      );
+      const fillRgb = hexToRgbTuple(
+        cell.isMatrixDay
+          ? cell.matrixActive
+            ? "00B050"
+            : undefined
+          : cell.shadeHex
+      );
+
+      const styles: Record<string, unknown> = {
+        halign:
+          firstAlign === "center"
+            ? "center"
+            : firstAlign === "right"
+              ? "right"
+              : "left",
+        valign: cell.valign === "center" ? "middle" : "top",
+        fontStyle: anyBold ? "bold" : "normal",
+      };
+      if (fillRgb) styles.fillColor = fillRgb;
+      if (isMatrixDayNumRow) {
+        styles.fontSize = colCount > 30 ? 9.5 : 10.5;
+        styles.cellPadding = { top: 2, right: 1, bottom: 2, left: 1 };
+      } else if (cell.colSpan && cell.colSpan >= colCount) {
+        styles.cellPadding = { top: 3, right: 6, bottom: 3, left: 6 };
+      }
+
+      return {
+        content,
+        ...(cell.colSpan && cell.colSpan > 1 ? { colSpan: cell.colSpan } : {}),
+        ...(cell.rowSpan && cell.rowSpan > 1 ? { rowSpan: cell.rowSpan } : {}),
+        styles,
+      } as CellInput;
+    });
+
+    if (isHeaderRow) {
+      headInputs.push(cells);
+    } else {
+      bodyInputs.push(cells);
+    }
+  });
+
+  const columnStyles: Record<number, { cellWidth: number }> = {};
+  for (let i = 0; i < colWidthsPt.length; i += 1) {
+    columnStyles[i] = { cellWidth: colWidthsPt[i] };
+  }
+
+  return runAutoTable(ctx, {
+    startY,
+    head: headInputs,
+    body: bodyInputs,
+    theme: "grid",
+    showHead: headInputs.length > 0 ? "everyPage" : "never",
+    rowPageBreak: "avoid",
+    headStyles: {
+      fillColor: [217, 226, 243],
+      fontSize: isMatrix ? 11.5 : 10.5,
+      cellPadding: isMatrix
+        ? { top: 2.5, right: 2, bottom: 2.5, left: 2 }
+        : { top: 4, right: 4, bottom: 4, left: 4 },
+    },
+    bodyStyles: {
+      fontSize: isMatrix ? 11 : 9,
+      minCellHeight: isMatrix ? 15 : 16,
+      cellPadding: isMatrix
+        ? { top: 2, right: 3, bottom: 2, left: 3 }
+        : { top: 3, right: 4, bottom: 3, left: 4 },
+    },
+    columnStyles,
+  });
+}
+
 function drawWordTablePdf(
   ctx: PdfPageContext,
   table: WordTableBlock,
   startY: number
 ): number {
   let y = startY;
+
+  if (table.variant === "grid" || table.variant === "matrix") {
+    return drawGridOrMatrixTablePdf(ctx, table, startY);
+  }
 
   if (table.variant === "signature") {
     const colGap = ctx.contentWidth * 0.04;
@@ -518,8 +817,9 @@ function drawWordTablePdf(
   }
 
   // Metadata alignment table (Label | ":" | Value)
+  const isLandscape = ctx.pageWidth > ctx.pageHeight;
   const xOffset = table.indentLeft ? 16 : 0;
-  const labelW = table.indentLeft ? 124 : 114;
+  const labelW = table.indentLeft ? 124 : isLandscape ? 145 : 114;
   const colonW = 14;
   const valueOffset = xOffset + labelW + colonW;
   const valueMaxW = Math.max(120, ctx.contentWidth - valueOffset);
@@ -588,10 +888,16 @@ export async function exportWordCanvasPdf(
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
   const filename = `${canvasDoc.filenameBase || "Dokumen_KKN111"}.pdf`;
+  const isLandscape = canvasDoc.orientation === "landscape";
 
-  const ctx = createFormalPdf("portrait");
-  let y = drawFormalKopSuratPdf(ctx, settings, logos);
-  y += 4;
+  const ctx = createFormalPdf(
+    isLandscape ? "landscape" : "portrait",
+    isLandscape ? { marginX: 36, marginTop: 20, marginBottom: 20 } : undefined
+  );
+  let y = drawFormalKopSuratPdf(ctx, settings, logos, {
+    compact: Boolean(canvasDoc.compactHeader),
+  });
+  y += isLandscape ? 0 : 4;
 
   for (const block of canvasDoc.blocks) {
     if (block.kind === "paragraph") {
