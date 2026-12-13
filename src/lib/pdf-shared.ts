@@ -684,6 +684,7 @@ export function drawTwoColumnSignaturePdf(
   opts?: {
     dateHeaderRight?: string;
     centerMengetahui?: boolean;
+    centerMengetahuiText?: string;
     gapPt?: number;
     align?: "left" | "center";
   }
@@ -691,9 +692,12 @@ export function drawTwoColumnSignaturePdf(
   const gapPt = opts?.gapPt ?? 46;
   const align = opts?.align ?? "left";
   const lineH = 15;
+  const hasMengetahui = Boolean(
+    opts?.centerMengetahuiText?.trim() || opts?.centerMengetahui
+  );
   const neededH =
     (opts?.dateHeaderRight ? 18 : 0) +
-    (opts?.centerMengetahui ? 18 : 0) +
+    (hasMengetahui ? 18 : 0) +
     Math.max(left?.roleLines.length ?? 0, right.roleLines.length) * lineH +
     gapPt +
     36;
@@ -715,8 +719,10 @@ export function drawTwoColumnSignaturePdf(
     y += 17;
   }
 
-  if (opts?.centerMengetahui) {
-    doc.text("Mengetahui,", pageWidth / 2, y, { align: "center" });
+  if (hasMengetahui) {
+    doc.text(opts?.centerMengetahuiText?.trim() || "Mengetahui,", pageWidth / 2, y, {
+      align: "center",
+    });
     y += 18;
   }
 

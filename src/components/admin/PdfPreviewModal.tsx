@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   ArrowSquareOut,
   CloudArrowUp,
@@ -8,6 +8,7 @@ import {
   Eye,
   FileDoc,
   FilePdf,
+  PencilSimple,
   X,
 } from "@phosphor-icons/react";
 
@@ -25,6 +26,11 @@ export function PdfPreviewModal({
   onDrivePdf,
   onDriveDocx,
   busyAction = null,
+  editableContent,
+  viewMode = "preview",
+  onViewModeChange,
+  hasManualEdits = false,
+  isPreviewStale = false,
 }: {
   preview: PreviewDocumentState | null;
   onClose: () => void;
@@ -33,11 +39,16 @@ export function PdfPreviewModal({
   onDrivePdf?: () => void;
   onDriveDocx?: () => void;
   busyAction?: string | null;
+  editableContent?: ReactNode;
+  viewMode?: "preview" | "edit";
+  onViewModeChange?: (mode: "preview" | "edit") => void;
+  hasManualEdits?: boolean;
+  isPreviewStale?: boolean;
 }) {
   const [objectUrl, setObjectUrl] = useState<string>("");
 
   useEffect(() => {
-    if (!preview?.blob) {
+    if (!preview?.blob || preview.blob.size === 0) {
       setObjectUrl("");
       return;
     }
@@ -59,6 +70,8 @@ export function PdfPreviewModal({
 
   if (!preview) return null;
 
+  const isEditMode = Boolean(editableContent) && viewMode === "edit";
+
   return (
     <div
       role="dialog"
@@ -75,23 +88,75 @@ export function PdfPreviewModal({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-paper/80 px-4 py-3.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-maroon">
-              <Eye size={19} weight="duotone" />
+              {isEditMode ? (
+                <PencilSimple size={19} weight="duotone" />
+              ) : (
+                <Eye size={19} weight="duotone" />
+              )}
             </span>
             <div className="min-w-0">
-              <h3
-                id="pdf-preview-title"
-                className="truncate font-display text-base font-semibold text-ink sm:text-lg"
-              >
-                {preview.title}
-              </h3>
+              <div className="flex items-center gap-2">
+                <h3
+                  id="pdf-preview-title"
+                  className="truncate font-display text-base font-semibold text-ink sm:text-lg"
+                >
+                  {preview.title}
+                </h3>
+                {hasManualEdits ? (
+                  <span className="shrink-0 rounded-full border border-maroon/25 bg-maroon-tint px-2 py-0.5 text-[10px] font-semibold text-maroon">
+                    Diedit Manual
+                  </span>
+                ) : null}
+              </div>
               <p className="truncate font-mono text-[11px] text-ink-muted">
                 {preview.filename}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {objectUrl ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {editableContent && onViewModeChange ? (
+              <div
+                role="tablist"
+                aria-label="Mode tampilan dokumen"
+                className="inline-flex rounded-full border border-line bg-paper-deep/65 p-0.5"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!isEditMode}
+                  disabled={busyAction === "pdf-preview"}
+                  onClick={() => onViewModeChange("preview")}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+                    !isEditMode
+                      ? "bg-surface text-maroon shadow-xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <Eye size={14} weight="bold" />
+                  <span>
+                    {busyAction === "pdf-preview" ? "Menyiapkan..." : "Preview"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isEditMode}
+                  disabled={busyAction === "pdf-preview"}
+                  onClick={() => onViewModeChange("edit")}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+                    isEditMode
+                      ? "bg-surface text-maroon shadow-xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <PencilSimple size={14} weight="bold" />
+                  <span>Edit Manual</span>
+                </button>
+              </div>
+            ) : null}
+
+            {!isEditMode && !isPreviewStale && objectUrl ? (
               <a
                 href={objectUrl}
                 target="_blank"
@@ -113,20 +178,26 @@ export function PdfPreviewModal({
           </div>
         </div>
 
-        {/* Viewer Body */}
-        <div className="flex-1 overflow-hidden bg-paper-deep/65 p-2.5 sm:p-4">
-          {objectUrl ? (
-            <iframe
-              src={`${objectUrl}#toolbar=1&navpanes=0`}
-              title={`Preview ${preview.filename}`}
-              className="h-[62dvh] w-full rounded-2xl border border-line bg-white sm:h-[68dvh]"
-            />
-          ) : (
-            <div className="flex h-[55dvh] items-center justify-center text-sm text-ink-muted">
-              Menyiapkan pratinjau dokumen...
-            </div>
-          )}
-        </div>
+        {/* Viewer or Manual Editor Body */}
+        {isEditMode ? (
+          <div className="max-h-[65dvh] flex-1 overflow-y-auto bg-paper-deep/55 p-3 sm:p-5">
+            {editableContent}
+          </div>
+        ) : (
+          <div className="flex-1 overflow-hidden bg-paper-deep/65 p-2.5 sm:p-4">
+            {objectUrl ? (
+              <iframe
+                src={`${objectUrl}#toolbar=1&navpanes=0`}
+                title={`Preview ${preview.filename}`}
+                className="h-[62dvh] w-full rounded-2xl border border-line bg-white sm:h-[68dvh]"
+              />
+            ) : (
+              <div className="flex h-[55dvh] items-center justify-center text-sm text-ink-muted">
+                Menyiapkan pratinjau dokumen...
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Action Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-paper/75 px-4 py-3 sm:px-6">
@@ -135,7 +206,7 @@ export function PdfPreviewModal({
             onClick={onClose}
             className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-ink-muted hover:text-ink sm:text-sm"
           >
-            Tutup / Edit Lagi
+            Tutup / Kembali ke Form
           </button>
 
           <div className="flex flex-wrap items-center gap-2">

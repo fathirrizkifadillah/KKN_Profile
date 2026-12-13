@@ -4,16 +4,21 @@ import type { CellInput, RowInput } from "jspdf-autotable";
 import {
   type DocxDeliveryInput,
   type DocxDeliveryResult,
-  formatIndonesianDateLong,
   formatIndonesianWeekdayAndDate,
 } from "@/lib/docx-shared";
 import { parseRichParagraphs } from "@/lib/rich-text";
-import type {
-  BeritaAcaraInput,
-  DaftarHadirInput,
-  SuratIzinInput,
-  SuratKeluarInput,
-} from "@/lib/export-secretary-docx";
+import {
+  type BeritaAcaraDraft,
+  type BeritaAcaraInput,
+  resolveBeritaAcaraDraft,
+  resolveSuratIzinDraft,
+  resolveSuratKeluarDraft,
+  type SuratIzinDraft,
+  type SuratIzinInput,
+  type SuratKeluarDraft,
+  type SuratKeluarInput,
+} from "@/lib/secretary-drafts";
+import type { DaftarHadirInput } from "@/lib/export-secretary-docx";
 import {
   createFormalPdf,
   deliverPdf,
@@ -32,65 +37,46 @@ import type { SiteSettings } from "@/types/kkn";
 
 export async function exportSuratIzinPdf(
   settings: SiteSettings,
-  input: SuratIzinInput,
+  input: SuratIzinInput | SuratIzinDraft,
   mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
-
-  const startInfo = formatIndonesianWeekdayAndDate(input.startDate);
-  const hasRange =
-    Boolean(input.endDate) &&
-    input.endDate!.trim() !== "" &&
-    input.endDate !== input.startDate;
-  const endInfo = hasRange
-    ? formatIndonesianWeekdayAndDate(input.endDate!)
-    : null;
-
-  const datePhrase = endInfo
-    ? `Pada hari ${startInfo.weekday} tanggal ${startInfo.dateText} sampai dengan hari ${endInfo.weekday} tanggal ${endInfo.dateText}`
-    : `Pada hari ${startInfo.weekday || "………"} tanggal ${startInfo.dateText || "……………"}`;
-
-  const cleanReason = (input.reason || "").trim().replace(/\.$/, "");
-  const bodyStatement = `${datePhrase} tidak berada di lokasi KKN untuk keperluan ${cleanReason}.`;
-  const letterDateLabel = formatIndonesianDateLong(input.letterDate);
-
-  const safeMember = (input.memberName || "Anggota")
-    .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, "")
-    .replace(/\s+/g, "_");
-  const filename = `Surat_Izin_${safeMember}_${input.startDate || "KKN111"}.pdf`;
+  const draft = resolveSuratIzinDraft(settings, input);
+  const bodyParagraphs = parseRichParagraphs(draft.bodyParagraphs, {
+    autoProseIndent: false,
+  });
+  const filename = `${draft.filenameBase || "Surat_Izin_KKN111"}.pdf`;
 
   const ctx = createFormalPdf("portrait");
   let y = drawFormalKopSuratPdf(ctx, settings, logos);
   y += 4;
-  y = drawHeadingPdf(ctx, "IZIN MENINGGALKAN LOKASI KKN", y, {
+  y = drawHeadingPdf(ctx, draft.heading || "IZIN MENINGGALKAN LOKASI KKN", y, {
     align: "center",
     afterGap: 14,
   });
 
-  y = drawParagraphPdf(
-    ctx,
-    `Yang bertanda tangan di bawah ini Koordinator ${settings.villageName} ${settings.districtName} ${settings.regencyName}`,
-    y,
-    { afterGap: 6 }
-  );
-  y = drawParagraphPdf(ctx, "Menerangkan bahwa :", y, { afterGap: 6 });
+  y = drawParagraphPdf(ctx, draft.introParagraph, y, { afterGap: 6 });
+  y = drawParagraphPdf(ctx, draft.detailIntroLine, y, { afterGap: 6 });
 
   y = drawMetaPairsPdf(
     ctx,
     [
-      ["Nama Mahasiswa", input.memberName || "-"],
-      ["NPM", input.memberNpm || "-"],
+      [draft.memberLabel || "Nama Mahasiswa", draft.memberName || "-"],
+      [draft.npmLabel || "NPM", draft.memberNpm || "-"],
     ],
     y,
     { labelWidth: 118, afterGap: 8 }
   );
 
-  y = drawParagraphPdf(ctx, bodyStatement, y, {
-    align: "justify",
-    afterGap: 14,
-  });
+  for (let i = 0; i < bodyParagraphs.length; i += 1) {
+    const para = bodyParagraphs[i];
+    y = drawParagraphPdf(ctx, para.text, y, {
+      align: "justify",
+      firstLineIndentPt: para.indentLevel * 27,
+      afterGap: i === bodyParagraphs.length - 1 ? 14 : 6,
+    });
+  }
 
   // Right-aligned date, centered Ketua Kelompok, generous breathing room before Dosen Pembimbing (keeps 1 page)
   y = ensurePdfSpace(ctx, y, 212);
@@ -98,78 +84,63 @@ export async function exportSuratIzinPdf(
   const centerX = ctx.pageWidth / 2;
 
   ctx.doc.setFont(PDF_FONT, "normal");
-  ctx.doc.text(`Tasikmalaya, ${letterDateLabel}`, rightX, y, {
-    align: "right",
-  });
+  ctx.doc.text(draft.dateLine, rightX, y, { align: "right" });
   y += 18;
-  ctx.doc.text("Ketua Kelompok,", centerX, y, { align: "center" });
+  ctx.doc.text(draft.leaderRole, centerX, y, { align: "center" });
   y += 46;
   ctx.doc.setFont(PDF_FONT, "bold");
-  ctx.doc.text(settings.kordesName, centerX, y, { align: "center" });
+  ctx.doc.text(draft.leaderName, centerX, y, { align: "center" });
   y += 15;
   ctx.doc.setFont(PDF_FONT, "normal");
-  ctx.doc.text(`NPM. ${settings.kordesNpm}`, centerX, y, {
-    align: "center",
-  });
+  ctx.doc.text(draft.leaderIdLine, centerX, y, { align: "center" });
 
   y += 42;
-  ctx.doc.text("Disetujui oleh :", centerX, y, { align: "center" });
+  ctx.doc.text(draft.approverPrefix, centerX, y, { align: "center" });
   y += 15;
-  ctx.doc.text("Dosen Pembimbing,", centerX, y, { align: "center" });
+  ctx.doc.text(draft.approverRole, centerX, y, { align: "center" });
   y += 46;
   ctx.doc.setFont(PDF_FONT, "bold");
-  ctx.doc.text(settings.dplShortName || settings.dplName, centerX, y, {
-    align: "center",
-  });
+  ctx.doc.text(draft.approverName, centerX, y, { align: "center" });
   y += 15;
   ctx.doc.setFont(PDF_FONT, "normal");
-  ctx.doc.text(`NIP. ${settings.dplNip}`, centerX, y, { align: "center" });
+  ctx.doc.text(draft.approverIdLine, centerX, y, { align: "center" });
 
   return deliverPdf(ctx.doc, filename, { mode, folderKey: "surat-izin" });
 }
 
 export async function exportBeritaAcaraPdf(
   settings: SiteSettings,
-  input: BeritaAcaraInput,
+  input: BeritaAcaraInput | BeritaAcaraDraft,
   mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
-  const dateInfo = formatIndonesianWeekdayAndDate(input.date);
-  const descParagraphs = parseRichParagraphs(input.description, {
+  const draft = resolveBeritaAcaraDraft(settings, input);
+  const descParagraphs = parseRichParagraphs(draft.descriptionBody, {
     autoProseIndent: true,
   });
 
-  const safeTitle = (input.title || "Kegiatan")
-    .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, "")
-    .replace(/\s+/g, "_");
-  const filename = `BA_${safeTitle}_${input.date || "KKN111"}.pdf`;
+  const filename = `${draft.filenameBase || "BA_KKN111"}.pdf`;
 
   const ctx = createFormalPdf("portrait");
   let y = drawFormalKopSuratPdf(ctx, settings, logos);
   y += 4;
-  y = drawHeadingPdf(ctx, "BERITA ACARA", y, {
+  y = drawHeadingPdf(ctx, draft.heading || "BERITA ACARA", y, {
     align: "center",
     afterGap: 14,
   });
 
-  y = drawParagraphPdf(
-    ctx,
-    `Pada hari ini, ${dateInfo.full || "………"} telah dilaksanakan :`,
-    y,
-    { afterGap: 6 }
-  );
+  y = drawParagraphPdf(ctx, draft.introParagraph, y, { afterGap: 6 });
 
   y = drawMetaPairsPdf(
     ctx,
     [
-      ["1. Nama Kegiatan", input.title || "-"],
-      ["2. Lokasi", input.location || "-"],
-      ["3. Waktu", input.timeRange || "08.00 WIB s.d. selesai"],
-      ["4. Sasaran", input.targetAudience || "Masyarakat Desa Muncang"],
-      ["5. Jumlah Peserta", `${input.participantCount || 0} orang`],
-      ["6. Deskripsi Kegiatan", ""],
+      [draft.titleLabel || "1. Nama Kegiatan", draft.title || "-"],
+      [draft.locationLabel || "2. Lokasi", draft.location || "-"],
+      [draft.timeLabel || "3. Waktu", draft.timeRange || "-"],
+      [draft.audienceLabel || "4. Sasaran", draft.targetAudience || "-"],
+      [draft.participantLabel || "5. Jumlah Peserta", draft.participantText || "-"],
+      [draft.descriptionLabel || "6. Deskripsi Kegiatan", ""],
     ],
     y,
     { labelWidth: 124, xOffset: 16, afterGap: 4 }
@@ -189,18 +160,19 @@ export async function exportBeritaAcaraPdf(
   drawTwoColumnSignaturePdf(
     ctx,
     {
-      roleLines: [input.partnerRole || "Kepala Desa Muncang"],
-      name: input.partnerName.trim() || "………………………………",
+      roleLines: [draft.leftRole],
+      name: draft.leftName.trim() || "………………………………",
+      ...(draft.leftIdLine.trim() ? { idLine: draft.leftIdLine.trim() } : {}),
     },
     {
-      roleLines: ["Penanggung jawab Kegiatan,"],
-      name: input.picName || "-",
-      idLine: `NPM. ${input.picNpm || "-"}`,
+      roleLines: [draft.rightRole],
+      name: draft.rightName || "-",
+      ...(draft.rightIdLine.trim() ? { idLine: draft.rightIdLine.trim() } : {}),
     },
     y,
     {
-      dateHeaderRight: `Tasikmalaya, ${dateInfo.dateText || "……… 2026"}`,
-      centerMengetahui: true,
+      dateHeaderRight: draft.dateLine,
+      centerMengetahuiText: draft.mengetahuiLabel.trim(),
       align: "center",
       gapPt: 48,
     }
@@ -374,44 +346,36 @@ export async function exportDaftarHadirPdf(
 
 export async function exportSuratKeluarPdf(
   settings: SiteSettings,
-  input: SuratKeluarInput,
+  input: SuratKeluarInput | SuratKeluarDraft,
   mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
-  const letterDateLabel = formatIndonesianDateLong(input.letterDate);
-  const eventDateInfo = input.eventDate
-    ? formatIndonesianWeekdayAndDate(input.eventDate)
-    : null;
+  const draft = resolveSuratKeluarDraft(settings, input);
 
-  const openingLines = parseRichParagraphs(input.openingBody, {
+  const openingLines = parseRichParagraphs(draft.openingBody, {
     autoProseIndent: true,
   });
-  const closingLines = parseRichParagraphs(input.closingBody, {
+  const closingLines = parseRichParagraphs(draft.closingBody, {
     autoProseIndent: true,
   });
 
   const eventPairs: Array<[string, string]> = [];
-  if (eventDateInfo?.full) eventPairs.push(["Hari, tanggal", eventDateInfo.full]);
-  if (input.eventTime.trim()) eventPairs.push(["Waktu", input.eventTime.trim()]);
-  if (input.eventPlace.trim()) eventPairs.push(["Tempat", input.eventPlace.trim()]);
-  if (input.eventAgenda?.trim()) eventPairs.push(["Acara", input.eventAgenda.trim()]);
+  if (draft.eventDateText.trim())
+    eventPairs.push(["Hari, tanggal", draft.eventDateText.trim()]);
+  if (draft.eventTime.trim()) eventPairs.push(["Waktu", draft.eventTime.trim()]);
+  if (draft.eventPlace.trim())
+    eventPairs.push(["Tempat", draft.eventPlace.trim()]);
+  if (draft.eventAgenda.trim())
+    eventPairs.push(["Acara", draft.eventAgenda.trim()]);
 
-  const seqPrefix = (input.refNumber.split("/")[0] || "Surat").replace(
-    /[^a-zA-Z0-9-]/g,
-    ""
-  );
-  const safeSubject = (input.subject || "Surat")
-    .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, "")
-    .replace(/\s+/g, "_");
-  const filename = `${seqPrefix}._${safeSubject}.pdf`;
+  const filename = `${draft.filenameBase || "Surat_KKN111"}.pdf`;
 
   const ctx = createFormalPdf("portrait");
   let y = drawFormalKopSuratPdf(ctx, settings, logos);
   y += 4;
 
-  y = drawParagraphPdf(ctx, `Tasikmalaya, ${letterDateLabel}`, y, {
+  y = drawParagraphPdf(ctx, draft.dateLine, y, {
     align: "right",
     afterGap: 8,
   });
@@ -419,20 +383,22 @@ export async function exportSuratKeluarPdf(
   y = drawMetaPairsPdf(
     ctx,
     [
-      ["Nomor", input.refNumber || "-"],
-      ["Lampiran", input.attachment.trim() || "-"],
-      ["Perihal", input.subject || "-"],
+      ["Nomor", draft.refNumber || "-"],
+      ["Lampiran", draft.attachment.trim() || "-"],
+      ["Perihal", draft.subject || "-"],
     ],
     y,
     { labelWidth: 74, compact: true, afterGap: 10 }
   );
 
-  y = drawParagraphPdf(ctx, "Kepada Yth.", y, { afterGap: 2 });
-  y = drawParagraphPdf(ctx, input.recipient || "-", y, {
+  y = drawParagraphPdf(ctx, draft.recipientPrefix || "Kepada Yth.", y, {
+    afterGap: 2,
+  });
+  y = drawParagraphPdf(ctx, draft.recipient || "-", y, {
     bold: true,
     afterGap: 2,
   });
-  y = drawParagraphPdf(ctx, input.recipientPlace.trim() || "Di Tempat", y, {
+  y = drawParagraphPdf(ctx, draft.recipientPlace.trim() || "Di Tempat", y, {
     afterGap: 12,
   });
 
@@ -462,21 +428,18 @@ export async function exportSuratKeluarPdf(
     });
   }
 
-  const resolvedPicName = (input.picName || "").trim() || settings.kordesName;
-  const resolvedPicNpm = (input.picNpm || "").trim() || settings.kordesNpm;
-
   y = ensurePdfSpace(ctx, y, 195);
   y = drawTwoColumnSignaturePdf(
     ctx,
     {
-      roleLines: ["Penanggung Jawab"],
-      name: resolvedPicName,
-      idLine: `NPM. ${resolvedPicNpm}`,
+      roleLines: [draft.leftRole],
+      name: draft.leftName,
+      ...(draft.leftIdLine.trim() ? { idLine: draft.leftIdLine.trim() } : {}),
     },
     {
-      roleLines: ["Sekretaris"],
-      name: input.secretaryName,
-      idLine: `NPM. ${input.secretaryNpm}`,
+      roleLines: [draft.rightRole],
+      name: draft.rightName,
+      ...(draft.rightIdLine.trim() ? { idLine: draft.rightIdLine.trim() } : {}),
     },
     y,
     { align: "center", gapPt: 42 }
@@ -486,15 +449,19 @@ export async function exportSuratKeluarPdf(
   y = ensurePdfSpace(ctx, y, 100);
   const centerX = ctx.pageWidth / 2;
   ctx.doc.setFont(PDF_FONT, "normal");
-  ctx.doc.text("Mengetahui,", centerX, y, { align: "center" });
-  y += 15;
-  ctx.doc.text("Ketua Kelompok,", centerX, y, { align: "center" });
+  if (draft.bottomPrefix.trim()) {
+    ctx.doc.text(draft.bottomPrefix.trim(), centerX, y, { align: "center" });
+    y += 15;
+  }
+  ctx.doc.text(draft.bottomRole, centerX, y, { align: "center" });
   y += 42;
   ctx.doc.setFont(PDF_FONT, "bold");
-  ctx.doc.text(settings.kordesName, centerX, y, { align: "center" });
-  y += 15;
-  ctx.doc.setFont(PDF_FONT, "normal");
-  ctx.doc.text(`NPM. ${settings.kordesNpm}`, centerX, y, { align: "center" });
+  ctx.doc.text(draft.bottomName, centerX, y, { align: "center" });
+  if (draft.bottomIdLine.trim()) {
+    y += 15;
+    ctx.doc.setFont(PDF_FONT, "normal");
+    ctx.doc.text(draft.bottomIdLine.trim(), centerX, y, { align: "center" });
+  }
 
   return deliverPdf(ctx.doc, filename, { mode, folderKey: "surat-keluar" });
 }

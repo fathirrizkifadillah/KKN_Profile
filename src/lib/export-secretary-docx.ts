@@ -19,7 +19,6 @@ import {
   deliverDocx,
   type DocxDeliveryInput,
   type DocxDeliveryResult,
-  formatIndonesianDateLong,
   formatIndonesianWeekdayAndDate,
   INVISIBLE_TABLE_BORDERS,
   loadKopLogos,
@@ -31,46 +30,33 @@ import {
   tRunsFromInline,
 } from "@/lib/docx-shared";
 import { parseRichParagraphs } from "@/lib/rich-text";
+import {
+  type BeritaAcaraDraft,
+  type BeritaAcaraInput,
+  isBlankOrDotsPlaceholder,
+  resolveBeritaAcaraDraft,
+  resolveSuratIzinDraft,
+  resolveSuratKeluarDraft,
+  type SuratIzinDraft,
+  type SuratIzinInput,
+  type SuratKeluarDraft,
+  type SuratKeluarInput,
+} from "@/lib/secretary-drafts";
 import type { SiteSettings } from "@/types/kkn";
 
-export interface SuratIzinInput {
-  memberName: string;
-  memberNpm: string;
-  startDate: string;
-  endDate?: string;
-  reason: string;
-  letterDate: string;
-}
+export type { BeritaAcaraInput, SuratIzinInput, SuratKeluarInput };
 
 export async function exportSuratIzinDocx(
   settings: SiteSettings,
-  input: SuratIzinInput,
+  input: SuratIzinInput | SuratIzinDraft,
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
-
-  const startInfo = formatIndonesianWeekdayAndDate(input.startDate);
-  const hasRange =
-    Boolean(input.endDate) &&
-    input.endDate!.trim() !== "" &&
-    input.endDate !== input.startDate;
-  const endInfo = hasRange
-    ? formatIndonesianWeekdayAndDate(input.endDate!)
-    : null;
-
-  const datePhrase = endInfo
-    ? `Pada hari ${startInfo.weekday} tanggal ${startInfo.dateText} sampai dengan hari ${endInfo.weekday} tanggal ${endInfo.dateText}`
-    : `Pada hari ${startInfo.weekday || "………"} tanggal ${startInfo.dateText || "……………"}`;
-
-  const cleanReason = (input.reason || "").trim().replace(/\.$/, "");
-  const bodyStatement = `${datePhrase} tidak berada di lokasi KKN untuk keperluan ${cleanReason}.`;
-  const letterDateLabel = formatIndonesianDateLong(input.letterDate);
-
-  const safeMember = (input.memberName || "Anggota")
-    .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, "")
-    .replace(/\s+/g, "_");
-  const filename = `Surat_Izin_${safeMember}_${input.startDate || "KKN111"}.docx`;
+  const draft = resolveSuratIzinDraft(settings, input);
+  const bodyParagraphs = parseRichParagraphs(draft.bodyParagraphs, {
+    autoProseIndent: false,
+  });
+  const filename = `${draft.filenameBase || "Surat_Izin_KKN111"}.docx`;
 
   const doc = new Document({
     sections: [
@@ -89,7 +75,7 @@ export async function exportSuratIzinDocx(
             alignment: AlignmentType.CENTER,
             spacing: { before: 240, after: 240 },
             children: [
-              tRun("IZIN MENINGGALKAN LOKASI KKN", {
+              tRun(draft.heading || "IZIN MENINGGALKAN LOKASI KKN", {
                 bold: true,
               }),
             ],
@@ -97,76 +83,81 @@ export async function exportSuratIzinDocx(
           new Paragraph({
             alignment: AlignmentType.LEFT,
             spacing: { after: 160, line: 276 },
-            children: [
-              tRun(
-                `Yang bertanda tangan di bawah ini Koordinator ${settings.villageName} ${settings.districtName} ${settings.regencyName}`
-              ),
-            ],
+            children: tRunsFromInline(draft.introParagraph),
           }),
           new Paragraph({
             spacing: { after: 120 },
-            children: [tRun("Menerangkan bahwa :")],
+            children: tRunsFromInline(draft.detailIntroLine),
           }),
           buildDxaMetaTable(
             [
-              ["Nama Mahasiswa", input.memberName || "-"],
-              ["NPM", input.memberNpm || "-"],
+              [draft.memberLabel || "Nama Mahasiswa", draft.memberName || "-"],
+              [draft.npmLabel || "NPM", draft.memberNpm || "-"],
             ],
             PORTRAIT_USABLE_DXA,
             { labelW: 2500 }
           ),
-          new Paragraph({
-            alignment: AlignmentType.BOTH,
-            spacing: { before: 180, after: 300, line: 276 },
-            children: tRunsFromInline(bodyStatement),
-          }),
+          ...bodyParagraphs.map(
+            (para, idx) =>
+              new Paragraph({
+                alignment: AlignmentType.BOTH,
+                indent:
+                  para.indentLevel > 0
+                    ? { firstLine: para.indentLevel * 540 }
+                    : undefined,
+                spacing: {
+                  before: idx === 0 ? 180 : 0,
+                  after: idx === bodyParagraphs.length - 1 ? 300 : 120,
+                  line: 276,
+                },
+                children: tRunsFromInline(para.text),
+              })
+          ),
           new Paragraph({
             alignment: AlignmentType.RIGHT,
             keepNext: true,
             spacing: { before: 40, after: 140 },
-            children: [tRun(`Tasikmalaya, ${letterDateLabel}`)],
+            children: [tRun(draft.dateLine)],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
             spacing: { after: 680 },
-            children: [tRun("Ketua Kelompok,")],
+            children: [tRun(draft.leaderRole)],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
             spacing: { after: 0 },
-            children: [tRun(settings.kordesName, { bold: true })],
+            children: [tRun(draft.leaderName, { bold: true })],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { after: 560 },
-            children: [tRun(`NPM. ${settings.kordesNpm}`)],
+            children: [tRun(draft.leaderIdLine)],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
             spacing: { after: 40 },
-            children: [tRun("Disetujui oleh :")],
+            children: [tRun(draft.approverPrefix)],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
             spacing: { after: 680 },
-            children: [tRun("Dosen Pembimbing,")],
+            children: [tRun(draft.approverRole)],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
             spacing: { after: 0 },
-            children: [
-              tRun(settings.dplShortName || settings.dplName, { bold: true }),
-            ],
+            children: [tRun(draft.approverName, { bold: true })],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { after: 0 },
-            children: [tRun(`NIP. ${settings.dplNip}`)],
+            children: [tRun(draft.approverIdLine)],
           }),
         ],
       },
@@ -176,37 +167,19 @@ export async function exportSuratIzinDocx(
   return deliverDocx(doc, filename, { mode, folderKey: "surat-izin" });
 }
 
-export interface BeritaAcaraInput {
-  title: string;
-  date: string;
-  location: string;
-  timeRange: string;
-  targetAudience: string;
-  participantCount: number;
-  description: string;
-  partnerRole: string;
-  partnerName: string;
-  picName: string;
-  picNpm: string;
-}
-
 export async function exportBeritaAcaraDocx(
   settings: SiteSettings,
-  input: BeritaAcaraInput,
+  input: BeritaAcaraInput | BeritaAcaraDraft,
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
-  const dateInfo = formatIndonesianWeekdayAndDate(input.date);
+  const draft = resolveBeritaAcaraDraft(settings, input);
   const sigWidths = [4363, 300, 4363];
-  const descParagraphs = parseRichParagraphs(input.description, {
+  const descParagraphs = parseRichParagraphs(draft.descriptionBody, {
     autoProseIndent: true,
   });
 
-  const safeTitle = (input.title || "Kegiatan")
-    .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, "")
-    .replace(/\s+/g, "_");
-  const filename = `BA_${safeTitle}_${input.date || "KKN111"}.docx`;
+  const filename = `${draft.filenameBase || "BA_KKN111"}.docx`;
 
   const doc = new Document({
     sections: [
@@ -224,24 +197,23 @@ export async function exportBeritaAcaraDocx(
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { before: 240, after: 240 },
-            children: [tRun("BERITA ACARA", { bold: true })],
+            children: [tRun(draft.heading || "BERITA ACARA", { bold: true })],
           }),
           new Paragraph({
             spacing: { after: 160, line: 276 },
-            children: [
-              tRun(
-                `Pada hari ini, ${dateInfo.full || "………"} telah dilaksanakan :`
-              ),
-            ],
+            children: tRunsFromInline(draft.introParagraph),
           }),
           buildDxaMetaTable(
             [
-              ["1. Nama Kegiatan", input.title || "-"],
-              ["2. Lokasi", input.location || "-"],
-              ["3. Waktu", input.timeRange || "08.00 WIB s.d. selesai"],
-              ["4. Sasaran", input.targetAudience || "Masyarakat Desa Muncang"],
-              ["5. Jumlah Peserta", `${input.participantCount || 0} orang`],
-              ["6. Deskripsi Kegiatan", ""],
+              [draft.titleLabel || "1. Nama Kegiatan", draft.title || "-"],
+              [draft.locationLabel || "2. Lokasi", draft.location || "-"],
+              [draft.timeLabel || "3. Waktu", draft.timeRange || "-"],
+              [draft.audienceLabel || "4. Sasaran", draft.targetAudience || "-"],
+              [
+                draft.participantLabel || "5. Jumlah Peserta",
+                draft.participantText || "-",
+              ],
+              [draft.descriptionLabel || "6. Deskripsi Kegiatan", ""],
             ],
             PORTRAIT_USABLE_DXA,
             { labelW: 2450, indentLeft: 320 }
@@ -288,11 +260,7 @@ export async function exportBeritaAcaraDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 80 },
-                        children: [
-                          tRun(
-                            `Tasikmalaya, ${dateInfo.dateText || "……… 2026"}`
-                          ),
-                        ],
+                        children: [tRun(draft.dateLine)],
                       }),
                     ],
                   }),
@@ -303,7 +271,7 @@ export async function exportBeritaAcaraDocx(
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { after: 140 },
-            children: [tRun("Mengetahui,")],
+            children: [tRun(draft.mengetahuiLabel || "Mengetahui,")],
           }),
           new Table({
             width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
@@ -321,20 +289,24 @@ export async function exportBeritaAcaraDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 740 },
-                        children: [
-                          tRun(input.partnerRole || "Kepala Desa Muncang"),
-                        ],
+                        children: [tRun(draft.leftRole)],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         children: [
-                          tRun(
-                            input.partnerName.trim() ||
-                              "………………………………",
-                            { bold: Boolean(input.partnerName.trim()) }
-                          ),
+                          tRun(draft.leftName.trim() || "………………………………", {
+                            bold: !isBlankOrDotsPlaceholder(draft.leftName),
+                          }),
                         ],
                       }),
+                      ...(draft.leftIdLine.trim()
+                        ? [
+                            new Paragraph({
+                              alignment: AlignmentType.CENTER,
+                              children: [tRun(draft.leftIdLine.trim())],
+                            }),
+                          ]
+                        : []),
                     ],
                   }),
                   new TableCell({
@@ -349,16 +321,20 @@ export async function exportBeritaAcaraDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 740 },
-                        children: [tRun("Penanggung jawab Kegiatan,")],
+                        children: [tRun(draft.rightRole)],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
-                        children: [tRun(input.picName || "-", { bold: true })],
+                        children: [tRun(draft.rightName || "-", { bold: true })],
                       }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [tRun(`NPM. ${input.picNpm || "-"}`)],
-                      }),
+                      ...(draft.rightIdLine.trim()
+                        ? [
+                            new Paragraph({
+                              alignment: AlignmentType.CENTER,
+                              children: [tRun(draft.rightIdLine.trim())],
+                            }),
+                          ]
+                        : []),
                     ],
                   }),
                 ],
@@ -693,61 +669,32 @@ export async function exportDaftarHadirDocx(
   return deliverDocx(doc, filename, { mode, folderKey: "daftar-hadir" });
 }
 
-export interface SuratKeluarInput {
-  refNumber: string;
-  attachment: string;
-  subject: string;
-  recipient: string;
-  recipientPlace: string;
-  letterDate: string;
-  openingBody: string;
-  eventDate: string;
-  eventTime: string;
-  eventPlace: string;
-  eventAgenda?: string;
-  closingBody: string;
-  picName?: string;
-  picNpm?: string;
-  secretaryName: string;
-  secretaryNpm: string;
-}
-
 export async function exportSuratKeluarDocx(
   settings: SiteSettings,
-  input: SuratKeluarInput,
+  input: SuratKeluarInput | SuratKeluarDraft,
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
-  const letterDateLabel = formatIndonesianDateLong(input.letterDate);
-  const eventDateInfo = input.eventDate
-    ? formatIndonesianWeekdayAndDate(input.eventDate)
-    : null;
+  const draft = resolveSuratKeluarDraft(settings, input);
 
-  const resolvedPicName = (input.picName || "").trim() || settings.kordesName;
-  const resolvedPicNpm = (input.picNpm || "").trim() || settings.kordesNpm;
   const sigWidths = [4363, 300, 4363];
-  const openingLines = parseRichParagraphs(input.openingBody, {
+  const openingLines = parseRichParagraphs(draft.openingBody, {
     autoProseIndent: true,
   });
-  const closingLines = parseRichParagraphs(input.closingBody, {
+  const closingLines = parseRichParagraphs(draft.closingBody, {
     autoProseIndent: true,
   });
 
   const eventPairs: [string, string][] = [];
-  if (eventDateInfo?.full) eventPairs.push(["Hari, tanggal", eventDateInfo.full]);
-  if (input.eventTime.trim()) eventPairs.push(["Waktu", input.eventTime.trim()]);
-  if (input.eventPlace.trim()) eventPairs.push(["Tempat", input.eventPlace.trim()]);
-  if (input.eventAgenda?.trim()) eventPairs.push(["Acara", input.eventAgenda.trim()]);
+  if (draft.eventDateText.trim())
+    eventPairs.push(["Hari, tanggal", draft.eventDateText.trim()]);
+  if (draft.eventTime.trim()) eventPairs.push(["Waktu", draft.eventTime.trim()]);
+  if (draft.eventPlace.trim())
+    eventPairs.push(["Tempat", draft.eventPlace.trim()]);
+  if (draft.eventAgenda.trim())
+    eventPairs.push(["Acara", draft.eventAgenda.trim()]);
 
-  const seqPrefix = (input.refNumber.split("/")[0] || "Surat").replace(
-    /[^a-zA-Z0-9-]/g,
-    ""
-  );
-  const safeSubject = (input.subject || "Surat")
-    .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, "")
-    .replace(/\s+/g, "_");
-  const filename = `${seqPrefix}._${safeSubject}.docx`;
+  const filename = `${draft.filenameBase || "Surat_KKN111"}.docx`;
 
   const doc = new Document({
     sections: [
@@ -765,28 +712,28 @@ export async function exportSuratKeluarDocx(
           new Paragraph({
             alignment: AlignmentType.RIGHT,
             spacing: { before: 240, after: 200 },
-            children: [tRun(`Tasikmalaya, ${letterDateLabel}`)],
+            children: [tRun(draft.dateLine)],
           }),
           buildDxaMetaTable(
             [
-              ["Nomor", input.refNumber || "-"],
-              ["Lampiran", input.attachment.trim() || "-"],
-              ["Perihal", input.subject || "-"],
+              ["Nomor", draft.refNumber || "-"],
+              ["Lampiran", draft.attachment.trim() || "-"],
+              ["Perihal", draft.subject || "-"],
             ],
             PORTRAIT_USABLE_DXA,
             { labelW: 1600 }
           ),
           new Paragraph({
             spacing: { before: 240, after: 20 },
-            children: [tRun("Kepada Yth.")],
+            children: [tRun(draft.recipientPrefix || "Kepada Yth.")],
           }),
           new Paragraph({
             spacing: { after: 20 },
-            children: [tRun(input.recipient || "-", { bold: true })],
+            children: [tRun(draft.recipient || "-", { bold: true })],
           }),
           new Paragraph({
             spacing: { after: 240 },
-            children: [tRun(input.recipientPlace.trim() || "Di Tempat")],
+            children: [tRun(draft.recipientPlace.trim() || "Di Tempat")],
           }),
           ...openingLines.map(
             (para) =>
@@ -840,18 +787,22 @@ export async function exportSuratKeluarDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 620 },
-                        children: [tRun("Penanggung Jawab")],
+                        children: [tRun(draft.leftRole)],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 0 },
-                        children: [tRun(resolvedPicName, { bold: true })],
+                        children: [tRun(draft.leftName, { bold: true })],
                       }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 0 },
-                        children: [tRun(`NPM. ${resolvedPicNpm}`)],
-                      }),
+                      ...(draft.leftIdLine.trim()
+                        ? [
+                            new Paragraph({
+                              alignment: AlignmentType.CENTER,
+                              spacing: { after: 0 },
+                              children: [tRun(draft.leftIdLine.trim())],
+                            }),
+                          ]
+                        : []),
                     ],
                   }),
                   new TableCell({
@@ -866,47 +817,62 @@ export async function exportSuratKeluarDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 620 },
-                        children: [tRun("Sekretaris")],
+                        children: [tRun(draft.rightRole)],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 0 },
-                        children: [tRun(input.secretaryName, { bold: true })],
+                        children: [tRun(draft.rightName, { bold: true })],
                       }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 0 },
-                        children: [tRun(`NPM. ${input.secretaryNpm}`)],
-                      }),
+                      ...(draft.rightIdLine.trim()
+                        ? [
+                            new Paragraph({
+                              alignment: AlignmentType.CENTER,
+                              spacing: { after: 0 },
+                              children: [tRun(draft.rightIdLine.trim())],
+                            }),
+                          ]
+                        : []),
                     ],
                   }),
                 ],
               }),
             ],
           }),
+          ...(draft.bottomPrefix.trim()
+            ? [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  keepNext: true,
+                  spacing: { before: 200, after: 20 },
+                  children: [tRun(draft.bottomPrefix.trim())],
+                }),
+              ]
+            : []),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
-            spacing: { before: 200, after: 20 },
-            children: [tRun("Mengetahui,")],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            keepNext: true,
-            spacing: { after: 620 },
-            children: [tRun("Ketua Kelompok,")],
+            spacing: {
+              before: draft.bottomPrefix.trim() ? 0 : 200,
+              after: 620,
+            },
+            children: [tRun(draft.bottomRole)],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
             keepNext: true,
             spacing: { after: 0 },
-            children: [tRun(settings.kordesName, { bold: true })],
+            children: [tRun(draft.bottomName, { bold: true })],
           }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 0 },
-            children: [tRun(`NPM. ${settings.kordesNpm}`)],
-          }),
+          ...(draft.bottomIdLine.trim()
+            ? [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  spacing: { after: 0 },
+                  children: [tRun(draft.bottomIdLine.trim())],
+                }),
+              ]
+            : []),
         ],
       },
     ],

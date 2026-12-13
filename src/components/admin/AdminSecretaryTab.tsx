@@ -11,6 +11,7 @@ import {
   FilePdf,
   GoogleDriveLogo,
   GearSix,
+  PencilSimple,
   Trash,
 } from "@phosphor-icons/react";
 import {
@@ -23,6 +24,7 @@ import {
   type PreviewDocumentState,
 } from "@/components/admin/PdfPreviewModal";
 import { RichTextareaField } from "@/components/admin/RichTextareaField";
+import { SecretaryManualEditor } from "@/components/admin/SecretaryManualEditor";
 import {
   toRomanMonth,
   type DocxDeliveryInput,
@@ -43,6 +45,12 @@ import {
   exportSuratKeluarPdf,
 } from "@/lib/export-secretary-pdf";
 import { parseLocation } from "@/lib/location";
+import {
+  buildBeritaAcaraDraft,
+  buildSuratIzinDraft,
+  buildSuratKeluarDraft,
+  type SecretaryEditableDraft,
+} from "@/lib/secretary-drafts";
 import type {
   Member,
   ProgramKerja,
@@ -129,7 +137,18 @@ export function AdminSecretaryTab({
   const [busyMode, setBusyMode] = useState<string | null>(null);
   const [previewModal, setPreviewModal] = useState<{
     preview: PreviewDocumentState;
-    execute: (format: "docx" | "pdf", mode: "download" | "drive") => void;
+    defaultFolderKey: DriveFolderKey;
+    incrementSeq?: boolean;
+    recordDraft: Omit<SecretaryRecord, "id" | "createdAt">;
+    viewMode: "preview" | "edit";
+    baselineEditable?: SecretaryEditableDraft;
+    currentEditable?: SecretaryEditableDraft;
+    isDirty: boolean;
+    isPreviewStale: boolean;
+    fallbackExecute?: (
+      format: "docx" | "pdf",
+      delivery: DocxDeliveryInput
+    ) => Promise<DocxDeliveryResult>;
   } | null>(null);
   const [driveTargetModal, setDriveTargetModal] = useState<{
     fileLabel: string;
@@ -321,6 +340,59 @@ export function AdminSecretaryTab({
     }
   }
 
+  function executeEditableDraft(
+    editable: SecretaryEditableDraft,
+    format: "docx" | "pdf",
+    delivery: DocxDeliveryInput
+  ): Promise<DocxDeliveryResult> {
+    switch (editable.kind) {
+      case "surat-izin":
+        return format === "pdf"
+          ? exportSuratIzinPdf(settings, editable.draft, delivery)
+          : exportSuratIzinDocx(settings, editable.draft, delivery);
+      case "berita-acara":
+        return format === "pdf"
+          ? exportBeritaAcaraPdf(settings, editable.draft, delivery)
+          : exportBeritaAcaraDocx(settings, editable.draft, delivery);
+      case "surat-keluar":
+        return format === "pdf"
+          ? exportSuratKeluarPdf(settings, editable.draft, delivery)
+          : exportSuratKeluarDocx(settings, editable.draft, delivery);
+    }
+  }
+
+  function recordDraftFromEditable(
+    editable: SecretaryEditableDraft,
+    base: Omit<SecretaryRecord, "id" | "createdAt">
+  ): Omit<SecretaryRecord, "id" | "createdAt"> {
+    switch (editable.kind) {
+      case "surat-izin":
+        return {
+          ...base,
+          title: `Surat Izin — ${editable.draft.memberName.trim() || "Anggota"}`,
+          targetSummary: editable.draft.bodyParagraphs.trim(),
+          picName: editable.draft.memberName.trim() || base.picName,
+        };
+      case "berita-acara":
+        return {
+          ...base,
+          title: editable.draft.title.trim() || base.title,
+          location: editable.draft.location.trim(),
+          timeRange: editable.draft.timeRange.trim(),
+          description: editable.draft.descriptionBody.trim(),
+          picName: editable.draft.rightName.trim() || base.picName,
+        };
+      case "surat-keluar":
+        return {
+          ...base,
+          title: `${editable.draft.subject.trim() || "Surat"} — ${editable.draft.recipient.trim() || "-"}`,
+          refNumber: editable.draft.refNumber.trim(),
+          targetSummary: `Kepada ${editable.draft.recipient.trim() || "-"}`,
+          picName: editable.draft.leftName.trim() || base.picName,
+        };
+    }
+  }
+
   async function runDelivery(
     format: "docx" | "pdf",
     mode: DocxDeliveryMode,
@@ -329,10 +401,11 @@ export function AdminSecretaryTab({
     incrementSeq = false,
     previewCtx?: {
       title: string;
-      executeFromModal: (
+      defaultFolderKey: DriveFolderKey;
+      fallbackExecute: (
         fmt: "docx" | "pdf",
-        m: "download" | "drive"
-      ) => void;
+        delivery: DocxDeliveryInput
+      ) => Promise<DocxDeliveryResult>;
     },
     pickedTarget?: DriveSaveTarget
   ) {
@@ -349,7 +422,13 @@ export function AdminSecretaryTab({
               filename: result.filename,
               blob: result.previewBlob,
             },
-            execute: previewCtx.executeFromModal,
+            defaultFolderKey: previewCtx.defaultFolderKey,
+            incrementSeq,
+            recordDraft,
+            viewMode: "preview",
+            isDirty: false,
+            isPreviewStale: false,
+            fallbackExecute: previewCtx.fallbackExecute,
           });
         }
         return;
@@ -435,9 +514,175 @@ export function AdminSecretaryTab({
       Boolean(params.incrementSeq),
       {
         title: params.previewTitle,
-        executeFromModal: (fmt, m) =>
-          dispatchFormDelivery({ ...params, format: fmt, mode: m }),
+        defaultFolderKey: params.defaultFolderKey,
+        fallbackExecute: params.exec,
       }
+    );
+  }
+
+  async function openEditableModal(params: {
+    editable: SecretaryEditableDraft;
+    previewTitle: string;
+    defaultFolderKey: DriveFolderKey;
+    recordDraft: Omit<SecretaryRecord, "id" | "createdAt">;
+    openAs: "preview" | "edit";
+    incrementSeq?: boolean;
+  }) {
+    const clonedBaseline: SecretaryEditableDraft = structuredClone(
+      params.editable
+    );
+    const clonedCurrent: SecretaryEditableDraft = structuredClone(
+      params.editable
+    );
+
+    if (params.openAs === "edit") {
+      setPreviewModal({
+        preview: {
+          title: params.previewTitle,
+          filename: `${params.editable.draft.filenameBase || "Dokumen"}.pdf`,
+          blob: new Blob([]),
+        },
+        defaultFolderKey: params.defaultFolderKey,
+        incrementSeq: params.incrementSeq,
+        recordDraft: params.recordDraft,
+        viewMode: "edit",
+        baselineEditable: clonedBaseline,
+        currentEditable: clonedCurrent,
+        isDirty: false,
+        isPreviewStale: true,
+      });
+      return;
+    }
+
+    setBusyMode("pdf-preview");
+    try {
+      const result = await executeEditableDraft(clonedCurrent, "pdf", "preview");
+      if (result.previewBlob) {
+        setPreviewModal({
+          preview: {
+            title: params.previewTitle,
+            filename: result.filename,
+            blob: result.previewBlob,
+          },
+          defaultFolderKey: params.defaultFolderKey,
+          incrementSeq: params.incrementSeq,
+          recordDraft: params.recordDraft,
+          viewMode: "preview",
+          baselineEditable: clonedBaseline,
+          currentEditable: clonedCurrent,
+          isDirty: false,
+          isPreviewStale: false,
+        });
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal menyiapkan preview.";
+      onNotify(msg, "err");
+    } finally {
+      setBusyMode(null);
+    }
+  }
+
+  async function refreshModalPdfPreview() {
+    if (!previewModal?.currentEditable) return;
+    const snapshot = previewModal;
+    setBusyMode("pdf-preview");
+    try {
+      const result = await executeEditableDraft(
+        snapshot.currentEditable!,
+        "pdf",
+        "preview"
+      );
+      if (result.previewBlob) {
+        setPreviewModal((prev) =>
+          prev
+            ? {
+                ...prev,
+                preview: {
+                  ...prev.preview,
+                  filename: result.filename,
+                  blob: result.previewBlob!,
+                },
+                viewMode: "preview",
+                isPreviewStale: false,
+              }
+            : null
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal memperbarui preview.";
+      onNotify(msg, "err");
+    } finally {
+      setBusyMode(null);
+    }
+  }
+
+  function handleModalViewModeChange(nextMode: "preview" | "edit") {
+    if (!previewModal) return;
+    if (
+      nextMode === "preview" &&
+      previewModal.currentEditable &&
+      (previewModal.isPreviewStale || previewModal.preview.blob.size === 0)
+    ) {
+      void refreshModalPdfPreview();
+      return;
+    }
+    setPreviewModal((prev) => (prev ? { ...prev, viewMode: nextMode } : null));
+  }
+
+  function handleModalExport(
+    format: "docx" | "pdf",
+    mode: "download" | "drive"
+  ) {
+    if (!previewModal) return;
+    const activeModal = previewModal;
+    const editableSnapshot = activeModal.currentEditable
+      ? structuredClone(activeModal.currentEditable)
+      : undefined;
+    const effectiveRecord = editableSnapshot
+      ? recordDraftFromEditable(editableSnapshot, activeModal.recordDraft)
+      : activeModal.recordDraft;
+
+    const runFmt = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) => {
+      if (editableSnapshot) {
+        return executeEditableDraft(editableSnapshot, fmt, delivery);
+      }
+      if (activeModal.fallbackExecute) {
+        return activeModal.fallbackExecute(fmt, delivery);
+      }
+      return Promise.reject(new Error("Generator dokumen tidak tersedia."));
+    };
+
+    if (mode === "drive") {
+      setDriveTargetModal({
+        fileLabel: `${activeModal.preview.title} (.${format})`,
+        defaultFolderKey: activeModal.defaultFolderKey,
+        onConfirm: (target) => {
+          void runDelivery(
+            format,
+            "drive",
+            () =>
+              runFmt(format, {
+                mode: "drive",
+                folderIdOverride: target.folderId,
+              }),
+            effectiveRecord,
+            Boolean(activeModal.incrementSeq),
+            undefined,
+            target
+          );
+        },
+      });
+      return;
+    }
+
+    void runDelivery(
+      format,
+      "download",
+      () => runFmt(format, "download"),
+      effectiveRecord,
+      Boolean(activeModal.incrementSeq)
     );
   }
 
@@ -494,7 +739,8 @@ export function AdminSecretaryTab({
       format: "docx" | "pdf",
       mode: DocxDeliveryMode,
       previewTitle: string
-    ) => void
+    ) => void,
+    onOpenEditManual?: () => void
   ) {
     return (
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
@@ -509,6 +755,18 @@ export function AdminSecretaryTab({
             {busyMode === "pdf-preview" ? "Menyiapkan..." : "Preview"}
           </span>
         </button>
+
+        {onOpenEditManual ? (
+          <button
+            type="button"
+            disabled={busyMode !== null}
+            onClick={onOpenEditManual}
+            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-line-strong bg-paper/70 px-3.5 text-xs font-semibold text-ink hover:border-maroon hover:text-maroon disabled:opacity-60 sm:text-sm"
+          >
+            <PencilSimple size={16} weight="bold" />
+            <span>Edit Manual</span>
+          </button>
+        ) : null}
 
         <button
           type="button"
@@ -723,12 +981,12 @@ export function AdminSecretaryTab({
             />
           </div>
 
-          {renderDeliveryButtons(
-            `Preview Surat Izin — ${selectedIzinMember?.name ?? "Anggota"}`,
-            (format, mode, pTitle) => {
+          {(() => {
+            const pTitle = `Preview Surat Izin — ${selectedIzinMember?.name ?? "Anggota"}`;
+            const makePayloadAndRecord = () => {
               if (!izinReason.trim()) {
                 onNotify("Isi keperluan izin terlebih dahulu.", "err");
-                return;
+                return null;
               }
               const payload = {
                 memberName: selectedIzinMember?.name ?? "",
@@ -745,20 +1003,52 @@ export function AdminSecretaryTab({
                 targetSummary: izinReason.trim(),
                 picName: selectedIzinMember?.name,
               };
-              const exec = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) =>
-                fmt === "pdf"
-                  ? exportSuratIzinPdf(settings, payload, delivery)
-                  : exportSuratIzinDocx(settings, payload, delivery);
-              dispatchFormDelivery({
-                format,
-                mode,
+              return { payload, draft };
+            };
+
+            const openIzinModal = (openAs: "preview" | "edit") => {
+              const built = makePayloadAndRecord();
+              if (!built) return;
+              void openEditableModal({
+                editable: {
+                  kind: "surat-izin",
+                  draft: buildSuratIzinDraft(settings, built.payload),
+                },
                 previewTitle: pTitle,
                 defaultFolderKey: "surat-izin",
-                exec,
-                draft,
+                recordDraft: built.draft,
+                openAs,
               });
-            }
-          )}
+            };
+
+            return renderDeliveryButtons(
+              pTitle,
+              (format, mode, titleText) => {
+                if (mode === "preview") {
+                  openIzinModal("preview");
+                  return;
+                }
+                const built = makePayloadAndRecord();
+                if (!built) return;
+                const exec = (
+                  fmt: "docx" | "pdf",
+                  delivery: DocxDeliveryInput
+                ) =>
+                  fmt === "pdf"
+                    ? exportSuratIzinPdf(settings, built.payload, delivery)
+                    : exportSuratIzinDocx(settings, built.payload, delivery);
+                dispatchFormDelivery({
+                  format,
+                  mode,
+                  previewTitle: titleText,
+                  defaultFolderKey: "surat-izin",
+                  exec,
+                  draft: built.draft,
+                });
+              },
+              () => openIzinModal("edit")
+            );
+          })()}
         </div>
       ) : null}
 
@@ -940,12 +1230,12 @@ export function AdminSecretaryTab({
             </div>
           </div>
 
-          {renderDeliveryButtons(
-            `Preview Berita Acara — ${baTitle.trim() || "Kegiatan"}`,
-            (format, mode, pTitle) => {
+          {(() => {
+            const pTitle = `Preview Berita Acara — ${baTitle.trim() || "Kegiatan"}`;
+            const makePayloadAndRecord = () => {
               if (!baTitle.trim()) {
                 onNotify("Isi nama kegiatan terlebih dahulu.", "err");
-                return;
+                return null;
               }
               const payload = {
                 title: baTitle,
@@ -972,20 +1262,52 @@ export function AdminSecretaryTab({
                 picName: selectedBaPic?.name,
                 publicSummary: baPublishPublic,
               };
-              const exec = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) =>
-                fmt === "pdf"
-                  ? exportBeritaAcaraPdf(settings, payload, delivery)
-                  : exportBeritaAcaraDocx(settings, payload, delivery);
-              dispatchFormDelivery({
-                format,
-                mode,
+              return { payload, draft };
+            };
+
+            const openBaModal = (openAs: "preview" | "edit") => {
+              const built = makePayloadAndRecord();
+              if (!built) return;
+              void openEditableModal({
+                editable: {
+                  kind: "berita-acara",
+                  draft: buildBeritaAcaraDraft(settings, built.payload),
+                },
                 previewTitle: pTitle,
                 defaultFolderKey: "berita-acara",
-                exec,
-                draft,
+                recordDraft: built.draft,
+                openAs,
               });
-            }
-          )}
+            };
+
+            return renderDeliveryButtons(
+              pTitle,
+              (format, mode, titleText) => {
+                if (mode === "preview") {
+                  openBaModal("preview");
+                  return;
+                }
+                const built = makePayloadAndRecord();
+                if (!built) return;
+                const exec = (
+                  fmt: "docx" | "pdf",
+                  delivery: DocxDeliveryInput
+                ) =>
+                  fmt === "pdf"
+                    ? exportBeritaAcaraPdf(settings, built.payload, delivery)
+                    : exportBeritaAcaraDocx(settings, built.payload, delivery);
+                dispatchFormDelivery({
+                  format,
+                  mode,
+                  previewTitle: titleText,
+                  defaultFolderKey: "berita-acara",
+                  exec,
+                  draft: built.draft,
+                });
+              },
+              () => openBaModal("edit")
+            );
+          })()}
         </div>
       ) : null}
 
@@ -1437,51 +1759,77 @@ export function AdminSecretaryTab({
             </p>
           </div>
 
-          {renderDeliveryButtons(
-            `Preview Surat Keluar — ${skSubject}`,
-            (format, mode, pTitle) => {
-              const payload = {
-                refNumber: computedRefNumber,
-                attachment: skAttachment,
-                subject: skSubject,
-                recipient: skRecipient,
-                recipientPlace: skRecipientPlace,
-                letterDate: skLetterDate,
-                openingBody: skOpeningBody,
-                eventDate: skEventDate,
-                eventTime: skEventTime,
-                eventPlace: skEventPlace,
-                eventAgenda: skEventAgenda,
-                closingBody: skClosingBody,
-                picName: selectedSkPic?.name ?? "",
-                picNpm: selectedSkPic?.npm ?? "",
-                secretaryName: skSecretaryName,
-                secretaryNpm: skSecretaryNpm,
-              };
-              const draft: Omit<SecretaryRecord, "id" | "createdAt"> = {
-                kind: "surat-keluar",
-                title: `${skSubject} — ${skRecipient}`,
-                refNumber: computedRefNumber,
-                date: skLetterDate,
-                targetSummary: `Kepada ${skRecipient}`,
-                picName: selectedSkPic?.name || skSecretaryName,
-              };
-              const autoInc = !skCustomRef.trim();
-              const exec = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) =>
-                fmt === "pdf"
-                  ? exportSuratKeluarPdf(settings, payload, delivery)
-                  : exportSuratKeluarDocx(settings, payload, delivery);
-              dispatchFormDelivery({
-                format,
-                mode,
+          {(() => {
+            const pTitle = `Preview Surat Keluar — ${skSubject}`;
+            const payload = {
+              refNumber: computedRefNumber,
+              attachment: skAttachment,
+              subject: skSubject,
+              recipient: skRecipient,
+              recipientPlace: skRecipientPlace,
+              letterDate: skLetterDate,
+              openingBody: skOpeningBody,
+              eventDate: skEventDate,
+              eventTime: skEventTime,
+              eventPlace: skEventPlace,
+              eventAgenda: skEventAgenda,
+              closingBody: skClosingBody,
+              picName: selectedSkPic?.name ?? "",
+              picNpm: selectedSkPic?.npm ?? "",
+              secretaryName: skSecretaryName,
+              secretaryNpm: skSecretaryNpm,
+            };
+            const draft: Omit<SecretaryRecord, "id" | "createdAt"> = {
+              kind: "surat-keluar",
+              title: `${skSubject} — ${skRecipient}`,
+              refNumber: computedRefNumber,
+              date: skLetterDate,
+              targetSummary: `Kepada ${skRecipient}`,
+              picName: selectedSkPic?.name || skSecretaryName,
+            };
+            const autoInc = !skCustomRef.trim();
+
+            const openKeluarModal = (openAs: "preview" | "edit") => {
+              void openEditableModal({
+                editable: {
+                  kind: "surat-keluar",
+                  draft: buildSuratKeluarDraft(settings, payload),
+                },
                 previewTitle: pTitle,
                 defaultFolderKey: "surat-keluar",
-                exec,
-                draft,
+                recordDraft: draft,
+                openAs,
                 incrementSeq: autoInc,
               });
-            }
-          )}
+            };
+
+            return renderDeliveryButtons(
+              pTitle,
+              (format, mode, titleText) => {
+                if (mode === "preview") {
+                  openKeluarModal("preview");
+                  return;
+                }
+                const exec = (
+                  fmt: "docx" | "pdf",
+                  delivery: DocxDeliveryInput
+                ) =>
+                  fmt === "pdf"
+                    ? exportSuratKeluarPdf(settings, payload, delivery)
+                    : exportSuratKeluarDocx(settings, payload, delivery);
+                dispatchFormDelivery({
+                  format,
+                  mode,
+                  previewTitle: titleText,
+                  defaultFolderKey: "surat-keluar",
+                  exec,
+                  draft,
+                  incrementSeq: autoInc,
+                });
+              },
+              () => openKeluarModal("edit")
+            );
+          })()}
         </div>
       ) : null}
 
@@ -1592,18 +1940,56 @@ export function AdminSecretaryTab({
         preview={previewModal?.preview ?? null}
         onClose={() => setPreviewModal(null)}
         onDownloadDocx={
-          previewModal ? () => previewModal.execute("docx", "download") : undefined
+          previewModal ? () => handleModalExport("docx", "download") : undefined
         }
         onDownloadPdf={
-          previewModal ? () => previewModal.execute("pdf", "download") : undefined
+          previewModal ? () => handleModalExport("pdf", "download") : undefined
         }
         onDriveDocx={
-          previewModal ? () => previewModal.execute("docx", "drive") : undefined
+          previewModal ? () => handleModalExport("docx", "drive") : undefined
         }
         onDrivePdf={
-          previewModal ? () => previewModal.execute("pdf", "drive") : undefined
+          previewModal ? () => handleModalExport("pdf", "drive") : undefined
         }
         busyAction={busyMode}
+        viewMode={previewModal?.viewMode ?? "preview"}
+        onViewModeChange={handleModalViewModeChange}
+        hasManualEdits={Boolean(previewModal?.isDirty)}
+        isPreviewStale={Boolean(previewModal?.isPreviewStale)}
+        editableContent={
+          previewModal?.currentEditable ? (
+            <SecretaryManualEditor
+              value={previewModal.currentEditable}
+              onChange={(nextEditable) =>
+                setPreviewModal((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        currentEditable: nextEditable,
+                        isDirty: true,
+                        isPreviewStale: true,
+                      }
+                    : null
+                )
+              }
+              onReset={() =>
+                setPreviewModal((prev) =>
+                  prev && prev.baselineEditable
+                    ? {
+                        ...prev,
+                        currentEditable: structuredClone(prev.baselineEditable),
+                        isDirty: false,
+                        isPreviewStale: true,
+                      }
+                    : prev
+                )
+              }
+              onApplyPreview={() => void refreshModalPdfPreview()}
+              isDirty={previewModal.isDirty}
+              busy={busyMode !== null}
+            />
+          ) : undefined
+        }
       />
 
       <DriveSaveTargetModal
