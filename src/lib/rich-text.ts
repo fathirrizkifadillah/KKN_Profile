@@ -116,7 +116,18 @@ export function parseRichParagraphs(
 
   for (const rawLine of lines) {
     const { cleaned, indentLevel } = measureLeadingIndentLevel(rawLine);
-    if (!cleaned) continue;
+    if (!cleaned) {
+      // Preserve intentional blank spacer lines between paragraphs
+      if (result.length > 0 && result[result.length - 1].text !== "") {
+        result.push({
+          text: "",
+          indentLevel: 0,
+          isListOrNumbered: false,
+          segments: [],
+        });
+      }
+      continue;
+    }
 
     const plain = stripRichMarkdown(cleaned);
     const isListOrNumbered = /^(?:\d+[.)]\s+|-\s+|•\s+)/.test(plain);
@@ -136,6 +147,10 @@ export function parseRichParagraphs(
       isListOrNumbered,
       segments: parseInlineBoldSegments(cleaned),
     });
+  }
+
+  while (result.length > 0 && result[result.length - 1].text === "") {
+    result.pop();
   }
 
   return result.length > 0

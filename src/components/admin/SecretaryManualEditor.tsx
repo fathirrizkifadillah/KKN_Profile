@@ -1,14 +1,28 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ArrowCounterClockwise, Eye } from "@phosphor-icons/react";
+import {
+  ArrowCounterClockwise,
+  Eye,
+  FileDoc,
+  PencilSimple,
+} from "@phosphor-icons/react";
 import { RichTextareaField } from "@/components/admin/RichTextareaField";
+import { SecretaryWordCanvas } from "@/components/admin/SecretaryWordCanvas";
 import type {
   BeritaAcaraDraft,
   SecretaryEditableDraft,
   SuratIzinDraft,
   SuratKeluarDraft,
 } from "@/lib/secretary-drafts";
+import {
+  wordBlocksToHtml,
+  type WordCanvasDocument,
+  type WordDocBlock,
+} from "@/lib/word-canvas-doc";
+import type { SiteSettings } from "@/types/kkn";
+
+export type ManualEditSubMode = "word" | "form";
 
 function EditorCard({
   title,
@@ -469,31 +483,88 @@ function SuratKeluarFields({
 }
 
 /**
- * Interactive full-text editor inside PdfPreviewModal for narrative secretary letters.
+ * Dua-Mode manual editor inside PdfPreviewModal:
+ * - "word": direct WYSIWYG A4 paper canvas with Word-style formatting ribbon
+ * - "form": structured per-field quick editor
  */
 export function SecretaryManualEditor({
+  settings,
+  editSubMode,
+  onEditSubModeChange,
   value,
   onChange,
+  wordDoc,
+  wordSeedKey,
+  wordDirty,
+  onWordBlocksChange,
   onReset,
   onApplyPreview,
   isDirty,
   busy = false,
 }: {
+  settings: SiteSettings;
+  editSubMode: ManualEditSubMode;
+  onEditSubModeChange: (mode: ManualEditSubMode) => void;
   value: SecretaryEditableDraft;
   onChange: (next: SecretaryEditableDraft) => void;
+  wordDoc: WordCanvasDocument;
+  wordSeedKey: string;
+  wordDirty: boolean;
+  onWordBlocksChange: (blocks: WordDocBlock[]) => void;
   onReset: () => void;
   onApplyPreview: () => void;
   isDirty: boolean;
   busy?: boolean;
 }) {
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div
+      className={`mx-auto space-y-4 ${
+        editSubMode === "word" ? "max-w-4xl" : "max-w-3xl"
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3">
-        <p className="text-xs leading-relaxed text-ink-muted">
-          Edit bebas kalimat template, data, atau tanda tangan sebelum unduh{" "}
-          <strong className="text-ink">.docx</strong> &amp;{" "}
-          <strong className="text-ink">.pdf</strong> (Kop Surat tetap otomatis).
-        </p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            role="tablist"
+            aria-label="Mode edit manual"
+            className="inline-flex rounded-xl border border-line bg-paper-deep/65 p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={editSubMode === "word"}
+              onClick={() => onEditSubModeChange("word")}
+              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                editSubMode === "word"
+                  ? "bg-surface text-maroon shadow-xs"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <FileDoc size={14} weight="bold" />
+              <span>Kanvas Word</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={editSubMode === "form"}
+              onClick={() => onEditSubModeChange("form")}
+              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                editSubMode === "form"
+                  ? "bg-surface text-maroon shadow-xs"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <PencilSimple size={14} weight="bold" />
+              <span>Per Bagian</span>
+            </button>
+          </div>
+          <span className="text-xs text-ink-muted">
+            {editSubMode === "word"
+              ? "Ketik & atur spasi langsung di kertas Word berkop resmi."
+              : "Ubah cepat tiap bagian formulir surat & tanda tangan."}
+          </span>
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
           {isDirty ? (
             <button
@@ -518,41 +589,60 @@ export function SecretaryManualEditor({
         </div>
       </div>
 
-      {value.kind === "surat-izin" ? (
-        <SuratIzinFields
-          draft={value.draft}
-          onUpdate={(patch) =>
-            onChange({
-              kind: "surat-izin",
-              draft: { ...value.draft, ...patch },
-            })
-          }
+      {editSubMode === "word" ? (
+        <SecretaryWordCanvas
+          settings={settings}
+          initialHtml={wordBlocksToHtml(wordDoc.blocks)}
+          seedKey={wordSeedKey}
+          onBlocksChange={onWordBlocksChange}
         />
-      ) : null}
+      ) : (
+        <>
+          {wordDirty ? (
+            <div className="rounded-xl border border-amber-700/20 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
+              Dokumen saat ini memakai susunan bebas dari{" "}
+              <strong>Kanvas Word</strong>. Mengubah kolom di bawah akan
+              membangun ulang isi dokumen mengikuti input Form.
+            </div>
+          ) : null}
 
-      {value.kind === "berita-acara" ? (
-        <BeritaAcaraFields
-          draft={value.draft}
-          onUpdate={(patch) =>
-            onChange({
-              kind: "berita-acara",
-              draft: { ...value.draft, ...patch },
-            })
-          }
-        />
-      ) : null}
+          {value.kind === "surat-izin" ? (
+            <SuratIzinFields
+              draft={value.draft}
+              onUpdate={(patch) =>
+                onChange({
+                  kind: "surat-izin",
+                  draft: { ...value.draft, ...patch },
+                })
+              }
+            />
+          ) : null}
 
-      {value.kind === "surat-keluar" ? (
-        <SuratKeluarFields
-          draft={value.draft}
-          onUpdate={(patch) =>
-            onChange({
-              kind: "surat-keluar",
-              draft: { ...value.draft, ...patch },
-            })
-          }
-        />
-      ) : null}
+          {value.kind === "berita-acara" ? (
+            <BeritaAcaraFields
+              draft={value.draft}
+              onUpdate={(patch) =>
+                onChange({
+                  kind: "berita-acara",
+                  draft: { ...value.draft, ...patch },
+                })
+              }
+            />
+          ) : null}
+
+          {value.kind === "surat-keluar" ? (
+            <SuratKeluarFields
+              draft={value.draft}
+              onUpdate={(patch) =>
+                onChange({
+                  kind: "surat-keluar",
+                  draft: { ...value.draft, ...patch },
+                })
+              }
+            />
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

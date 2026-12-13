@@ -534,7 +534,7 @@ export function drawParagraphPdf(
   });
 
   if (wrappedLines.length === 0) {
-    return startY + afterGap;
+    return startY + (text === "" ? lineHeight : afterGap);
   }
 
   let y = ensurePdfSpace(

@@ -24,7 +24,10 @@ import {
   type PreviewDocumentState,
 } from "@/components/admin/PdfPreviewModal";
 import { RichTextareaField } from "@/components/admin/RichTextareaField";
-import { SecretaryManualEditor } from "@/components/admin/SecretaryManualEditor";
+import {
+  SecretaryManualEditor,
+  type ManualEditSubMode,
+} from "@/components/admin/SecretaryManualEditor";
 import {
   toRomanMonth,
   type DocxDeliveryInput,
@@ -44,6 +47,10 @@ import {
   exportSuratIzinPdf,
   exportSuratKeluarPdf,
 } from "@/lib/export-secretary-pdf";
+import {
+  exportWordCanvasDocx,
+  exportWordCanvasPdf,
+} from "@/lib/export-word-blocks";
 import { parseLocation } from "@/lib/location";
 import {
   buildBeritaAcaraDraft,
@@ -51,6 +58,10 @@ import {
   buildSuratKeluarDraft,
   type SecretaryEditableDraft,
 } from "@/lib/secretary-drafts";
+import {
+  draftToWordCanvasDocument,
+  type WordCanvasDocument,
+} from "@/lib/word-canvas-doc";
 import type {
   Member,
   ProgramKerja,
@@ -141,8 +152,12 @@ export function AdminSecretaryTab({
     incrementSeq?: boolean;
     recordDraft: Omit<SecretaryRecord, "id" | "createdAt">;
     viewMode: "preview" | "edit";
+    editSubMode: ManualEditSubMode;
     baselineEditable?: SecretaryEditableDraft;
     currentEditable?: SecretaryEditableDraft;
+    wordDoc?: WordCanvasDocument;
+    wordSeedCounter: number;
+    wordDirty: boolean;
     isDirty: boolean;
     isPreviewStale: boolean;
     fallbackExecute?: (
@@ -426,6 +441,9 @@ export function AdminSecretaryTab({
             incrementSeq,
             recordDraft,
             viewMode: "preview",
+            editSubMode: "word",
+            wordSeedCounter: 0,
+            wordDirty: false,
             isDirty: false,
             isPreviewStale: false,
             fallbackExecute: previewCtx.fallbackExecute,
@@ -534,6 +552,7 @@ export function AdminSecretaryTab({
     const clonedCurrent: SecretaryEditableDraft = structuredClone(
       params.editable
     );
+    const initialWordDoc = draftToWordCanvasDocument(clonedCurrent);
 
     if (params.openAs === "edit") {
       setPreviewModal({
@@ -546,8 +565,12 @@ export function AdminSecretaryTab({
         incrementSeq: params.incrementSeq,
         recordDraft: params.recordDraft,
         viewMode: "edit",
+        editSubMode: "word",
         baselineEditable: clonedBaseline,
         currentEditable: clonedCurrent,
+        wordDoc: initialWordDoc,
+        wordSeedCounter: 1,
+        wordDirty: false,
         isDirty: false,
         isPreviewStale: true,
       });
@@ -568,8 +591,12 @@ export function AdminSecretaryTab({
           incrementSeq: params.incrementSeq,
           recordDraft: params.recordDraft,
           viewMode: "preview",
+          editSubMode: "word",
           baselineEditable: clonedBaseline,
           currentEditable: clonedCurrent,
+          wordDoc: initialWordDoc,
+          wordSeedCounter: 1,
+          wordDirty: false,
           isDirty: false,
           isPreviewStale: false,
         });
@@ -584,16 +611,21 @@ export function AdminSecretaryTab({
   }
 
   async function refreshModalPdfPreview() {
-    if (!previewModal?.currentEditable) return;
+    if (!previewModal) return;
     const snapshot = previewModal;
     setBusyMode("pdf-preview");
     try {
-      const result = await executeEditableDraft(
-        snapshot.currentEditable!,
-        "pdf",
-        "preview"
-      );
-      if (result.previewBlob) {
+      const result =
+        snapshot.wordDirty && snapshot.wordDoc
+          ? await exportWordCanvasPdf(settings, snapshot.wordDoc, "preview")
+          : snapshot.currentEditable
+            ? await executeEditableDraft(
+                snapshot.currentEditable,
+                "pdf",
+                "preview"
+              )
+            : null;
+      if (result?.previewBlob) {
         setPreviewModal((prev) =>
           prev
             ? {
@@ -622,7 +654,7 @@ export function AdminSecretaryTab({
     if (!previewModal) return;
     if (
       nextMode === "preview" &&
-      previewModal.currentEditable &&
+      (previewModal.currentEditable || previewModal.wordDoc) &&
       (previewModal.isPreviewStale || previewModal.preview.blob.size === 0)
     ) {
       void refreshModalPdfPreview();
@@ -637,6 +669,10 @@ export function AdminSecretaryTab({
   ) {
     if (!previewModal) return;
     const activeModal = previewModal;
+    const useWordCanvas = Boolean(activeModal.wordDirty && activeModal.wordDoc);
+    const wordSnapshot = useWordCanvas
+      ? structuredClone(activeModal.wordDoc!)
+      : undefined;
     const editableSnapshot = activeModal.currentEditable
       ? structuredClone(activeModal.currentEditable)
       : undefined;
@@ -645,6 +681,11 @@ export function AdminSecretaryTab({
       : activeModal.recordDraft;
 
     const runFmt = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) => {
+      if (wordSnapshot) {
+        return fmt === "pdf"
+          ? exportWordCanvasPdf(settings, wordSnapshot, delivery)
+          : exportWordCanvasDocx(settings, wordSnapshot, delivery);
+      }
       if (editableSnapshot) {
         return executeEditableDraft(editableSnapshot, fmt, delivery);
       }
@@ -1957,8 +1998,15 @@ export function AdminSecretaryTab({
         hasManualEdits={Boolean(previewModal?.isDirty)}
         isPreviewStale={Boolean(previewModal?.isPreviewStale)}
         editableContent={
-          previewModal?.currentEditable ? (
+          previewModal?.currentEditable && previewModal.wordDoc ? (
             <SecretaryManualEditor
+              settings={settings}
+              editSubMode={previewModal.editSubMode}
+              onEditSubModeChange={(nextSubMode) =>
+                setPreviewModal((prev) =>
+                  prev ? { ...prev, editSubMode: nextSubMode } : null
+                )
+              }
               value={previewModal.currentEditable}
               onChange={(nextEditable) =>
                 setPreviewModal((prev) =>
@@ -1966,23 +2014,45 @@ export function AdminSecretaryTab({
                     ? {
                         ...prev,
                         currentEditable: nextEditable,
+                        wordDoc: draftToWordCanvasDocument(nextEditable),
+                        wordSeedCounter: prev.wordSeedCounter + 1,
+                        wordDirty: false,
                         isDirty: true,
                         isPreviewStale: true,
                       }
                     : null
                 )
               }
-              onReset={() =>
+              wordDoc={previewModal.wordDoc}
+              wordSeedKey={`${previewModal.currentEditable.kind}-${previewModal.wordSeedCounter}`}
+              wordDirty={previewModal.wordDirty}
+              onWordBlocksChange={(blocks) =>
                 setPreviewModal((prev) =>
-                  prev && prev.baselineEditable
+                  prev && prev.wordDoc
                     ? {
                         ...prev,
-                        currentEditable: structuredClone(prev.baselineEditable),
-                        isDirty: false,
+                        wordDoc: { ...prev.wordDoc, blocks },
+                        wordDirty: true,
+                        isDirty: true,
                         isPreviewStale: true,
                       }
                     : prev
                 )
+              }
+              onReset={() =>
+                setPreviewModal((prev) => {
+                  if (!prev || !prev.baselineEditable) return prev;
+                  const resetEditable = structuredClone(prev.baselineEditable);
+                  return {
+                    ...prev,
+                    currentEditable: resetEditable,
+                    wordDoc: draftToWordCanvasDocument(resetEditable),
+                    wordSeedCounter: prev.wordSeedCounter + 1,
+                    wordDirty: false,
+                    isDirty: false,
+                    isPreviewStale: true,
+                  };
+                })
               }
               onApplyPreview={() => void refreshModalPdfPreview()}
               isDirty={previewModal.isDirty}

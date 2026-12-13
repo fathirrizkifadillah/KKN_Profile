@@ -158,7 +158,9 @@ export function buildSuratIzinDraft(
     ? `Pada hari ${startInfo.weekday} tanggal ${startInfo.dateText} sampai dengan hari ${endInfo.weekday} tanggal ${endInfo.dateText}`
     : `Pada hari ${startInfo.weekday || "………"} tanggal ${startInfo.dateText || "……………"}`;
 
-  const cleanReason = (input.reason || "").trim().replace(/\.$/, "");
+  const cleanReason = (input.reason || "")
+    .trim()
+    .replace(/\.(?=(?:\*\*)?$)/, "");
   const bodyStatement = `${datePhrase} tidak berada di lokasi KKN untuk keperluan ${cleanReason}.`;
   const letterDateLabel = formatIndonesianDateLong(input.letterDate);
   const safeMember = sanitizeFilenameSegment(input.memberName || "", "Anggota");
