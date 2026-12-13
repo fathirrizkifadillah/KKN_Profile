@@ -234,7 +234,7 @@ export function AdminSecretaryTab({
   const [skRecipient, setSkRecipient] = useState("Kepala Desa Muncang");
   const [skRecipientPlace, setSkRecipientPlace] = useState("Di Tempat");
   const [skOpeningBody, setSkOpeningBody] = useState(
-    "Dengan hormat,\nSehubungan dengan akan dilaksanakannya kegiatan Kuliah Kerja Nyata (KKN) Kelompok 111 Universitas Siliwangi Tahun 2026 di Desa Muncang, Kecamatan Sodonghilir, Kabupaten Tasikmalaya, kami bermaksud mengundang Bapak/Ibu untuk dapat hadir pada:"
+    "Dengan hormat,\nSehubungan dengan akan dilaksanakannya kegiatan Kuliah Kerja Nyata (KKN) **Kelompok 111 Universitas Siliwangi** Tahun 2026 di Desa Muncang, Kecamatan Sodonghilir, Kabupaten Tasikmalaya, kami bermaksud mengundang Bapak/Ibu untuk dapat hadir pada:"
   );
   const [skEventDate, setSkEventDate] = useState(todayIso);
   const [skEventTime, setSkEventTime] = useState("09.00 WIB s.d. selesai");
@@ -283,7 +283,7 @@ export function AdminSecretaryTab({
     if (preset === "Undangan") {
       setSkSubject("Surat Undangan Kegiatan");
       setSkOpeningBody(
-        "Dengan hormat,\nSehubungan dengan akan dilaksanakannya kegiatan Kuliah Kerja Nyata (KKN) Kelompok 111 Universitas Siliwangi Tahun 2026 di Desa Muncang, Kecamatan Sodonghilir, Kabupaten Tasikmalaya, kami bermaksud mengundang Bapak/Ibu untuk dapat hadir pada:"
+        "Dengan hormat,\nSehubungan dengan akan dilaksanakannya kegiatan Kuliah Kerja Nyata (KKN) **Kelompok 111 Universitas Siliwangi** Tahun 2026 di Desa Muncang, Kecamatan Sodonghilir, Kabupaten Tasikmalaya, kami bermaksud mengundang Bapak/Ibu untuk dapat hadir pada:"
       );
       setSkClosingBody(
         "Demikian surat undangan ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih."
@@ -291,7 +291,7 @@ export function AdminSecretaryTab({
     } else if (preset === "Permohonan") {
       setSkSubject("Surat Permohonan Izin / Dukungan Kegiatan");
       setSkOpeningBody(
-        "Dengan hormat,\nSehubungan dengan pelaksanaan program kerja Kuliah Kerja Nyata (KKN) Kelompok 111 Universitas Siliwangi Tahun 2026 di Desa Muncang, kami mengajukan permohonan izin penggunaan tempat serta dukungan pelaksanaan kegiatan yang insyaallah dilaksanakan pada:"
+        "Dengan hormat,\nSehubungan dengan pelaksanaan program kerja Kuliah Kerja Nyata (KKN) **Kelompok 111 Universitas Siliwangi** Tahun 2026 di Desa Muncang, kami mengajukan permohonan izin penggunaan tempat serta dukungan pelaksanaan kegiatan yang insyaallah dilaksanakan pada:"
       );
       setSkClosingBody(
         "Demikian surat permohonan ini kami sampaikan. Atas perhatian, izin, dan dukungan Bapak/Ibu, kami ucapkan terima kasih."
@@ -299,7 +299,7 @@ export function AdminSecretaryTab({
     } else {
       setSkSubject("Surat Pemberitahuan Kegiatan");
       setSkOpeningBody(
-        "Dengan hormat,\nBersama surat ini kami sampaikan pemberitahuan pelaksanaan kegiatan Kuliah Kerja Nyata (KKN) Kelompok 111 Universitas Siliwangi di Desa Muncang, Kecamatan Sodonghilir, yang akan dilaksanakan pada:"
+        "Dengan hormat,\nBersama surat ini kami sampaikan pemberitahuan pelaksanaan kegiatan Kuliah Kerja Nyata (KKN) **Kelompok 111 Universitas Siliwangi** di Desa Muncang, Kecamatan Sodonghilir, yang akan dilaksanakan pada:"
       );
       setSkClosingBody(
         "Demikian surat pemberitahuan ini kami sampaikan agar dapat dimaklumi. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih."
@@ -1733,13 +1733,13 @@ export function AdminSecretaryTab({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Acara (opsional)
+                Tema (opsional)
               </label>
               <input
                 type="text"
                 value={skEventAgenda}
                 onChange={(e) => setSkEventAgenda(e.target.value)}
-                placeholder="Contoh: Sosialisasi AI bagi Kader Posyandu"
+                placeholder="Contoh: Edukasi Bullying / Sosialisasi AI bagi Kader Posyandu"
                 className="h-10 w-full rounded-xl border border-line px-3 text-sm"
               />
             </div>

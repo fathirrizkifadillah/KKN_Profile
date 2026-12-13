@@ -392,22 +392,22 @@ function SuratKeluarFields({
           />
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <TextInputRow
-              label="Hari, tanggal (kosongkan jika tidak perlu)"
+              label="hari, tanggal (kosongkan jika tidak perlu)"
               value={draft.eventDateText}
               onChange={(v) => onUpdate({ eventDateText: v })}
             />
             <TextInputRow
-              label="Waktu (kosongkan jika tidak perlu)"
+              label="waktu (kosongkan jika tidak perlu)"
               value={draft.eventTime}
               onChange={(v) => onUpdate({ eventTime: v })}
             />
             <TextInputRow
-              label="Tempat (kosongkan jika tidak perlu)"
+              label="tempat (kosongkan jika tidak perlu)"
               value={draft.eventPlace}
               onChange={(v) => onUpdate({ eventPlace: v })}
             />
             <TextInputRow
-              label="Acara (kosongkan jika tidak perlu)"
+              label="tema (kosongkan jika tidak perlu)"
               value={draft.eventAgenda}
               onChange={(v) => onUpdate({ eventAgenda: v })}
             />

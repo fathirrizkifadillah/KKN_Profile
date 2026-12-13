@@ -269,10 +269,10 @@ export function draftToWordCanvasDocument(
 
   const eventPairs: Array<[string, string]> = [];
   if (d.eventDateText.trim())
-    eventPairs.push(["Hari, tanggal", d.eventDateText.trim()]);
-  if (d.eventTime.trim()) eventPairs.push(["Waktu", d.eventTime.trim()]);
-  if (d.eventPlace.trim()) eventPairs.push(["Tempat", d.eventPlace.trim()]);
-  if (d.eventAgenda.trim()) eventPairs.push(["Acara", d.eventAgenda.trim()]);
+    eventPairs.push(["hari, tanggal", d.eventDateText.trim()]);
+  if (d.eventTime.trim()) eventPairs.push(["waktu", d.eventTime.trim()]);
+  if (d.eventPlace.trim()) eventPairs.push(["tempat", d.eventPlace.trim()]);
+  if (d.eventAgenda.trim()) eventPairs.push(["tema", d.eventAgenda.trim()]);
 
   const leftSig: WordParagraphBlock[] = [
     makePara(d.leftRole, { align: "center" }),

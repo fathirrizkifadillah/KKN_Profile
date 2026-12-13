@@ -362,12 +362,12 @@ export async function exportSuratKeluarPdf(
 
   const eventPairs: Array<[string, string]> = [];
   if (draft.eventDateText.trim())
-    eventPairs.push(["Hari, tanggal", draft.eventDateText.trim()]);
-  if (draft.eventTime.trim()) eventPairs.push(["Waktu", draft.eventTime.trim()]);
+    eventPairs.push(["hari, tanggal", draft.eventDateText.trim()]);
+  if (draft.eventTime.trim()) eventPairs.push(["waktu", draft.eventTime.trim()]);
   if (draft.eventPlace.trim())
-    eventPairs.push(["Tempat", draft.eventPlace.trim()]);
+    eventPairs.push(["tempat", draft.eventPlace.trim()]);
   if (draft.eventAgenda.trim())
-    eventPairs.push(["Acara", draft.eventAgenda.trim()]);
+    eventPairs.push(["tema", draft.eventAgenda.trim()]);
 
   const filename = `${draft.filenameBase || "Surat_KKN111"}.pdf`;
 
