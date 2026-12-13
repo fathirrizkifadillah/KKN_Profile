@@ -119,13 +119,18 @@ export async function POST(request: Request) {
       );
     }
 
+    const overrideId = String(body.folderIdOverride || "").trim();
+    const isCustomFolder =
+      Boolean(overrideId) && overrideId !== folderCfg.defaultFolderId;
+    const resolvedFolderName = parsed.folderName || folderCfg.label;
+
     return NextResponse.json({
       ok: true,
       fileId: parsed.fileId || "",
       fileName: parsed.fileName || filename,
       webViewLink: parsed.webViewLink || "",
-      folderName: parsed.folderName || folderCfg.label,
-      folderPath: folderCfg.pathLabel,
+      folderName: resolvedFolderName,
+      folderPath: isCustomFolder ? resolvedFolderName : folderCfg.pathLabel,
     });
   } catch (err) {
     return NextResponse.json(

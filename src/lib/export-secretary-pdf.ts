@@ -2,7 +2,7 @@
 
 import type { CellInput, RowInput } from "jspdf-autotable";
 import {
-  type DocxDeliveryMode,
+  type DocxDeliveryInput,
   type DocxDeliveryResult,
   formatIndonesianDateLong,
   formatIndonesianWeekdayAndDate,
@@ -33,7 +33,7 @@ import type { SiteSettings } from "@/types/kkn";
 export async function exportSuratIzinPdf(
   settings: SiteSettings,
   input: SuratIzinInput,
-  mode: DocxDeliveryMode = "download",
+  mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
@@ -131,7 +131,7 @@ export async function exportSuratIzinPdf(
 export async function exportBeritaAcaraPdf(
   settings: SiteSettings,
   input: BeritaAcaraInput,
-  mode: DocxDeliveryMode = "download",
+  mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
@@ -209,7 +209,7 @@ export async function exportBeritaAcaraPdf(
 export async function exportDaftarHadirPdf(
   settings: SiteSettings,
   input: DaftarHadirInput,
-  mode: DocxDeliveryMode = "download",
+  mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
@@ -372,7 +372,7 @@ export async function exportDaftarHadirPdf(
 export async function exportSuratKeluarPdf(
   settings: SiteSettings,
   input: SuratKeluarInput,
-  mode: DocxDeliveryMode = "download",
+  mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);

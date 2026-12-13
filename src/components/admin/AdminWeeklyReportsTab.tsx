@@ -81,6 +81,7 @@ export function AdminWeeklyReportsTab({
         <div className="flex flex-wrap items-center gap-2">
           <DocumentExportBar
             previewTitle={`Laporan Mingguan ${form.weekNumber === 0 ? "Pra-KKN" : `Ke-${form.weekNumber}`}`}
+            defaultFolderKey="mingguan"
             onPreviewPdf={() =>
               exportWeeklyReportPdf(settings, form, "preview")
             }
@@ -90,8 +91,18 @@ export function AdminWeeklyReportsTab({
             onDownloadPdf={() =>
               exportWeeklyReportPdf(settings, form, "download")
             }
-            onDriveDocx={() => exportWeeklyReportDocx(settings, form, "drive")}
-            onDrivePdf={() => exportWeeklyReportPdf(settings, form, "drive")}
+            onDriveDocx={(folderIdOverride) =>
+              exportWeeklyReportDocx(settings, form, {
+                mode: "drive",
+                folderIdOverride,
+              })
+            }
+            onDrivePdf={(folderIdOverride) =>
+              exportWeeklyReportPdf(settings, form, {
+                mode: "drive",
+                folderIdOverride,
+              })
+            }
             onNotify={onNotify}
           />
           <button

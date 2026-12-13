@@ -118,6 +118,7 @@ export function AdminAgendaTab({
         <div className="flex flex-wrap items-center gap-2">
           <DocumentExportBar
             previewTitle="Tabel Kegiatan Kelompok (Non-Formal)"
+            defaultFolderKey="laporan-kegiatan"
             onPreviewPdf={() =>
               exportGroupAgendaPdf(settings, buildPayload(), "preview")
             }
@@ -127,11 +128,17 @@ export function AdminAgendaTab({
             onDownloadPdf={() =>
               exportGroupAgendaPdf(settings, buildPayload(), "download")
             }
-            onDriveDocx={() =>
-              exportGroupAgendaDocx(settings, buildPayload(), "drive")
+            onDriveDocx={(folderIdOverride) =>
+              exportGroupAgendaDocx(settings, buildPayload(), {
+                mode: "drive",
+                folderIdOverride,
+              })
             }
-            onDrivePdf={() =>
-              exportGroupAgendaPdf(settings, buildPayload(), "drive")
+            onDrivePdf={(folderIdOverride) =>
+              exportGroupAgendaPdf(settings, buildPayload(), {
+                mode: "drive",
+                folderIdOverride,
+              })
             }
             onNotify={onNotify}
           />

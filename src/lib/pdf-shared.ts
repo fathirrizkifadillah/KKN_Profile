@@ -3,8 +3,9 @@
 import { jsPDF } from "jspdf";
 import { autoTable, type UserOptions } from "jspdf-autotable";
 import {
-  type DocxDeliveryMode,
+  type DocxDeliveryInput,
   type DocxDeliveryResult,
+  resolveDeliveryOptions,
   uploadBase64ToDrive,
 } from "@/lib/docx-shared";
 import type { DriveFolderKey } from "@/lib/drive-folders";
@@ -580,12 +581,15 @@ export async function deliverPdf(
   doc: jsPDF,
   filename: string,
   options?: {
-    mode?: DocxDeliveryMode;
+    mode?: DocxDeliveryInput;
     folderKey?: DriveFolderKey;
     folderIdOverride?: string;
   }
 ): Promise<DocxDeliveryResult> {
-  const mode = options?.mode ?? "download";
+  const resolved = resolveDeliveryOptions(options?.mode);
+  const mode = resolved.mode;
+  const folderIdOverride =
+    options?.folderIdOverride || resolved.folderIdOverride;
 
   if (mode === "preview") {
     const blob = doc.output("blob");
@@ -607,6 +611,6 @@ export async function deliverPdf(
     mimeType: "application/pdf",
     base64: pdfDocToBase64(doc),
     folderKey: options?.folderKey,
-    folderIdOverride: options?.folderIdOverride,
+    folderIdOverride,
   });
 }

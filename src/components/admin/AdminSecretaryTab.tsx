@@ -13,12 +13,22 @@ import {
   GearSix,
   Trash,
 } from "@phosphor-icons/react";
+import {
+  DriveSaveTargetModal,
+  type DriveSaveTarget,
+} from "@/components/admin/DriveSaveTargetModal";
 import { DriveSetupModal } from "@/components/admin/DriveSetupModal";
 import {
   PdfPreviewModal,
   type PreviewDocumentState,
 } from "@/components/admin/PdfPreviewModal";
-import { toRomanMonth, type DocxDeliveryMode, type DocxDeliveryResult } from "@/lib/docx-shared";
+import {
+  toRomanMonth,
+  type DocxDeliveryInput,
+  type DocxDeliveryMode,
+  type DocxDeliveryResult,
+} from "@/lib/docx-shared";
+import type { DriveFolderKey } from "@/lib/drive-folders";
 import {
   exportBeritaAcaraDocx,
   exportDaftarHadirDocx,
@@ -119,6 +129,11 @@ export function AdminSecretaryTab({
   const [previewModal, setPreviewModal] = useState<{
     preview: PreviewDocumentState;
     execute: (format: "docx" | "pdf", mode: "download" | "drive") => void;
+  } | null>(null);
+  const [driveTargetModal, setDriveTargetModal] = useState<{
+    fileLabel: string;
+    defaultFolderKey: DriveFolderKey;
+    onConfirm: (target: DriveSaveTarget) => void;
   } | null>(null);
   const [lastDriveSave, setLastDriveSave] = useState<{
     filename: string;
@@ -311,7 +326,8 @@ export function AdminSecretaryTab({
         fmt: "docx" | "pdf",
         m: "download" | "drive"
       ) => void;
-    }
+    },
+    pickedTarget?: DriveSaveTarget
   ) {
     setBusyMode(`${format}-${mode}`);
     if (mode === "drive") setLastDriveSave(null);
@@ -341,14 +357,18 @@ export function AdminSecretaryTab({
       );
 
       if (result.mode === "drive") {
+        setDriveTargetModal(null);
+        const targetPath =
+          pickedTarget?.folderPath ||
+          result.folderPath ||
+          result.folderName ||
+          "Google Drive";
         setLastDriveSave({
           filename: result.filename,
           webViewLink: result.webViewLink || "",
-          folderPath: result.folderPath || result.folderName || "Google Drive",
+          folderPath: targetPath,
         });
-        onNotify(
-          `Tersimpan ke Google Drive (${result.folderPath || result.folderName}).`
-        );
+        onNotify(`Tersimpan ke Google Drive (${targetPath}).`);
       } else {
         onNotify(`Dokumen ${result.filename} berhasil diunduh.`);
       }
@@ -356,12 +376,62 @@ export function AdminSecretaryTab({
       const msg =
         err instanceof Error ? err.message : "Gagal memproses dokumen.";
       if (msg.includes("Hubungkan Simpan ke Drive")) {
+        setDriveTargetModal(null);
         setSetupModalOpen(true);
       }
       onNotify(msg, "err");
     } finally {
       setBusyMode(null);
     }
+  }
+
+  function dispatchFormDelivery(params: {
+    format: "docx" | "pdf";
+    mode: DocxDeliveryMode;
+    previewTitle: string;
+    defaultFolderKey: DriveFolderKey;
+    exec: (
+      fmt: "docx" | "pdf",
+      delivery: DocxDeliveryInput
+    ) => Promise<DocxDeliveryResult>;
+    draft: Omit<SecretaryRecord, "id" | "createdAt">;
+    incrementSeq?: boolean;
+  }) {
+    if (params.mode === "drive") {
+      setDriveTargetModal({
+        fileLabel: `${params.previewTitle} (.${params.format})`,
+        defaultFolderKey: params.defaultFolderKey,
+        onConfirm: (target) => {
+          void runDelivery(
+            params.format,
+            "drive",
+            () =>
+              params.exec(params.format, {
+                mode: "drive",
+                folderIdOverride: target.folderId,
+              }),
+            params.draft,
+            Boolean(params.incrementSeq),
+            undefined,
+            target
+          );
+        },
+      });
+      return;
+    }
+
+    void runDelivery(
+      params.format,
+      params.mode,
+      () => params.exec(params.format, params.mode),
+      params.draft,
+      Boolean(params.incrementSeq),
+      {
+        title: params.previewTitle,
+        executeFromModal: (fmt, m) =>
+          dispatchFormDelivery({ ...params, format: fmt, mode: m }),
+      }
+    );
   }
 
   async function handleTogglePublicBa(rec: SecretaryRecord) {
@@ -672,14 +742,17 @@ export function AdminSecretaryTab({
                 targetSummary: izinReason.trim(),
                 picName: selectedIzinMember?.name,
               };
-              const exec = (fmt: "docx" | "pdf", m: DocxDeliveryMode) =>
+              const exec = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) =>
                 fmt === "pdf"
-                  ? exportSuratIzinPdf(settings, payload, m)
-                  : exportSuratIzinDocx(settings, payload, m);
-              void runDelivery(format, mode, () => exec(format, mode), draft, false, {
-                title: pTitle,
-                executeFromModal: (fmt, m) =>
-                  void runDelivery(fmt, m, () => exec(fmt, m), draft, false),
+                  ? exportSuratIzinPdf(settings, payload, delivery)
+                  : exportSuratIzinDocx(settings, payload, delivery);
+              dispatchFormDelivery({
+                format,
+                mode,
+                previewTitle: pTitle,
+                defaultFolderKey: "surat-izin",
+                exec,
+                draft,
               });
             }
           )}
@@ -900,14 +973,17 @@ export function AdminSecretaryTab({
                 picName: selectedBaPic?.name,
                 publicSummary: baPublishPublic,
               };
-              const exec = (fmt: "docx" | "pdf", m: DocxDeliveryMode) =>
+              const exec = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) =>
                 fmt === "pdf"
-                  ? exportBeritaAcaraPdf(settings, payload, m)
-                  : exportBeritaAcaraDocx(settings, payload, m);
-              void runDelivery(format, mode, () => exec(format, mode), draft, false, {
-                title: pTitle,
-                executeFromModal: (fmt, m) =>
-                  void runDelivery(fmt, m, () => exec(fmt, m), draft, false),
+                  ? exportBeritaAcaraPdf(settings, payload, delivery)
+                  : exportBeritaAcaraDocx(settings, payload, delivery);
+              dispatchFormDelivery({
+                format,
+                mode,
+                previewTitle: pTitle,
+                defaultFolderKey: "berita-acara",
+                exec,
+                draft,
               });
             }
           )}
@@ -1096,14 +1172,17 @@ export function AdminSecretaryTab({
                 location: dhLocation,
                 picName: selectedDhPic?.name,
               };
-              const exec = (fmt: "docx" | "pdf", m: DocxDeliveryMode) =>
+              const exec = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) =>
                 fmt === "pdf"
-                  ? exportDaftarHadirPdf(settings, payload, m)
-                  : exportDaftarHadirDocx(settings, payload, m);
-              void runDelivery(format, mode, () => exec(format, mode), draft, false, {
-                title: pTitle,
-                executeFromModal: (fmt, m) =>
-                  void runDelivery(fmt, m, () => exec(fmt, m), draft, false),
+                  ? exportDaftarHadirPdf(settings, payload, delivery)
+                  : exportDaftarHadirDocx(settings, payload, delivery);
+              dispatchFormDelivery({
+                format,
+                mode,
+                previewTitle: pTitle,
+                defaultFolderKey: "daftar-hadir",
+                exec,
+                draft,
               });
             }
           )}
@@ -1372,22 +1451,19 @@ export function AdminSecretaryTab({
                 picName: skSecretaryName,
               };
               const autoInc = !skCustomRef.trim();
-              const exec = (fmt: "docx" | "pdf", m: DocxDeliveryMode) =>
+              const exec = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) =>
                 fmt === "pdf"
-                  ? exportSuratKeluarPdf(settings, payload, m)
-                  : exportSuratKeluarDocx(settings, payload, m);
-              void runDelivery(
+                  ? exportSuratKeluarPdf(settings, payload, delivery)
+                  : exportSuratKeluarDocx(settings, payload, delivery);
+              dispatchFormDelivery({
                 format,
                 mode,
-                () => exec(format, mode),
+                previewTitle: pTitle,
+                defaultFolderKey: "surat-keluar",
+                exec,
                 draft,
-                autoInc,
-                {
-                  title: pTitle,
-                  executeFromModal: (fmt, m) =>
-                    void runDelivery(fmt, m, () => exec(fmt, m), draft, autoInc),
-                }
-              );
+                incrementSeq: autoInc,
+              });
             }
           )}
         </div>
@@ -1512,6 +1588,15 @@ export function AdminSecretaryTab({
           previewModal ? () => previewModal.execute("pdf", "drive") : undefined
         }
         busyAction={busyMode}
+      />
+
+      <DriveSaveTargetModal
+        open={driveTargetModal !== null}
+        fileLabel={driveTargetModal?.fileLabel ?? ""}
+        defaultFolderKey={driveTargetModal?.defaultFolderKey ?? "surat-izin"}
+        onClose={() => !busyMode && setDriveTargetModal(null)}
+        onConfirm={(target) => driveTargetModal?.onConfirm(target)}
+        busy={busyMode === "docx-drive" || busyMode === "pdf-drive"}
       />
 
       <DriveSetupModal

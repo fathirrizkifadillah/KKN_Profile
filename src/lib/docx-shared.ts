@@ -352,6 +352,25 @@ export function buildDxaMetaTable(
 
 export type DocxDeliveryMode = "download" | "drive" | "preview";
 export type ExportDeliveryMode = DocxDeliveryMode;
+export type DocxDeliveryInput =
+  | DocxDeliveryMode
+  | {
+      mode?: DocxDeliveryMode;
+      folderIdOverride?: string;
+    };
+
+export function resolveDeliveryOptions(input?: DocxDeliveryInput): {
+  mode: DocxDeliveryMode;
+  folderIdOverride?: string;
+} {
+  if (!input || typeof input === "string") {
+    return { mode: input ?? "download" };
+  }
+  return {
+    mode: input.mode ?? "download",
+    folderIdOverride: input.folderIdOverride,
+  };
+}
 
 export interface DocxDeliveryResult {
   ok: true;
@@ -424,17 +443,25 @@ export async function deliverDocx(
   doc: Document,
   filename: string,
   options?: {
-    mode?: DocxDeliveryMode;
+    mode?: DocxDeliveryInput;
     folderKey?: DriveFolderKey;
     folderIdOverride?: string;
   }
 ): Promise<DocxDeliveryResult> {
-  const mode = options?.mode ?? "download";
+  const resolved = resolveDeliveryOptions(options?.mode);
+  const mode = resolved.mode;
+  const folderIdOverride =
+    options?.folderIdOverride || resolved.folderIdOverride;
 
   if (mode === "download") {
     const blob = await Packer.toBlob(doc);
     triggerBlobDownload(blob, filename);
     return { ok: true, mode: "download", filename };
+  }
+
+  if (mode === "preview") {
+    const blob = await Packer.toBlob(doc);
+    return { ok: true, mode: "preview", filename, previewBlob: blob };
   }
 
   const base64 = await Packer.toBase64String(doc);
@@ -444,7 +471,7 @@ export async function deliverDocx(
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     base64,
     folderKey: options?.folderKey,
-    folderIdOverride: options?.folderIdOverride,
+    folderIdOverride,
   });
 }
 

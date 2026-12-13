@@ -7,7 +7,7 @@ import {
   resolveDailyAgenda,
 } from "@/lib/daily-agenda";
 import {
-  type DocxDeliveryMode,
+  type DocxDeliveryInput,
   type DocxDeliveryResult,
   splitParagraphLines,
 } from "@/lib/docx-shared";
@@ -79,7 +79,7 @@ async function buildDailyLogbookPdf(
   entries: JournalEntry[],
   filename: string,
   singleDayMode: boolean,
-  mode: DocxDeliveryMode,
+  mode: DocxDeliveryInput,
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
@@ -251,7 +251,7 @@ export async function exportSingleDailyLogbookPdf(
   settings: SiteSettings,
   entry: JournalEntry,
   dayNumber: number,
-  mode: DocxDeliveryMode = "download",
+  mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   return buildDailyLogbookPdf(
@@ -267,7 +267,7 @@ export async function exportSingleDailyLogbookPdf(
 export async function exportDailyLogbookPdf(
   settings: SiteSettings,
   journals: JournalEntry[],
-  mode: DocxDeliveryMode = "download",
+  mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const sorted = [...journals].sort((a, b) => a.date.localeCompare(b.date));
@@ -284,7 +284,7 @@ export async function exportDailyLogbookPdf(
 export async function exportWeeklyReportPdf(
   settings: SiteSettings,
   report: WeeklyReport,
-  mode: DocxDeliveryMode = "download",
+  mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
@@ -458,7 +458,7 @@ function drawLandscapeSignatureFooter(
 export async function exportProgramMatrixPdf(
   settings: SiteSettings,
   items: ProgramKerja[],
-  mode: DocxDeliveryMode = "download",
+  mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
@@ -621,7 +621,7 @@ export async function exportProgramMatrixPdf(
 export async function exportProgramPlanPdf(
   settings: SiteSettings,
   items: ProgramKerja[],
-  mode: DocxDeliveryMode = "download",
+  mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
@@ -750,7 +750,7 @@ export async function exportProgramPlanPdf(
 export async function exportGroupAgendaPdf(
   settings: SiteSettings,
   dailyAgenda?: DailyAgendaEntry[],
-  mode: DocxDeliveryMode = "download",
+  mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);

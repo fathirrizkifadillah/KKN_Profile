@@ -8,12 +8,17 @@ import {
   FileDoc,
   FilePdf,
 } from "@phosphor-icons/react";
+import {
+  DriveSaveTargetModal,
+  type DriveSaveTarget,
+} from "@/components/admin/DriveSaveTargetModal";
 import { DriveSetupModal } from "@/components/admin/DriveSetupModal";
 import {
   PdfPreviewModal,
   type PreviewDocumentState,
 } from "@/components/admin/PdfPreviewModal";
 import type { DocxDeliveryResult } from "@/lib/docx-shared";
+import type { DriveFolderKey } from "@/lib/drive-folders";
 
 type ExportBusyAction =
   | "preview-pdf"
@@ -25,24 +30,28 @@ type ExportBusyAction =
 
 export function DocxDriveButton({
   label = "Simpan ke Drive",
+  defaultFolderKey = "laporan-kegiatan",
   onExportDrive,
   onNotify,
 }: {
   label?: string;
-  onExportDrive: () => Promise<DocxDeliveryResult>;
+  defaultFolderKey?: DriveFolderKey;
+  onExportDrive: (folderIdOverride?: string) => Promise<DocxDeliveryResult>;
   onNotify: (msg: string, tone?: "ok" | "err") => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [savedUrl, setSavedUrl] = useState("");
 
-  async function handleClick() {
+  async function handleConfirmTarget(target: DriveSaveTarget) {
     setBusy(true);
     try {
-      const res = await onExportDrive();
+      const res = await onExportDrive(target.folderId);
+      setPickerOpen(false);
       if (res.webViewLink) setSavedUrl(res.webViewLink);
       onNotify(
-        `Tersimpan ke Google Drive (${res.folderPath || res.folderName || "Drive KKN"}).`
+        `Tersimpan ke Google Drive (${target.folderPath || res.folderPath || res.folderName || "Drive KKN"}).`
       );
     } catch (err) {
       const msg =
@@ -50,6 +59,7 @@ export function DocxDriveButton({
           ? err.message
           : "Gagal menyimpan dokumen ke Google Drive.";
       if (msg.includes("Hubungkan Simpan ke Drive")) {
+        setPickerOpen(false);
         setSetupOpen(true);
       }
       onNotify(msg, "err");
@@ -64,7 +74,7 @@ export function DocxDriveButton({
         <button
           type="button"
           disabled={busy}
-          onClick={handleClick}
+          onClick={() => setPickerOpen(true)}
           className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-sage/35 bg-sage-tint/55 px-3 text-xs font-semibold text-sage-deep transition-colors hover:bg-sage-tint disabled:opacity-60"
         >
           <CloudArrowUp size={16} weight="bold" />
@@ -85,6 +95,15 @@ export function DocxDriveButton({
         ) : null}
       </div>
 
+      <DriveSaveTargetModal
+        open={pickerOpen}
+        fileLabel={label}
+        defaultFolderKey={defaultFolderKey}
+        onClose={() => !busy && setPickerOpen(false)}
+        onConfirm={(t) => void handleConfirmTarget(t)}
+        busy={busy}
+      />
+
       <DriveSetupModal open={setupOpen} onClose={() => setSetupOpen(false)} />
     </>
   );
@@ -93,6 +112,7 @@ export function DocxDriveButton({
 export function DocumentExportBar({
   prefix,
   previewTitle,
+  defaultFolderKey = "laporan-kegiatan",
   onPreviewPdf,
   onDownloadDocx,
   onDownloadPdf,
@@ -102,21 +122,26 @@ export function DocumentExportBar({
 }: {
   prefix?: string;
   previewTitle?: string;
+  defaultFolderKey?: DriveFolderKey;
   onPreviewPdf?: () => Promise<DocxDeliveryResult>;
   onDownloadDocx: () => Promise<DocxDeliveryResult | void>;
   onDownloadPdf: () => Promise<DocxDeliveryResult | void>;
-  onDriveDocx: () => Promise<DocxDeliveryResult>;
-  onDrivePdf: () => Promise<DocxDeliveryResult>;
+  onDriveDocx: (folderIdOverride?: string) => Promise<DocxDeliveryResult>;
+  onDrivePdf: (folderIdOverride?: string) => Promise<DocxDeliveryResult>;
   onNotify: (msg: string, tone?: "ok" | "err") => void;
 }) {
   const [busy, setBusy] = useState<ExportBusyAction>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [savedUrl, setSavedUrl] = useState("");
   const [preview, setPreview] = useState<PreviewDocumentState | null>(null);
+  const [pendingDriveFormat, setPendingDriveFormat] = useState<
+    "docx" | "pdf" | null
+  >(null);
 
   async function runAction(
     action: Exclude<ExportBusyAction, null>,
-    executor: () => Promise<DocxDeliveryResult | void>
+    executor: () => Promise<DocxDeliveryResult | void>,
+    pickedTarget?: DriveSaveTarget
   ) {
     setBusy(action);
     try {
@@ -125,7 +150,8 @@ export function DocumentExportBar({
         const previewRes = res as DocxDeliveryResult | undefined;
         if (previewRes?.previewBlob) {
           setPreview({
-            title: previewTitle || (prefix ? `Preview ${prefix}` : "Preview Dokumen"),
+            title:
+              previewTitle || (prefix ? `Preview ${prefix}` : "Preview Dokumen"),
             filename: previewRes.filename,
             blob: previewRes.previewBlob,
           });
@@ -134,13 +160,15 @@ export function DocumentExportBar({
       }
 
       if (action === "drive-docx" || action === "drive-pdf") {
+        setPendingDriveFormat(null);
         const driveRes = res as DocxDeliveryResult | undefined;
         if (driveRes?.webViewLink) setSavedUrl(driveRes.webViewLink);
         onNotify(
-          `Tersimpan ke Google Drive (${driveRes?.folderPath || driveRes?.folderName || "Drive KKN"}).`
+          `Tersimpan ke Google Drive (${pickedTarget?.folderPath || driveRes?.folderPath || driveRes?.folderName || "Drive KKN"}).`
         );
       } else {
-        const formatLabel = action === "download-pdf" ? "PDF (.pdf)" : "Word (.docx)";
+        const formatLabel =
+          action === "download-pdf" ? "PDF (.pdf)" : "Word (.docx)";
         const fileLabel =
           (res as DocxDeliveryResult | undefined)?.filename || formatLabel;
         onNotify(`Dokumen ${fileLabel} berhasil diunduh.`);
@@ -151,6 +179,7 @@ export function DocumentExportBar({
           ? err.message
           : "Gagal mengekspor atau menyimpan dokumen.";
       if (msg.includes("Hubungkan Simpan ke Drive")) {
+        setPendingDriveFormat(null);
         setSetupOpen(true);
       }
       onNotify(msg, "err");
@@ -206,8 +235,8 @@ export function DocumentExportBar({
         <button
           type="button"
           disabled={busy !== null}
-          onClick={() => void runAction("drive-docx", onDriveDocx)}
-          title={`Simpan ${prefix ? `${prefix} ` : ""}Word (.docx) ke Google Drive`}
+          onClick={() => setPendingDriveFormat("docx")}
+          title={`Pilih folder & simpan ${prefix ? `${prefix} ` : ""}Word (.docx) ke Google Drive`}
           className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-sage/35 bg-sage-tint/55 px-2.5 text-xs font-semibold text-sage-deep transition-colors hover:bg-sage-tint disabled:opacity-60"
         >
           <CloudArrowUp size={15} weight="bold" />
@@ -217,8 +246,8 @@ export function DocumentExportBar({
         <button
           type="button"
           disabled={busy !== null}
-          onClick={() => void runAction("drive-pdf", onDrivePdf)}
-          title={`Simpan ${prefix ? `${prefix} ` : ""}PDF (.pdf) ke Google Drive`}
+          onClick={() => setPendingDriveFormat("pdf")}
+          title={`Pilih folder & simpan ${prefix ? `${prefix} ` : ""}PDF (.pdf) ke Google Drive`}
           className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-maroon px-2.5 text-xs font-semibold text-paper transition-colors hover:bg-maroon-soft disabled:opacity-60"
         >
           <CloudArrowUp size={15} weight="bold" />
@@ -244,9 +273,32 @@ export function DocumentExportBar({
         onClose={() => setPreview(null)}
         onDownloadDocx={() => void runAction("download-docx", onDownloadDocx)}
         onDownloadPdf={() => void runAction("download-pdf", onDownloadPdf)}
-        onDriveDocx={() => void runAction("drive-docx", onDriveDocx)}
-        onDrivePdf={() => void runAction("drive-pdf", onDrivePdf)}
+        onDriveDocx={() => setPendingDriveFormat("docx")}
+        onDrivePdf={() => setPendingDriveFormat("pdf")}
         busyAction={busy}
+      />
+
+      <DriveSaveTargetModal
+        open={pendingDriveFormat !== null}
+        fileLabel={`${previewTitle || prefix || "Dokumen"} (.${pendingDriveFormat ?? "pdf"})`}
+        defaultFolderKey={defaultFolderKey}
+        onClose={() => busy === null && setPendingDriveFormat(null)}
+        onConfirm={(target) => {
+          if (pendingDriveFormat === "docx") {
+            void runAction(
+              "drive-docx",
+              () => onDriveDocx(target.folderId),
+              target
+            );
+          } else {
+            void runAction(
+              "drive-pdf",
+              () => onDrivePdf(target.folderId),
+              target
+            );
+          }
+        }}
+        busy={busy === "drive-docx" || busy === "drive-pdf"}
       />
 
       <DriveSetupModal open={setupOpen} onClose={() => setSetupOpen(false)} />

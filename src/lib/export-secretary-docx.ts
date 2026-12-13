@@ -17,7 +17,7 @@ import {
   buildDxaMetaTable,
   buildFormalKopSuratTable,
   deliverDocx,
-  type DocxDeliveryMode,
+  type DocxDeliveryInput,
   type DocxDeliveryResult,
   formatIndonesianDateLong,
   formatIndonesianWeekdayAndDate,
@@ -43,7 +43,7 @@ export interface SuratIzinInput {
 export async function exportSuratIzinDocx(
   settings: SiteSettings,
   input: SuratIzinInput,
-  mode: DocxDeliveryMode = "download"
+  mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
 
@@ -209,7 +209,7 @@ export interface BeritaAcaraInput {
 export async function exportBeritaAcaraDocx(
   settings: SiteSettings,
   input: BeritaAcaraInput,
-  mode: DocxDeliveryMode = "download"
+  mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
   const dateInfo = formatIndonesianWeekdayAndDate(input.date);
@@ -396,7 +396,7 @@ export interface DaftarHadirInput {
 export async function exportDaftarHadirDocx(
   settings: SiteSettings,
   input: DaftarHadirInput,
-  mode: DocxDeliveryMode = "download"
+  mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
   const dateInfo = formatIndonesianWeekdayAndDate(input.date);
@@ -722,7 +722,7 @@ export interface SuratKeluarInput {
 export async function exportSuratKeluarDocx(
   settings: SiteSettings,
   input: SuratKeluarInput,
-  mode: DocxDeliveryMode = "download"
+  mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
   const letterDateLabel = formatIndonesianDateLong(input.letterDate);

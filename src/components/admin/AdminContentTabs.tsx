@@ -10,6 +10,10 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { DocumentExportBar } from "@/components/admin/DocxDriveButton";
+import {
+  DriveSaveTargetModal,
+  type DriveSaveTarget,
+} from "@/components/admin/DriveSaveTargetModal";
 import { DriveSetupModal } from "@/components/admin/DriveSetupModal";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
 import { JournalPhotosField } from "@/components/admin/JournalPhotosField";
@@ -198,6 +202,7 @@ export function AdminProkerTab({
           <DocumentExportBar
             prefix="Matriks"
             previewTitle="Matriks Program Kerja KKN 111"
+            defaultFolderKey="laporan-kegiatan"
             onPreviewPdf={() =>
               exportProgramMatrixPdf(settings, items, "preview")
             }
@@ -207,15 +212,24 @@ export function AdminProkerTab({
             onDownloadPdf={() =>
               exportProgramMatrixPdf(settings, items, "download")
             }
-            onDriveDocx={() =>
-              exportProgramMatrixDocx(settings, items, "drive")
+            onDriveDocx={(folderIdOverride) =>
+              exportProgramMatrixDocx(settings, items, {
+                mode: "drive",
+                folderIdOverride,
+              })
             }
-            onDrivePdf={() => exportProgramMatrixPdf(settings, items, "drive")}
+            onDrivePdf={(folderIdOverride) =>
+              exportProgramMatrixPdf(settings, items, {
+                mode: "drive",
+                folderIdOverride,
+              })
+            }
             onNotify={onNotify}
           />
           <DocumentExportBar
             prefix="Rencana"
             previewTitle="Rencana Program Kerja KKN 111"
+            defaultFolderKey="laporan-kegiatan"
             onPreviewPdf={() =>
               exportProgramPlanPdf(settings, items, "preview")
             }
@@ -225,8 +239,18 @@ export function AdminProkerTab({
             onDownloadPdf={() =>
               exportProgramPlanPdf(settings, items, "download")
             }
-            onDriveDocx={() => exportProgramPlanDocx(settings, items, "drive")}
-            onDrivePdf={() => exportProgramPlanPdf(settings, items, "drive")}
+            onDriveDocx={(folderIdOverride) =>
+              exportProgramPlanDocx(settings, items, {
+                mode: "drive",
+                folderIdOverride,
+              })
+            }
+            onDrivePdf={(folderIdOverride) =>
+              exportProgramPlanPdf(settings, items, {
+                mode: "drive",
+                folderIdOverride,
+              })
+            }
             onNotify={onNotify}
           />
           <button
@@ -760,6 +784,11 @@ export function AdminJournalsTab({
   } | null>(null);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rowSetupOpen, setRowSetupOpen] = useState(false);
+  const [rowDrivePending, setRowDrivePending] = useState<{
+    entry: JournalEntry;
+    dayNum: number;
+    format: "docx" | "pdf";
+  } | null>(null);
 
   const sortedChronological = useMemo(
     () => [...items].sort((a, b) => a.date.localeCompare(b.date)),
@@ -788,14 +817,19 @@ export function AdminJournalsTab({
     entry: JournalEntry,
     dayNum: number,
     format: "docx" | "pdf",
-    mode: "preview" | "download" | "drive"
+    mode: "preview" | "download" | "drive",
+    pickedTarget?: DriveSaveTarget
   ) {
     setRowBusy(`${entry.id}-${format}-${mode}`);
     try {
+      const delivery =
+        mode === "drive" && pickedTarget?.folderId
+          ? { mode: "drive" as const, folderIdOverride: pickedTarget.folderId }
+          : mode;
       const res: DocxDeliveryResult =
         format === "pdf"
-          ? await exportSingleDailyLogbookPdf(settings, entry, dayNum, mode)
-          : await exportSingleDailyLogbookDocx(settings, entry, dayNum, mode);
+          ? await exportSingleDailyLogbookPdf(settings, entry, dayNum, delivery)
+          : await exportSingleDailyLogbookDocx(settings, entry, dayNum, delivery);
 
       if (mode === "preview" && res.previewBlob) {
         setRowPreview({
@@ -808,8 +842,9 @@ export function AdminJournalsTab({
           },
         });
       } else if (mode === "drive") {
+        setRowDrivePending(null);
         onNotify(
-          `HARI KE-${dayNum} tersimpan ke Google Drive (${res.folderPath || res.folderName || "HARIAN"}).`
+          `HARI KE-${dayNum} tersimpan ke Google Drive (${pickedTarget?.folderPath || res.folderPath || res.folderName || "HARIAN"}).`
         );
       } else if (mode === "download") {
         onNotify(`Dokumen ${res.filename} berhasil diunduh.`);
@@ -818,6 +853,7 @@ export function AdminJournalsTab({
       const msg =
         err instanceof Error ? err.message : "Gagal memproses dokumen harian.";
       if (msg.includes("Hubungkan Simpan ke Drive")) {
+        setRowDrivePending(null);
         setRowSetupOpen(true);
       }
       onNotify(msg, "err");
@@ -908,6 +944,7 @@ export function AdminJournalsTab({
                 ? `Kegiatan Harian — HARI KE-${selectedDayNum} (${selectedSingleEntry.date})`
                 : "Rekap Kegiatan Harian Kelompok"
             }
+            defaultFolderKey="harian"
             onPreviewPdf={() =>
               selectedSingleEntry
                 ? exportSingleDailyLogbookPdf(
@@ -938,25 +975,31 @@ export function AdminJournalsTab({
                   )
                 : exportDailyLogbookPdf(settings, items, "download")
             }
-            onDriveDocx={() =>
+            onDriveDocx={(folderIdOverride) =>
               selectedSingleEntry
                 ? exportSingleDailyLogbookDocx(
                     settings,
                     selectedSingleEntry,
                     selectedDayNum,
-                    "drive"
+                    { mode: "drive", folderIdOverride }
                   )
-                : exportDailyLogbookDocx(settings, items, "drive")
+                : exportDailyLogbookDocx(settings, items, {
+                    mode: "drive",
+                    folderIdOverride,
+                  })
             }
-            onDrivePdf={() =>
+            onDrivePdf={(folderIdOverride) =>
               selectedSingleEntry
                 ? exportSingleDailyLogbookPdf(
                     settings,
                     selectedSingleEntry,
                     selectedDayNum,
-                    "drive"
+                    { mode: "drive", folderIdOverride }
                   )
-                : exportDailyLogbookPdf(settings, items, "drive")
+                : exportDailyLogbookPdf(settings, items, {
+                    mode: "drive",
+                    folderIdOverride,
+                  })
             }
             onNotify={onNotify}
           />
@@ -1235,26 +1278,46 @@ export function AdminJournalsTab({
         onDriveDocx={
           rowPreview
             ? () =>
-                void handleRowSingleExport(
-                  rowPreview.entry,
-                  rowPreview.dayNum,
-                  "docx",
-                  "drive"
-                )
+                setRowDrivePending({
+                  entry: rowPreview.entry,
+                  dayNum: rowPreview.dayNum,
+                  format: "docx",
+                })
             : undefined
         }
         onDrivePdf={
           rowPreview
             ? () =>
-                void handleRowSingleExport(
-                  rowPreview.entry,
-                  rowPreview.dayNum,
-                  "pdf",
-                  "drive"
-                )
+                setRowDrivePending({
+                  entry: rowPreview.entry,
+                  dayNum: rowPreview.dayNum,
+                  format: "pdf",
+                })
             : undefined
         }
         busyAction={rowBusy}
+      />
+
+      <DriveSaveTargetModal
+        open={rowDrivePending !== null}
+        fileLabel={
+          rowDrivePending
+            ? `HARI KE-${rowDrivePending.dayNum}.${rowDrivePending.format}`
+            : ""
+        }
+        defaultFolderKey="harian"
+        onClose={() => !rowBusy && setRowDrivePending(null)}
+        onConfirm={(target) => {
+          if (!rowDrivePending) return;
+          void handleRowSingleExport(
+            rowDrivePending.entry,
+            rowDrivePending.dayNum,
+            rowDrivePending.format,
+            "drive",
+            target
+          );
+        }}
+        busy={Boolean(rowBusy && rowBusy.endsWith("-drive"))}
       />
 
       <DriveSetupModal

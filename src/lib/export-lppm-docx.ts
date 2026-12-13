@@ -24,7 +24,7 @@ import {
   buildFormalKopSuratTable,
   deliverDocx,
   DOCX_FONT,
-  type DocxDeliveryMode,
+  type DocxDeliveryInput,
   type DocxDeliveryResult,
   INVISIBLE_TABLE_BORDERS,
   LANDSCAPE_USABLE_DXA,
@@ -287,7 +287,7 @@ export async function exportSingleDailyLogbookDocx(
   settings: SiteSettings,
   entry: JournalEntry,
   dayNumber: number,
-  mode: DocxDeliveryMode = "download"
+  mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const doc = await buildDailyLogbookDocument(settings, [entry], true);
   return deliverDocx(doc, `HARI KE-${dayNumber}.docx`, {
@@ -299,7 +299,7 @@ export async function exportSingleDailyLogbookDocx(
 export async function exportDailyLogbookDocx(
   settings: SiteSettings,
   journals: JournalEntry[],
-  mode: DocxDeliveryMode = "download"
+  mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const sorted = [...journals].sort((a, b) => a.date.localeCompare(b.date));
   const doc = await buildDailyLogbookDocument(settings, sorted, false);
@@ -319,7 +319,7 @@ export async function downloadDailyLogbookDocx(
 export async function exportWeeklyReportDocx(
   settings: SiteSettings,
   report: WeeklyReport,
-  mode: DocxDeliveryMode = "download"
+  mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
 
@@ -584,7 +584,7 @@ function buildMatrixSignatureTable(
 export async function exportProgramMatrixDocx(
   settings: SiteSettings,
   items: ProgramKerja[],
-  mode: DocxDeliveryMode = "download"
+  mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
 
@@ -877,7 +877,7 @@ export async function downloadProgramMatrixDocx(
 export async function exportProgramPlanDocx(
   settings: SiteSettings,
   items: ProgramKerja[],
-  mode: DocxDeliveryMode = "download"
+  mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
 
@@ -1087,7 +1087,7 @@ export async function downloadProgramPlanDocx(
 export async function exportGroupAgendaDocx(
   settings: SiteSettings,
   dailyAgenda?: DailyAgendaEntry[],
-  mode: DocxDeliveryMode = "download"
+  mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
   const calendar = buildKknCalendar(settings.startDate, settings.endDate);
