@@ -209,6 +209,12 @@ export function AdminSecretaryTab({
   const [skClosingBody, setSkClosingBody] = useState(
     "Demikian surat undangan ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih."
   );
+  const [skPicMemberId, setSkPicMemberId] = useState(
+    activeMembers[0]?.id ?? ""
+  );
+  const selectedSkPic =
+    activeMembers.find((m) => m.id === skPicMemberId) ?? activeMembers[0];
+
   const [skSecretaryName, setSkSecretaryName] = useState(
     defaultSecretaryMember?.name || "Fathir Rizki Fadillah"
   );
@@ -1383,9 +1389,26 @@ export function AdminSecretaryTab({
               className="md:col-span-2"
             />
 
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="block text-xs font-semibold text-ink">
+                Penanggung Jawab Kegiatan (Kiri)
+              </label>
+              <select
+                value={selectedSkPic?.id ?? ""}
+                onChange={(e) => setSkPicMemberId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
+              >
+                {activeMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} (NPM. {m.npm})
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Nama Sekretaris (Penanda Tangan)
+                Nama Sekretaris (Kanan)
               </label>
               <input
                 type="text"
@@ -1406,6 +1429,12 @@ export function AdminSecretaryTab({
                 className="font-mono-num h-10 w-full rounded-xl border border-line px-3 text-sm"
               />
             </div>
+
+            <p className="text-xs text-ink-muted md:col-span-2">
+              Bagian bawah tengah otomatis tercantum{" "}
+              <strong className="text-ink">Mengetahui, Ketua Kelompok</strong> (
+              {settings.kordesName} · NPM. {settings.kordesNpm}).
+            </p>
           </div>
 
           {renderDeliveryButtons(
@@ -1424,6 +1453,8 @@ export function AdminSecretaryTab({
                 eventPlace: skEventPlace,
                 eventAgenda: skEventAgenda,
                 closingBody: skClosingBody,
+                picName: selectedSkPic?.name ?? "",
+                picNpm: selectedSkPic?.npm ?? "",
                 secretaryName: skSecretaryName,
                 secretaryNpm: skSecretaryNpm,
               };
@@ -1433,7 +1464,7 @@ export function AdminSecretaryTab({
                 refNumber: computedRefNumber,
                 date: skLetterDate,
                 targetSummary: `Kepada ${skRecipient}`,
-                picName: skSecretaryName,
+                picName: selectedSkPic?.name || skSecretaryName,
               };
               const autoInc = !skCustomRef.trim();
               const exec = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) =>

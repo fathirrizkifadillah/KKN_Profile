@@ -89,30 +89,30 @@ export async function exportSuratIzinPdf(
 
   y = drawParagraphPdf(ctx, bodyStatement, y, {
     align: "justify",
-    afterGap: 18,
+    afterGap: 14,
   });
 
-  // Symmetrical right column for Ketua Kelompok + bottom center for Dosen Pembimbing (keeps 1 page)
-  y = ensurePdfSpace(ctx, y, 200);
-  const rightCenterX = ctx.marginX + ctx.contentWidth * 0.74;
+  // Right-aligned date, centered Ketua Kelompok, generous breathing room before Dosen Pembimbing (keeps 1 page)
+  y = ensurePdfSpace(ctx, y, 212);
+  const rightX = ctx.marginX + ctx.contentWidth;
   const centerX = ctx.pageWidth / 2;
 
   ctx.doc.setFont(PDF_FONT, "normal");
-  ctx.doc.text(`Tasikmalaya, ${letterDateLabel}`, rightCenterX, y, {
-    align: "center",
+  ctx.doc.text(`Tasikmalaya, ${letterDateLabel}`, rightX, y, {
+    align: "right",
   });
-  y += 16;
-  ctx.doc.text("Ketua Kelompok,", rightCenterX, y, { align: "center" });
+  y += 18;
+  ctx.doc.text("Ketua Kelompok,", centerX, y, { align: "center" });
   y += 46;
   ctx.doc.setFont(PDF_FONT, "bold");
-  ctx.doc.text(settings.kordesName, rightCenterX, y, { align: "center" });
+  ctx.doc.text(settings.kordesName, centerX, y, { align: "center" });
   y += 15;
   ctx.doc.setFont(PDF_FONT, "normal");
-  ctx.doc.text(`NPM. ${settings.kordesNpm}`, rightCenterX, y, {
+  ctx.doc.text(`NPM. ${settings.kordesNpm}`, centerX, y, {
     align: "center",
   });
 
-  y += 26;
+  y += 42;
   ctx.doc.text("Disetujui oleh :", centerX, y, { align: "center" });
   y += 15;
   ctx.doc.text("Dosen Pembimbing,", centerX, y, { align: "center" });
@@ -458,16 +458,20 @@ export async function exportSuratKeluarPdf(
     y = drawParagraphPdf(ctx, para.text, y, {
       align: "justify",
       firstLineIndentPt: para.indentLevel * 27,
-      afterGap: i === closingLines.length - 1 ? 14 : 6,
+      afterGap: i === closingLines.length - 1 ? 12 : 6,
     });
   }
 
-  drawTwoColumnSignaturePdf(
+  const resolvedPicName = (input.picName || "").trim() || settings.kordesName;
+  const resolvedPicNpm = (input.picNpm || "").trim() || settings.kordesNpm;
+
+  y = ensurePdfSpace(ctx, y, 195);
+  y = drawTwoColumnSignaturePdf(
     ctx,
     {
-      roleLines: ["Koordinator Desa"],
-      name: settings.kordesName,
-      idLine: `NPM. ${settings.kordesNpm}`,
+      roleLines: ["Penanggung Jawab"],
+      name: resolvedPicName,
+      idLine: `NPM. ${resolvedPicNpm}`,
     },
     {
       roleLines: ["Sekretaris"],
@@ -475,8 +479,22 @@ export async function exportSuratKeluarPdf(
       idLine: `NPM. ${input.secretaryNpm}`,
     },
     y,
-    { centerMengetahui: true, align: "center", gapPt: 48 }
+    { align: "center", gapPt: 42 }
   );
+
+  y += 14;
+  y = ensurePdfSpace(ctx, y, 100);
+  const centerX = ctx.pageWidth / 2;
+  ctx.doc.setFont(PDF_FONT, "normal");
+  ctx.doc.text("Mengetahui,", centerX, y, { align: "center" });
+  y += 15;
+  ctx.doc.text("Ketua Kelompok,", centerX, y, { align: "center" });
+  y += 42;
+  ctx.doc.setFont(PDF_FONT, "bold");
+  ctx.doc.text(settings.kordesName, centerX, y, { align: "center" });
+  y += 15;
+  ctx.doc.setFont(PDF_FONT, "normal");
+  ctx.doc.text(`NPM. ${settings.kordesNpm}`, centerX, y, { align: "center" });
 
   return deliverPdf(ctx.doc, filename, { mode, folderKey: "surat-keluar" });
 }

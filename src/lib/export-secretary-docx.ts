@@ -117,65 +117,47 @@ export async function exportSuratIzinDocx(
           ),
           new Paragraph({
             alignment: AlignmentType.BOTH,
-            spacing: { before: 180, after: 360, line: 276 },
+            spacing: { before: 180, after: 300, line: 276 },
             children: tRunsFromInline(bodyStatement),
           }),
-          new Table({
-            width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
-            columnWidths: [4513, 4513],
-            layout: TableLayoutType.FIXED,
-            borders: INVISIBLE_TABLE_BORDERS,
-            rows: [
-              new TableRow({
-                cantSplit: true,
-                children: [
-                  new TableCell({
-                    width: { size: 4513, type: WidthType.DXA },
-                    borders: NO_BORDER,
-                    children: [new Paragraph({ children: [] })],
-                  }),
-                  new TableCell({
-                    width: { size: 4513, type: WidthType.DXA },
-                    borders: NO_BORDER,
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 80 },
-                        children: [tRun(`Tasikmalaya, ${letterDateLabel}`)],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 680 },
-                        children: [tRun("Ketua Kelompok,")],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 0 },
-                        children: [tRun(settings.kordesName, { bold: true })],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 260 },
-                        children: [tRun(`NPM. ${settings.kordesNpm}`)],
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-            ],
+          new Paragraph({
+            alignment: AlignmentType.RIGHT,
+            keepNext: true,
+            spacing: { before: 40, after: 140 },
+            children: [tRun(`Tasikmalaya, ${letterDateLabel}`)],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
+            keepNext: true,
+            spacing: { after: 680 },
+            children: [tRun("Ketua Kelompok,")],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            keepNext: true,
+            spacing: { after: 0 },
+            children: [tRun(settings.kordesName, { bold: true })],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 560 },
+            children: [tRun(`NPM. ${settings.kordesNpm}`)],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            keepNext: true,
             spacing: { after: 40 },
             children: [tRun("Disetujui oleh :")],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
+            keepNext: true,
             spacing: { after: 680 },
             children: [tRun("Dosen Pembimbing,")],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
+            keepNext: true,
             spacing: { after: 0 },
             children: [
               tRun(settings.dplShortName || settings.dplName, { bold: true }),
@@ -724,6 +706,8 @@ export interface SuratKeluarInput {
   eventPlace: string;
   eventAgenda?: string;
   closingBody: string;
+  picName?: string;
+  picNpm?: string;
   secretaryName: string;
   secretaryNpm: string;
 }
@@ -739,6 +723,8 @@ export async function exportSuratKeluarDocx(
     ? formatIndonesianWeekdayAndDate(input.eventDate)
     : null;
 
+  const resolvedPicName = (input.picName || "").trim() || settings.kordesName;
+  const resolvedPicNpm = (input.picNpm || "").trim() || settings.kordesNpm;
   const sigWidths = [4363, 300, 4363];
   const openingLines = parseRichParagraphs(input.openingBody, {
     autoProseIndent: true,
@@ -824,22 +810,20 @@ export async function exportSuratKeluarDocx(
               ]
             : []),
           ...closingLines.map(
-            (para) =>
+            (para, idx) =>
               new Paragraph({
                 alignment: AlignmentType.BOTH,
                 indent:
                   para.indentLevel > 0
                     ? { firstLine: para.indentLevel * 540 }
                     : undefined,
-                spacing: { after: 280, line: 276 },
+                spacing: {
+                  after: idx === closingLines.length - 1 ? 220 : 120,
+                  line: 276,
+                },
                 children: tRunsFromInline(para.text),
               })
           ),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 120, after: 160 },
-            children: [tRun("Mengetahui,")],
-          }),
           new Table({
             width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
             columnWidths: sigWidths,
@@ -855,16 +839,18 @@ export async function exportSuratKeluarDocx(
                     children: [
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
-                        spacing: { after: 720 },
-                        children: [tRun("Koordinator Desa")],
+                        spacing: { after: 620 },
+                        children: [tRun("Penanggung Jawab")],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
-                        children: [tRun(settings.kordesName, { bold: true })],
+                        spacing: { after: 0 },
+                        children: [tRun(resolvedPicName, { bold: true })],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
-                        children: [tRun(`NPM. ${settings.kordesNpm}`)],
+                        spacing: { after: 0 },
+                        children: [tRun(`NPM. ${resolvedPicNpm}`)],
                       }),
                     ],
                   }),
@@ -879,15 +865,17 @@ export async function exportSuratKeluarDocx(
                     children: [
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
-                        spacing: { after: 720 },
+                        spacing: { after: 620 },
                         children: [tRun("Sekretaris")],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
+                        spacing: { after: 0 },
                         children: [tRun(input.secretaryName, { bold: true })],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
+                        spacing: { after: 0 },
                         children: [tRun(`NPM. ${input.secretaryNpm}`)],
                       }),
                     ],
@@ -895,6 +883,29 @@ export async function exportSuratKeluarDocx(
                 ],
               }),
             ],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            keepNext: true,
+            spacing: { before: 200, after: 20 },
+            children: [tRun("Mengetahui,")],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            keepNext: true,
+            spacing: { after: 620 },
+            children: [tRun("Ketua Kelompok,")],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            keepNext: true,
+            spacing: { after: 0 },
+            children: [tRun(settings.kordesName, { bold: true })],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 0 },
+            children: [tRun(`NPM. ${settings.kordesNpm}`)],
           }),
         ],
       },
