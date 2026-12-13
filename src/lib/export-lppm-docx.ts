@@ -80,18 +80,18 @@ function deriveMonthUpper(settings: SiteSettings): string {
     .toUpperCase();
 }
 
-export async function exportDailyLogbookDocx(
+async function buildDailyLogbookDocument(
   settings: SiteSettings,
-  journals: JournalEntry[],
-  mode: DocxDeliveryMode = "download"
-): Promise<DocxDeliveryResult> {
+  entries: JournalEntry[],
+  singleDayMode: boolean
+): Promise<Document> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
-  const sorted = [...journals].sort((a, b) => a.date.localeCompare(b.date));
   const colWidths = [2700, 6326]; // Sum = 9026 DXA
+  const headerShade = { type: ShadingType.CLEAR, color: "auto", fill: "B4C6E7" };
 
   const bodyRows: TableRow[] =
-    sorted.length > 0
-      ? sorted.map((entry) => {
+    entries.length > 0
+      ? entries.map((entry) => {
           const contentLines = splitParagraphLines(
             entry.content || entry.summary
           );
@@ -101,7 +101,7 @@ export async function exportDailyLogbookDocx(
               new TableCell({
                 width: { size: colWidths[0], type: WidthType.DXA },
                 borders: THIN_BORDER,
-                margins: { top: 100, bottom: 100, left: 120, right: 120 },
+                margins: { top: 120, bottom: 120, left: 120, right: 120 },
                 children: [
                   new Paragraph({
                     spacing: { after: 0 },
@@ -112,7 +112,12 @@ export async function exportDailyLogbookDocx(
               new TableCell({
                 width: { size: colWidths[1], type: WidthType.DXA },
                 borders: THIN_BORDER,
-                margins: { top: 100, bottom: 100, left: 120, right: 120 },
+                margins: {
+                  top: 120,
+                  bottom: singleDayMode ? 1200 : 120,
+                  left: 120,
+                  right: 120,
+                },
                 children: [
                   new Paragraph({
                     spacing: { after: 60 },
@@ -175,13 +180,13 @@ export async function exportDailyLogbookDocx(
             ],
           }),
           new Paragraph({
-            spacing: { after: 320 },
+            spacing: { after: singleDayMode ? 480 : 320 },
             children: [
               tRun("Komentar atau saran tentang kegiatan yang dilaksanakan :"),
             ],
           }),
           new Paragraph({
-            spacing: { after: 560 },
+            spacing: { after: 620 },
             children: [tRun("Tanda tangan Pembimbing :")],
           }),
           new Paragraph({
@@ -199,7 +204,7 @@ export async function exportDailyLogbookDocx(
     ],
   });
 
-  const doc = new Document({
+  return new Document({
     sections: [
       {
         properties: {
@@ -241,6 +246,7 @@ export async function exportDailyLogbookDocx(
                   new TableCell({
                     width: { size: colWidths[0], type: WidthType.DXA },
                     borders: THIN_BORDER,
+                    shading: headerShade,
                     margins: { top: 90, bottom: 90, left: 120, right: 120 },
                     children: [
                       new Paragraph({
@@ -253,6 +259,7 @@ export async function exportDailyLogbookDocx(
                   new TableCell({
                     width: { size: colWidths[1], type: WidthType.DXA },
                     borders: THIN_BORDER,
+                    shading: headerShade,
                     margins: { top: 90, bottom: 90, left: 120, right: 120 },
                     children: [
                       new Paragraph({
@@ -274,7 +281,28 @@ export async function exportDailyLogbookDocx(
       },
     ],
   });
+}
 
+export async function exportSingleDailyLogbookDocx(
+  settings: SiteSettings,
+  entry: JournalEntry,
+  dayNumber: number,
+  mode: DocxDeliveryMode = "download"
+): Promise<DocxDeliveryResult> {
+  const doc = await buildDailyLogbookDocument(settings, [entry], true);
+  return deliverDocx(doc, `HARI KE-${dayNumber}.docx`, {
+    mode,
+    folderKey: "harian",
+  });
+}
+
+export async function exportDailyLogbookDocx(
+  settings: SiteSettings,
+  journals: JournalEntry[],
+  mode: DocxDeliveryMode = "download"
+): Promise<DocxDeliveryResult> {
+  const sorted = [...journals].sort((a, b) => a.date.localeCompare(b.date));
+  const doc = await buildDailyLogbookDocument(settings, sorted, false);
   return deliverDocx(doc, "Kegiatan_Harian_Kelompok_111_Desa_Muncang.docx", {
     mode,
     folderKey: "harian",
@@ -314,7 +342,7 @@ export async function exportWeeklyReportDocx(
     ];
   }
 
-  const sigWidths = [4213, 600, 4213];
+  const sigWidths = [4513, 4513];
   const label = report.weekNumber === 0 ? "Pra-KKN" : `Ke-${report.weekNumber}`;
   const filename = `Laporan_Mingguan_${label}_KKN_111_Desa_Muncang.docx`;
 
@@ -341,7 +369,7 @@ export async function exportWeeklyReportDocx(
               ["Kelompok KKN", "111"],
               [
                 "Lokasi",
-                `${settings.villageName}, ${settings.districtName}, ${settings.regencyName}`,
+                `${settings.villageName}\n${settings.districtName}\n${settings.regencyName}`,
               ],
               ["Tema KKN", settings.themeName || "Muncang Berdaya"],
               [
@@ -357,49 +385,74 @@ export async function exportWeeklyReportDocx(
             { labelW: 3600, compact: true }
           ),
           ...sectionParagraphs(
-            "1. Program KKN yang telah dilaksanakan",
+            "A. Program KKN yang telah dilaksanakan",
             report.programsExecuted
           ),
           ...sectionParagraphs(
-            "2. Tingkat pencapaian pelaksanaan program KKN",
+            "B. Tingkat pencapaian pelaksanaan program KKN",
             report.achievementLevel
           ),
           ...sectionParagraphs(
-            "3. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
+            "C. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
             report.obstaclesAndSolutions
           ),
           new Paragraph({
             alignment: AlignmentType.RIGHT,
-            spacing: { before: 360, after: 120 },
+            spacing: { before: 360, after: 140 },
             children: [
               tRun(`Tasikmalaya, ${report.signDate || "………………… 2026"}`),
             ],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { after: 160 },
+            spacing: { after: 140 },
             children: [tRun("Mengetahui,")],
           }),
           new Table({
             width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
             columnWidths: sigWidths,
             layout: TableLayoutType.FIXED,
-            borders: INVISIBLE_TABLE_BORDERS,
             rows: [
               new TableRow({
                 cantSplit: true,
                 children: [
                   new TableCell({
                     width: { size: sigWidths[0], type: WidthType.DXA },
-                    borders: NO_BORDER,
+                    borders: THIN_BORDER,
+                    margins: { top: 90, bottom: 90, left: 100, right: 100 },
                     children: [
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
-                        spacing: { after: 720 },
+                        spacing: { after: 0 },
                         children: [tRun("Dosen Pembimbing")],
                       }),
+                    ],
+                  }),
+                  new TableCell({
+                    width: { size: sigWidths[1], type: WidthType.DXA },
+                    borders: THIN_BORDER,
+                    margins: { top: 90, bottom: 90, left: 100, right: 100 },
+                    children: [
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
+                        spacing: { after: 0 },
+                        children: [tRun("Koordinator Desa")],
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+              new TableRow({
+                cantSplit: true,
+                children: [
+                  new TableCell({
+                    width: { size: sigWidths[0], type: WidthType.DXA },
+                    borders: THIN_BORDER,
+                    margins: { top: 880, bottom: 120, left: 100, right: 100 },
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 20 },
                         children: [
                           tRun(settings.dplShortName || settings.dplName, {
                             bold: true,
@@ -408,30 +461,24 @@ export async function exportWeeklyReportDocx(
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
+                        spacing: { after: 0 },
                         children: [tRun(`NIP. ${settings.dplNip}`)],
                       }),
                     ],
                   }),
                   new TableCell({
                     width: { size: sigWidths[1], type: WidthType.DXA },
-                    borders: NO_BORDER,
-                    children: [new Paragraph({ children: [] })],
-                  }),
-                  new TableCell({
-                    width: { size: sigWidths[2], type: WidthType.DXA },
-                    borders: NO_BORDER,
+                    borders: THIN_BORDER,
+                    margins: { top: 880, bottom: 120, left: 100, right: 100 },
                     children: [
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
-                        spacing: { after: 720 },
-                        children: [tRun("Koordinator Desa")],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 20 },
                         children: [tRun(settings.kordesName, { bold: true })],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
+                        spacing: { after: 0 },
                         children: [tRun(`NPM. ${settings.kordesNpm}`)],
                       }),
                     ],

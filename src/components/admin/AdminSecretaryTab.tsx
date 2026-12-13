@@ -14,6 +14,10 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { DriveSetupModal } from "@/components/admin/DriveSetupModal";
+import {
+  PdfPreviewModal,
+  type PreviewDocumentState,
+} from "@/components/admin/PdfPreviewModal";
 import { toRomanMonth, type DocxDeliveryMode, type DocxDeliveryResult } from "@/lib/docx-shared";
 import {
   exportBeritaAcaraDocx,
@@ -111,9 +115,11 @@ export function AdminSecretaryTab({
   const [tab, setTab] = useState<SecretaryDocKind>("surat-izin");
   const [driveConfigured, setDriveConfigured] = useState<boolean | null>(null);
   const [setupModalOpen, setSetupModalOpen] = useState(false);
-  const [busyMode, setBusyMode] = useState<
-    "docx-download" | "pdf-download" | "docx-drive" | "pdf-drive" | null
-  >(null);
+  const [busyMode, setBusyMode] = useState<string | null>(null);
+  const [previewModal, setPreviewModal] = useState<{
+    preview: PreviewDocumentState;
+    execute: (format: "docx" | "pdf", mode: "download" | "drive") => void;
+  } | null>(null);
   const [lastDriveSave, setLastDriveSave] = useState<{
     filename: string;
     webViewLink: string;
@@ -298,13 +304,34 @@ export function AdminSecretaryTab({
     mode: DocxDeliveryMode,
     executor: () => Promise<DocxDeliveryResult>,
     recordDraft: Omit<SecretaryRecord, "id" | "createdAt">,
-    incrementSeq = false
+    incrementSeq = false,
+    previewCtx?: {
+      title: string;
+      executeFromModal: (
+        fmt: "docx" | "pdf",
+        m: "download" | "drive"
+      ) => void;
+    }
   ) {
     setBusyMode(`${format}-${mode}`);
     if (mode === "drive") setLastDriveSave(null);
 
     try {
       const result = await executor();
+      if (mode === "preview") {
+        if (result.previewBlob && previewCtx) {
+          setPreviewModal({
+            preview: {
+              title: previewCtx.title,
+              filename: result.filename,
+              blob: result.previewBlob,
+            },
+            execute: previewCtx.executeFromModal,
+          });
+        }
+        return;
+      }
+
       await saveSecretaryLog(
         {
           ...recordDraft,
@@ -385,14 +412,31 @@ export function AdminSecretaryTab({
   }
 
   function renderDeliveryButtons(
-    onExecute: (format: "docx" | "pdf", mode: DocxDeliveryMode) => void
+    previewTitle: string,
+    onExecute: (
+      format: "docx" | "pdf",
+      mode: DocxDeliveryMode,
+      previewTitle: string
+    ) => void
   ) {
     return (
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
         <button
           type="button"
           disabled={busyMode !== null}
-          onClick={() => onExecute("docx", "download")}
+          onClick={() => onExecute("pdf", "preview", previewTitle)}
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3.5 text-xs font-semibold text-ink hover:border-maroon hover:text-maroon disabled:opacity-60 sm:text-sm"
+        >
+          <Eye size={17} weight="bold" />
+          <span>
+            {busyMode === "pdf-preview" ? "Menyiapkan..." : "Preview"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={busyMode !== null}
+          onClick={() => onExecute("docx", "download", previewTitle)}
           className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3.5 text-xs font-semibold text-maroon hover:bg-maroon-tint disabled:opacity-60 sm:text-sm"
         >
           <FileDoc size={17} weight="bold" />
@@ -404,7 +448,7 @@ export function AdminSecretaryTab({
         <button
           type="button"
           disabled={busyMode !== null}
-          onClick={() => onExecute("pdf", "download")}
+          onClick={() => onExecute("pdf", "download", previewTitle)}
           className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon/30 bg-surface px-3.5 text-xs font-semibold text-maroon hover:bg-maroon-tint disabled:opacity-60 sm:text-sm"
         >
           <FilePdf size={17} weight="bold" />
@@ -416,7 +460,7 @@ export function AdminSecretaryTab({
         <button
           type="button"
           disabled={busyMode !== null}
-          onClick={() => onExecute("docx", "drive")}
+          onClick={() => onExecute("docx", "drive", previewTitle)}
           className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-sage/40 bg-sage-tint/65 px-3.5 text-xs font-semibold text-sage-deep hover:bg-sage-tint disabled:opacity-60 sm:text-sm"
         >
           <CloudArrowUp size={17} weight="bold" />
@@ -428,7 +472,7 @@ export function AdminSecretaryTab({
         <button
           type="button"
           disabled={busyMode !== null}
-          onClick={() => onExecute("pdf", "drive")}
+          onClick={() => onExecute("pdf", "drive", previewTitle)}
           className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-maroon px-4 text-xs font-semibold text-paper hover:bg-maroon-soft disabled:opacity-60 sm:text-sm"
         >
           <CloudArrowUp size={17} weight="bold" />
@@ -606,35 +650,39 @@ export function AdminSecretaryTab({
             </div>
           </div>
 
-          {renderDeliveryButtons((format, mode) => {
-            if (!izinReason.trim()) {
-              onNotify("Isi keperluan izin terlebih dahulu.", "err");
-              return;
-            }
-            const payload = {
-              memberName: selectedIzinMember?.name ?? "",
-              memberNpm: selectedIzinMember?.npm ?? "",
-              startDate: izinStartDate,
-              endDate: izinEndDate,
-              reason: izinReason,
-              letterDate: izinLetterDate,
-            };
-            void runDelivery(
-              format,
-              mode,
-              () =>
-                format === "pdf"
-                  ? exportSuratIzinPdf(settings, payload, mode)
-                  : exportSuratIzinDocx(settings, payload, mode),
-              {
+          {renderDeliveryButtons(
+            `Preview Surat Izin — ${selectedIzinMember?.name ?? "Anggota"}`,
+            (format, mode, pTitle) => {
+              if (!izinReason.trim()) {
+                onNotify("Isi keperluan izin terlebih dahulu.", "err");
+                return;
+              }
+              const payload = {
+                memberName: selectedIzinMember?.name ?? "",
+                memberNpm: selectedIzinMember?.npm ?? "",
+                startDate: izinStartDate,
+                endDate: izinEndDate,
+                reason: izinReason,
+                letterDate: izinLetterDate,
+              };
+              const draft: Omit<SecretaryRecord, "id" | "createdAt"> = {
                 kind: "surat-izin",
                 title: `Surat Izin — ${selectedIzinMember?.name ?? "Anggota"}`,
                 date: izinStartDate,
                 targetSummary: izinReason.trim(),
                 picName: selectedIzinMember?.name,
-              }
-            );
-          })}
+              };
+              const exec = (fmt: "docx" | "pdf", m: DocxDeliveryMode) =>
+                fmt === "pdf"
+                  ? exportSuratIzinPdf(settings, payload, m)
+                  : exportSuratIzinDocx(settings, payload, m);
+              void runDelivery(format, mode, () => exec(format, mode), draft, false, {
+                title: pTitle,
+                executeFromModal: (fmt, m) =>
+                  void runDelivery(fmt, m, () => exec(fmt, m), draft, false),
+              });
+            }
+          )}
         </div>
       ) : null}
 
@@ -820,32 +868,27 @@ export function AdminSecretaryTab({
             </div>
           </div>
 
-          {renderDeliveryButtons((format, mode) => {
-            if (!baTitle.trim()) {
-              onNotify("Isi nama kegiatan terlebih dahulu.", "err");
-              return;
-            }
-            const payload = {
-              title: baTitle,
-              date: baDate,
-              location: baLocation,
-              timeRange: baTimeRange,
-              targetAudience: baAudience,
-              participantCount: baParticipants,
-              description: baDescription,
-              partnerRole: baPartnerRole,
-              partnerName: baPartnerName,
-              picName: selectedBaPic?.name ?? "",
-              picNpm: selectedBaPic?.npm ?? "",
-            };
-            void runDelivery(
-              format,
-              mode,
-              () =>
-                format === "pdf"
-                  ? exportBeritaAcaraPdf(settings, payload, mode)
-                  : exportBeritaAcaraDocx(settings, payload, mode),
-              {
+          {renderDeliveryButtons(
+            `Preview Berita Acara — ${baTitle.trim() || "Kegiatan"}`,
+            (format, mode, pTitle) => {
+              if (!baTitle.trim()) {
+                onNotify("Isi nama kegiatan terlebih dahulu.", "err");
+                return;
+              }
+              const payload = {
+                title: baTitle,
+                date: baDate,
+                location: baLocation,
+                timeRange: baTimeRange,
+                targetAudience: baAudience,
+                participantCount: baParticipants,
+                description: baDescription,
+                partnerRole: baPartnerRole,
+                partnerName: baPartnerName,
+                picName: selectedBaPic?.name ?? "",
+                picNpm: selectedBaPic?.npm ?? "",
+              };
+              const draft: Omit<SecretaryRecord, "id" | "createdAt"> = {
                 kind: "berita-acara",
                 title: baTitle.trim(),
                 date: baDate,
@@ -856,9 +899,18 @@ export function AdminSecretaryTab({
                 description: baDescription.trim(),
                 picName: selectedBaPic?.name,
                 publicSummary: baPublishPublic,
-              }
-            );
-          })}
+              };
+              const exec = (fmt: "docx" | "pdf", m: DocxDeliveryMode) =>
+                fmt === "pdf"
+                  ? exportBeritaAcaraPdf(settings, payload, m)
+                  : exportBeritaAcaraDocx(settings, payload, m);
+              void runDelivery(format, mode, () => exec(format, mode), draft, false, {
+                title: pTitle,
+                executeFromModal: (fmt, m) =>
+                  void runDelivery(fmt, m, () => exec(fmt, m), draft, false),
+              });
+            }
+          )}
         </div>
       ) : null}
 
@@ -959,19 +1011,42 @@ export function AdminSecretaryTab({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-ink">
-                Jumlah Baris Kosong Peserta
+                Jumlah Baris Kosong Peserta (Custom)
               </label>
-              <select
-                value={dhRowCount}
-                onChange={(e) => setDhRowCount(Number(e.target.value))}
-                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm"
-              >
-                {[16, 20, 24, 30, 40, 50].map((n) => (
-                  <option key={n} value={n}>
-                    {n} baris peserta
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="number"
+                  min={2}
+                  max={120}
+                  value={dhRowCount || ""}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    setDhRowCount(
+                      Number.isFinite(parsed)
+                        ? Math.max(0, Math.min(120, Math.round(parsed)))
+                        : 24
+                    );
+                  }}
+                  placeholder="Misal: 24"
+                  className="h-10 w-24 rounded-xl border border-line bg-surface px-3 text-sm font-medium"
+                />
+                <div className="flex flex-wrap gap-1">
+                  {[16, 20, 24, 30, 50].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setDhRowCount(n)}
+                      className={`h-8 cursor-pointer rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                        dhRowCount === n
+                          ? "border-maroon bg-maroon-tint text-maroon"
+                          : "border-line bg-paper text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -992,38 +1067,46 @@ export function AdminSecretaryTab({
             </div>
           </div>
 
-          {renderDeliveryButtons((format, mode) => {
-            if (!dhTitle.trim()) {
-              onNotify("Isi nama kegiatan terlebih dahulu.", "err");
-              return;
-            }
-            const payload = {
-              title: dhTitle,
-              date: dhDate,
-              location: dhLocation,
-              timeRange: dhTimeRange,
-              sessionNumber: dhSessionNum,
-              rowCount: dhRowCount,
-              picName: selectedDhPic?.name ?? settings.kordesName,
-              picNpm: selectedDhPic?.npm ?? settings.kordesNpm,
-            };
-            void runDelivery(
-              format,
-              mode,
-              () =>
-                format === "pdf"
-                  ? exportDaftarHadirPdf(settings, payload, mode)
-                  : exportDaftarHadirDocx(settings, payload, mode),
-              {
+          {renderDeliveryButtons(
+            `Preview Daftar Hadir — ${dhTitle.trim() || "Kegiatan"}`,
+            (format, mode, pTitle) => {
+              if (!dhTitle.trim()) {
+                onNotify("Isi nama kegiatan terlebih dahulu.", "err");
+                return;
+              }
+              const normalizedRows = Math.max(
+                2,
+                Math.min(120, Math.round(Number(dhRowCount) || 24))
+              );
+              const payload = {
+                title: dhTitle,
+                date: dhDate,
+                location: dhLocation,
+                timeRange: dhTimeRange,
+                sessionNumber: dhSessionNum,
+                rowCount: normalizedRows,
+                picName: selectedDhPic?.name ?? settings.kordesName,
+                picNpm: selectedDhPic?.npm ?? settings.kordesNpm,
+              };
+              const draft: Omit<SecretaryRecord, "id" | "createdAt"> = {
                 kind: "daftar-hadir",
                 title: `Daftar Hadir — ${dhTitle.trim()}`,
                 date: dhDate,
-                targetSummary: `${dhRowCount} baris · ${dhLocation}`,
+                targetSummary: `${normalizedRows} baris · ${dhLocation}`,
                 location: dhLocation,
                 picName: selectedDhPic?.name,
-              }
-            );
-          })}
+              };
+              const exec = (fmt: "docx" | "pdf", m: DocxDeliveryMode) =>
+                fmt === "pdf"
+                  ? exportDaftarHadirPdf(settings, payload, m)
+                  : exportDaftarHadirDocx(settings, payload, m);
+              void runDelivery(format, mode, () => exec(format, mode), draft, false, {
+                title: pTitle,
+                executeFromModal: (fmt, m) =>
+                  void runDelivery(fmt, m, () => exec(fmt, m), draft, false),
+              });
+            }
+          )}
         </div>
       ) : null}
 
@@ -1261,41 +1344,52 @@ export function AdminSecretaryTab({
             </div>
           </div>
 
-          {renderDeliveryButtons((format, mode) => {
-            const payload = {
-              refNumber: computedRefNumber,
-              attachment: skAttachment,
-              subject: skSubject,
-              recipient: skRecipient,
-              recipientPlace: skRecipientPlace,
-              letterDate: skLetterDate,
-              openingBody: skOpeningBody,
-              eventDate: skEventDate,
-              eventTime: skEventTime,
-              eventPlace: skEventPlace,
-              eventAgenda: skEventAgenda,
-              closingBody: skClosingBody,
-              secretaryName: skSecretaryName,
-              secretaryNpm: skSecretaryNpm,
-            };
-            void runDelivery(
-              format,
-              mode,
-              () =>
-                format === "pdf"
-                  ? exportSuratKeluarPdf(settings, payload, mode)
-                  : exportSuratKeluarDocx(settings, payload, mode),
-              {
+          {renderDeliveryButtons(
+            `Preview Surat Keluar — ${skSubject}`,
+            (format, mode, pTitle) => {
+              const payload = {
+                refNumber: computedRefNumber,
+                attachment: skAttachment,
+                subject: skSubject,
+                recipient: skRecipient,
+                recipientPlace: skRecipientPlace,
+                letterDate: skLetterDate,
+                openingBody: skOpeningBody,
+                eventDate: skEventDate,
+                eventTime: skEventTime,
+                eventPlace: skEventPlace,
+                eventAgenda: skEventAgenda,
+                closingBody: skClosingBody,
+                secretaryName: skSecretaryName,
+                secretaryNpm: skSecretaryNpm,
+              };
+              const draft: Omit<SecretaryRecord, "id" | "createdAt"> = {
                 kind: "surat-keluar",
                 title: `${skSubject} — ${skRecipient}`,
                 refNumber: computedRefNumber,
                 date: skLetterDate,
                 targetSummary: `Kepada ${skRecipient}`,
                 picName: skSecretaryName,
-              },
-              !skCustomRef.trim()
-            );
-          })}
+              };
+              const autoInc = !skCustomRef.trim();
+              const exec = (fmt: "docx" | "pdf", m: DocxDeliveryMode) =>
+                fmt === "pdf"
+                  ? exportSuratKeluarPdf(settings, payload, m)
+                  : exportSuratKeluarDocx(settings, payload, m);
+              void runDelivery(
+                format,
+                mode,
+                () => exec(format, mode),
+                draft,
+                autoInc,
+                {
+                  title: pTitle,
+                  executeFromModal: (fmt, m) =>
+                    void runDelivery(fmt, m, () => exec(fmt, m), draft, autoInc),
+                }
+              );
+            }
+          )}
         </div>
       ) : null}
 
@@ -1401,6 +1495,24 @@ export function AdminSecretaryTab({
           </div>
         )}
       </div>
+
+      <PdfPreviewModal
+        preview={previewModal?.preview ?? null}
+        onClose={() => setPreviewModal(null)}
+        onDownloadDocx={
+          previewModal ? () => previewModal.execute("docx", "download") : undefined
+        }
+        onDownloadPdf={
+          previewModal ? () => previewModal.execute("pdf", "download") : undefined
+        }
+        onDriveDocx={
+          previewModal ? () => previewModal.execute("docx", "drive") : undefined
+        }
+        onDrivePdf={
+          previewModal ? () => previewModal.execute("pdf", "drive") : undefined
+        }
+        busyAction={busyMode}
+      />
 
       <DriveSetupModal
         open={setupModalOpen}

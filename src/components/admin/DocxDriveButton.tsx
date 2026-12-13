@@ -4,13 +4,19 @@ import { useState } from "react";
 import {
   ArrowSquareOut,
   CloudArrowUp,
+  Eye,
   FileDoc,
   FilePdf,
 } from "@phosphor-icons/react";
 import { DriveSetupModal } from "@/components/admin/DriveSetupModal";
+import {
+  PdfPreviewModal,
+  type PreviewDocumentState,
+} from "@/components/admin/PdfPreviewModal";
 import type { DocxDeliveryResult } from "@/lib/docx-shared";
 
 type ExportBusyAction =
+  | "preview-pdf"
   | "download-docx"
   | "download-pdf"
   | "drive-docx"
@@ -86,6 +92,8 @@ export function DocxDriveButton({
 
 export function DocumentExportBar({
   prefix,
+  previewTitle,
+  onPreviewPdf,
   onDownloadDocx,
   onDownloadPdf,
   onDriveDocx,
@@ -93,6 +101,8 @@ export function DocumentExportBar({
   onNotify,
 }: {
   prefix?: string;
+  previewTitle?: string;
+  onPreviewPdf?: () => Promise<DocxDeliveryResult>;
   onDownloadDocx: () => Promise<DocxDeliveryResult | void>;
   onDownloadPdf: () => Promise<DocxDeliveryResult | void>;
   onDriveDocx: () => Promise<DocxDeliveryResult>;
@@ -102,6 +112,7 @@ export function DocumentExportBar({
   const [busy, setBusy] = useState<ExportBusyAction>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [savedUrl, setSavedUrl] = useState("");
+  const [preview, setPreview] = useState<PreviewDocumentState | null>(null);
 
   async function runAction(
     action: Exclude<ExportBusyAction, null>,
@@ -110,6 +121,18 @@ export function DocumentExportBar({
     setBusy(action);
     try {
       const res = await executor();
+      if (action === "preview-pdf") {
+        const previewRes = res as DocxDeliveryResult | undefined;
+        if (previewRes?.previewBlob) {
+          setPreview({
+            title: previewTitle || (prefix ? `Preview ${prefix}` : "Preview Dokumen"),
+            filename: previewRes.filename,
+            blob: previewRes.previewBlob,
+          });
+        }
+        return;
+      }
+
       if (action === "drive-docx" || action === "drive-pdf") {
         const driveRes = res as DocxDeliveryResult | undefined;
         if (driveRes?.webViewLink) setSavedUrl(driveRes.webViewLink);
@@ -143,6 +166,19 @@ export function DocumentExportBar({
           <span className="px-2 text-[11px] font-semibold tracking-wide text-ink-muted uppercase">
             {prefix}
           </span>
+        ) : null}
+
+        {onPreviewPdf ? (
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void runAction("preview-pdf", onPreviewPdf)}
+            title={`Preview ${prefix ? `${prefix} ` : ""}(PDF)`}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:border-maroon hover:text-maroon disabled:opacity-60"
+          >
+            <Eye size={15} weight="bold" />
+            <span>{busy === "preview-pdf" ? "..." : "Preview"}</span>
+          </button>
         ) : null}
 
         <button
@@ -202,6 +238,16 @@ export function DocumentExportBar({
           </a>
         ) : null}
       </div>
+
+      <PdfPreviewModal
+        preview={preview}
+        onClose={() => setPreview(null)}
+        onDownloadDocx={() => void runAction("download-docx", onDownloadDocx)}
+        onDownloadPdf={() => void runAction("download-pdf", onDownloadPdf)}
+        onDriveDocx={() => void runAction("drive-docx", onDriveDocx)}
+        onDrivePdf={() => void runAction("drive-pdf", onDrivePdf)}
+        busyAction={busy}
+      />
 
       <DriveSetupModal open={setupOpen} onClose={() => setSetupOpen(false)} />
     </>

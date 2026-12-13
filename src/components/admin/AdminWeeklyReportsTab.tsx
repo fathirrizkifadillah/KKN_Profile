@@ -80,6 +80,10 @@ export function AdminWeeklyReportsTab({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DocumentExportBar
+            previewTitle={`Laporan Mingguan ${form.weekNumber === 0 ? "Pra-KKN" : `Ke-${form.weekNumber}`}`}
+            onPreviewPdf={() =>
+              exportWeeklyReportPdf(settings, form, "preview")
+            }
             onDownloadDocx={() =>
               exportWeeklyReportDocx(settings, form, "download")
             }

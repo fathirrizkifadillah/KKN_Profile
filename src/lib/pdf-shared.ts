@@ -387,6 +387,7 @@ export function drawMetaPairsPdf(
     afterGap?: number;
     boldLabel?: boolean;
     compact?: boolean;
+    xOffset?: number;
   }
 ): number {
   const size = opts?.size ?? PDF_FONT_SIZE_12;
@@ -395,24 +396,44 @@ export function drawMetaPairsPdf(
   const lineHeight = opts?.lineHeight ?? Math.round(size * 1.25);
   const afterGap = opts?.afterGap ?? 6;
   const rowGap = opts?.compact ? 1 : 3;
+  const xOffset = opts?.xOffset ?? 0;
   const { doc, marginX, contentWidth } = ctx;
 
   doc.setFontSize(size);
   doc.setTextColor(0, 0, 0);
 
-  const valueX = marginX + labelWidth + colonWidth;
-  const valueMaxW = Math.max(120, contentWidth - labelWidth - colonWidth);
+  const startX = marginX + xOffset;
+  const valueX = startX + labelWidth + colonWidth;
+  const valueMaxW = Math.max(
+    120,
+    contentWidth - xOffset - labelWidth - colonWidth
+  );
   let y = startY;
 
   for (const [label, value] of pairs) {
-    const valLines = doc.splitTextToSize(value || "-", valueMaxW) as string[];
+    const rawLines = (value === undefined || value === null ? "-" : value).split(
+      "\n"
+    );
+    const valLines: string[] = [];
+    for (const rawLine of rawLines) {
+      if (rawLine === "") {
+        valLines.push("");
+      } else {
+        const split = doc.splitTextToSize(rawLine, valueMaxW) as string[];
+        valLines.push(...split);
+      }
+    }
+    if (valLines.length === 0) valLines.push("");
+
     y = ensurePdfSpace(ctx, y, Math.max(1, valLines.length) * lineHeight);
     doc.setFont(PDF_FONT, opts?.boldLabel ? "bold" : "normal");
-    doc.text(label, marginX, y);
+    doc.text(label, startX, y);
     doc.setFont(PDF_FONT, "normal");
-    doc.text(":", marginX + labelWidth, y);
+    doc.text(":", startX + labelWidth, y);
     for (let i = 0; i < valLines.length; i += 1) {
-      doc.text(valLines[i], valueX, y);
+      if (valLines[i]) {
+        doc.text(valLines[i], valueX, y);
+      }
       y += lineHeight;
     }
     y += rowGap;
@@ -477,6 +498,7 @@ export function drawTwoColumnSignaturePdf(
   startY: number,
   opts?: {
     dateHeaderRight?: string;
+    centerMengetahui?: boolean;
     gapPt?: number;
     align?: "left" | "center";
   }
@@ -485,13 +507,14 @@ export function drawTwoColumnSignaturePdf(
   const align = opts?.align ?? "left";
   const lineH = 15;
   const neededH =
-    18 +
+    (opts?.dateHeaderRight ? 18 : 0) +
+    (opts?.centerMengetahui ? 18 : 0) +
     Math.max(left?.roleLines.length ?? 0, right.roleLines.length) * lineH +
     gapPt +
     36;
 
   let y = ensurePdfSpace(ctx, startY, neededH);
-  const { doc, marginX, contentWidth } = ctx;
+  const { doc, marginX, pageWidth, contentWidth } = ctx;
   const halfW = contentWidth / 2;
   const leftX = align === "center" ? marginX + halfW / 2 : marginX;
   const rightX =
@@ -503,8 +526,13 @@ export function drawTwoColumnSignaturePdf(
   doc.setTextColor(0, 0, 0);
 
   if (opts?.dateHeaderRight) {
-    doc.text(opts.dateHeaderRight, rightX, y, { align });
+    doc.text(opts.dateHeaderRight, rightX, y, { align: "center" });
     y += 17;
+  }
+
+  if (opts?.centerMengetahui) {
+    doc.text("Mengetahui,", pageWidth / 2, y, { align: "center" });
+    y += 18;
   }
 
   let leftY = y;
@@ -558,6 +586,16 @@ export async function deliverPdf(
   }
 ): Promise<DocxDeliveryResult> {
   const mode = options?.mode ?? "download";
+
+  if (mode === "preview") {
+    const blob = doc.output("blob");
+    return {
+      ok: true,
+      mode: "preview",
+      filename,
+      previewBlob: blob,
+    };
+  }
 
   if (mode === "download") {
     doc.save(filename);

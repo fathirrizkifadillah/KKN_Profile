@@ -85,17 +85,16 @@ export async function exportSuratIzinDocx(
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { before: 280, after: 280 },
+            spacing: { before: 240, after: 240 },
             children: [
               tRun("IZIN MENINGGALKAN LOKASI KKN", {
                 bold: true,
-                underline: true,
               }),
             ],
           }),
           new Paragraph({
             alignment: AlignmentType.LEFT,
-            spacing: { after: 180, line: 276 },
+            spacing: { after: 160, line: 276 },
             children: [
               tRun(
                 `Yang bertanda tangan di bawah ini Koordinator ${settings.villageName} ${settings.districtName} ${settings.regencyName}`
@@ -103,7 +102,7 @@ export async function exportSuratIzinDocx(
             ],
           }),
           new Paragraph({
-            spacing: { after: 140 },
+            spacing: { after: 120 },
             children: [tRun("Menerangkan bahwa :")],
           }),
           buildDxaMetaTable(
@@ -116,28 +115,52 @@ export async function exportSuratIzinDocx(
           ),
           new Paragraph({
             alignment: AlignmentType.BOTH,
-            spacing: { before: 200, after: 420, line: 276 },
+            spacing: { before: 180, after: 360, line: 276 },
             children: [tRun(bodyStatement)],
           }),
-          new Paragraph({
-            alignment: AlignmentType.RIGHT,
-            spacing: { after: 160 },
-            children: [tRun(`Tasikmalaya, ${letterDateLabel}`)],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.RIGHT,
-            spacing: { after: 720 },
-            children: [tRun("Ketua Kelompok,")],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.RIGHT,
-            spacing: { after: 0 },
-            children: [tRun(settings.kordesName, { bold: true })],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.RIGHT,
-            spacing: { after: 360 },
-            children: [tRun(`NPM. ${settings.kordesNpm}`)],
+          new Table({
+            width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+            columnWidths: [4513, 4513],
+            layout: TableLayoutType.FIXED,
+            borders: INVISIBLE_TABLE_BORDERS,
+            rows: [
+              new TableRow({
+                cantSplit: true,
+                children: [
+                  new TableCell({
+                    width: { size: 4513, type: WidthType.DXA },
+                    borders: NO_BORDER,
+                    children: [new Paragraph({ children: [] })],
+                  }),
+                  new TableCell({
+                    width: { size: 4513, type: WidthType.DXA },
+                    borders: NO_BORDER,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 80 },
+                        children: [tRun(`Tasikmalaya, ${letterDateLabel}`)],
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 680 },
+                        children: [tRun("Ketua Kelompok,")],
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 0 },
+                        children: [tRun(settings.kordesName, { bold: true })],
+                      }),
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 260 },
+                        children: [tRun(`NPM. ${settings.kordesNpm}`)],
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
@@ -146,7 +169,7 @@ export async function exportSuratIzinDocx(
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { after: 720 },
+            spacing: { after: 680 },
             children: [tRun("Dosen Pembimbing,")],
           }),
           new Paragraph({
@@ -190,7 +213,7 @@ export async function exportBeritaAcaraDocx(
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
   const dateInfo = formatIndonesianWeekdayAndDate(input.date);
-  const sigWidths = [4213, 600, 4213];
+  const sigWidths = [4363, 300, 4363];
   const descParagraphs = splitParagraphLines(input.description);
 
   const safeTitle = (input.title || "Kegiatan")
@@ -214,11 +237,11 @@ export async function exportBeritaAcaraDocx(
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { before: 280, after: 280 },
-            children: [tRun("BERITA ACARA", { bold: true, underline: true })],
+            spacing: { before: 240, after: 240 },
+            children: [tRun("BERITA ACARA", { bold: true })],
           }),
           new Paragraph({
-            spacing: { after: 180, line: 276 },
+            spacing: { after: 160, line: 276 },
             children: [
               tRun(
                 `Pada hari ini, ${dateInfo.full || "………"} telah dilaksanakan :`
@@ -227,35 +250,68 @@ export async function exportBeritaAcaraDocx(
           }),
           buildDxaMetaTable(
             [
-              ["Nama Kegiatan", input.title || "-"],
-              ["Lokasi", input.location || "-"],
-              ["Waktu", input.timeRange || "08.00 WIB s.d. selesai"],
-              ["Sasaran", input.targetAudience || "Masyarakat Desa Muncang"],
-              ["Jumlah Peserta", `${input.participantCount || 0} orang`],
+              ["1. Nama Kegiatan", input.title || "-"],
+              ["2. Lokasi", input.location || "-"],
+              ["3. Waktu", input.timeRange || "08.00 WIB s.d. selesai"],
+              ["4. Sasaran", input.targetAudience || "Masyarakat Desa Muncang"],
+              ["5. Jumlah Peserta", `${input.participantCount || 0} orang`],
+              ["6. Deskripsi Kegiatan", ""],
             ],
             PORTRAIT_USABLE_DXA,
-            { labelW: 2300 }
+            { labelW: 2450, indentLeft: 320 }
           ),
-          new Paragraph({
-            spacing: { before: 220, after: 100 },
-            children: [tRun("Deskripsi Kegiatan:", { bold: true })],
-          }),
+          new Paragraph({ spacing: { before: 60, after: 0 }, children: [] }),
           ...descParagraphs.map(
             (line) =>
               new Paragraph({
                 alignment: AlignmentType.BOTH,
-                spacing: { after: 140, line: 276 },
+                indent: { left: 320 },
+                spacing: { after: 120, line: 276 },
                 children: [tRun(line)],
               })
           ),
-          new Paragraph({
-            alignment: AlignmentType.RIGHT,
-            spacing: { before: 280, after: 160 },
-            children: [tRun(`Tasikmalaya, ${dateInfo.dateText || "……… 2026"}`)],
+          new Paragraph({ spacing: { before: 180, after: 0 }, children: [] }),
+          new Table({
+            width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+            columnWidths: sigWidths,
+            layout: TableLayoutType.FIXED,
+            borders: INVISIBLE_TABLE_BORDERS,
+            rows: [
+              new TableRow({
+                cantSplit: true,
+                children: [
+                  new TableCell({
+                    width: { size: sigWidths[0], type: WidthType.DXA },
+                    borders: NO_BORDER,
+                    children: [new Paragraph({ children: [] })],
+                  }),
+                  new TableCell({
+                    width: { size: sigWidths[1], type: WidthType.DXA },
+                    borders: NO_BORDER,
+                    children: [new Paragraph({ children: [] })],
+                  }),
+                  new TableCell({
+                    width: { size: sigWidths[2], type: WidthType.DXA },
+                    borders: NO_BORDER,
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.CENTER,
+                        spacing: { after: 80 },
+                        children: [
+                          tRun(
+                            `Tasikmalaya, ${dateInfo.dateText || "……… 2026"}`
+                          ),
+                        ],
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { after: 180 },
+            spacing: { after: 140 },
             children: [tRun("Mengetahui,")],
           }),
           new Table({
@@ -273,7 +329,7 @@ export async function exportBeritaAcaraDocx(
                     children: [
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
-                        spacing: { after: 760 },
+                        spacing: { after: 740 },
                         children: [
                           tRun(input.partnerRole || "Kepala Desa Muncang"),
                         ],
@@ -301,7 +357,7 @@ export async function exportBeritaAcaraDocx(
                     children: [
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
-                        spacing: { after: 760 },
+                        spacing: { after: 740 },
                         children: [tRun("Penanggung jawab Kegiatan,")],
                       }),
                       new Paragraph({
@@ -345,12 +401,11 @@ export async function exportDaftarHadirDocx(
   const { logoUnsil, logoKkn } = await loadKopLogos();
   const dateInfo = formatIndonesianWeekdayAndDate(input.date);
 
-  const count = Math.max(10, Math.min(60, Number(input.rowCount) || 24));
-  const evenCount = count % 2 === 0 ? count : count + 1;
+  const count = Math.max(2, Math.min(120, Math.round(Number(input.rowCount) || 24)));
 
-  // Total 9026 DXA across 6 columns (signature uses 2 cols with zig-zag vMerge)
-  const colWidths = [510, 2146, 2060, 1510, 1400, 1400];
-  const headerShade = { type: ShadingType.CLEAR, color: "auto", fill: "EDF1FA" };
+  // Total 9026 DXA across 6 columns (wider Alamat / Institusi so header wraps cleanly)
+  const colWidths = [490, 2086, 2240, 1410, 1400, 1400];
+  const headerShade = { type: ShadingType.CLEAR, color: "auto", fill: "D9D9D9" };
 
   const tableRows: TableRow[] = [
     new TableRow({
@@ -432,8 +487,20 @@ export async function exportDaftarHadirDocx(
     }),
   ];
 
-  for (let i = 1; i <= evenCount; i++) {
+  for (let i = 1; i <= count; i++) {
     const isOdd = i % 2 === 1;
+    const hasPair = isOdd && i < count;
+    const leftMerge = hasPair
+      ? VerticalMergeType.RESTART
+      : isOdd
+        ? undefined
+        : VerticalMergeType.CONTINUE;
+    const rightMerge = hasPair
+      ? VerticalMergeType.RESTART
+      : isOdd
+        ? undefined
+        : VerticalMergeType.CONTINUE;
+
     tableRows.push(
       new TableRow({
         cantSplit: true,
@@ -472,9 +539,7 @@ export async function exportDaftarHadirDocx(
           new TableCell({
             width: { size: colWidths[4], type: WidthType.DXA },
             borders: THIN_BORDER,
-            verticalMerge: isOdd
-              ? VerticalMergeType.RESTART
-              : VerticalMergeType.CONTINUE,
+            ...(leftMerge ? { verticalMerge: leftMerge } : {}),
             verticalAlign: VerticalAlign.TOP,
             margins: { top: 60, bottom: 60, left: 60, right: 60 },
             children: [
@@ -487,15 +552,13 @@ export async function exportDaftarHadirDocx(
           new TableCell({
             width: { size: colWidths[5], type: WidthType.DXA },
             borders: THIN_BORDER,
-            verticalMerge: isOdd
-              ? VerticalMergeType.RESTART
-              : VerticalMergeType.CONTINUE,
+            ...(rightMerge ? { verticalMerge: rightMerge } : {}),
             verticalAlign: VerticalAlign.TOP,
             margins: { top: 60, bottom: 60, left: 60, right: 60 },
             children: [
               new Paragraph({
                 spacing: { after: 0 },
-                children: isOdd ? [tRun(`${i + 1}.`)] : [],
+                children: hasPair ? [tRun(`${i + 1}.`)] : [],
               }),
             ],
           }),
@@ -504,7 +567,7 @@ export async function exportDaftarHadirDocx(
     );
   }
 
-  const sigWidths = [4213, 600, 4213];
+  const sigWidths = [4363, 300, 4363];
   const safeTitle = (input.title || "Kegiatan")
     .trim()
     .replace(/[^a-zA-Z0-9\s-]/g, "")
@@ -533,7 +596,7 @@ export async function exportDaftarHadirDocx(
             [
               ["KELOMPOK", "111"],
               ["NAMA KEGIATAN", input.title || "-"],
-              ["HARI / TGL", dateInfo.full || "-"],
+              ["HARI/TGL", dateInfo.full || "-"],
               ["TEMPAT", input.location || "-"],
               ["WAKTU", input.timeRange || "08.00 WIB s.d. selesai"],
               ["KEGIATAN KE", input.sessionNumber || "-"],
@@ -565,7 +628,7 @@ export async function exportDaftarHadirDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 680 },
-                        children: [tRun("Koordinator Desa,")],
+                        children: [tRun("Koordinator Desa")],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
@@ -589,7 +652,7 @@ export async function exportDaftarHadirDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 680 },
-                        children: [tRun("Penanggung Jawab,")],
+                        children: [tRun("Penanggung Jawab")],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
@@ -667,7 +730,7 @@ export async function exportSuratKeluarDocx(
     ? formatIndonesianWeekdayAndDate(input.eventDate)
     : null;
 
-  const sigWidths = [4213, 600, 4213];
+  const sigWidths = [4363, 300, 4363];
   const openingLines = splitParagraphLines(input.openingBody);
   const closingLines = splitParagraphLines(input.closingBody);
 
@@ -772,7 +835,7 @@ export async function exportSuratKeluarDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 720 },
-                        children: [tRun("Koordinator Desa,")],
+                        children: [tRun("Koordinator Desa")],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
@@ -796,7 +859,7 @@ export async function exportSuratKeluarDocx(
                       new Paragraph({
                         alignment: AlignmentType.CENTER,
                         spacing: { after: 720 },
-                        children: [tRun("Sekretaris,")],
+                        children: [tRun("Sekretaris")],
                       }),
                       new Paragraph({
                         alignment: AlignmentType.CENTER,

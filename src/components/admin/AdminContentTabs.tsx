@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  Eye,
   PencilSimple,
   Plus,
   Trash,
@@ -9,19 +10,27 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { DocumentExportBar } from "@/components/admin/DocxDriveButton";
+import { DriveSetupModal } from "@/components/admin/DriveSetupModal";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
 import { JournalPhotosField } from "@/components/admin/JournalPhotosField";
 import { LocationPickerField } from "@/components/admin/LocationPickerField";
+import {
+  PdfPreviewModal,
+  type PreviewDocumentState,
+} from "@/components/admin/PdfPreviewModal";
 import { uploadClientMedia } from "@/lib/client-upload";
+import type { DocxDeliveryResult } from "@/lib/docx-shared";
 import {
   exportDailyLogbookDocx,
   exportProgramMatrixDocx,
   exportProgramPlanDocx,
+  exportSingleDailyLogbookDocx,
 } from "@/lib/export-lppm-docx";
 import {
   exportDailyLogbookPdf,
   exportProgramMatrixPdf,
   exportProgramPlanPdf,
+  exportSingleDailyLogbookPdf,
 } from "@/lib/export-lppm-pdf";
 import { parseJournalImages } from "@/lib/journal-media";
 import { parseLocation } from "@/lib/location";
@@ -188,6 +197,10 @@ export function AdminProkerTab({
         <div className="flex flex-wrap items-center gap-2">
           <DocumentExportBar
             prefix="Matriks"
+            previewTitle="Matriks Program Kerja KKN 111"
+            onPreviewPdf={() =>
+              exportProgramMatrixPdf(settings, items, "preview")
+            }
             onDownloadDocx={() =>
               exportProgramMatrixDocx(settings, items, "download")
             }
@@ -202,6 +215,10 @@ export function AdminProkerTab({
           />
           <DocumentExportBar
             prefix="Rencana"
+            previewTitle="Rencana Program Kerja KKN 111"
+            onPreviewPdf={() =>
+              exportProgramPlanPdf(settings, items, "preview")
+            }
             onDownloadDocx={() =>
               exportProgramPlanDocx(settings, items, "download")
             }
@@ -735,6 +752,79 @@ export function AdminJournalsTab({
   >(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [selectedDayId, setSelectedDayId] = useState<string>("");
+  const [rowPreview, setRowPreview] = useState<{
+    entry: JournalEntry;
+    dayNum: number;
+    preview: PreviewDocumentState;
+  } | null>(null);
+  const [rowBusy, setRowBusy] = useState<string | null>(null);
+  const [rowSetupOpen, setRowSetupOpen] = useState(false);
+
+  const sortedChronological = useMemo(
+    () => [...items].sort((a, b) => a.date.localeCompare(b.date)),
+    [items]
+  );
+
+  const dayNumberById = useMemo(
+    () => new Map(sortedChronological.map((j, idx) => [j.id, idx + 1])),
+    [sortedChronological]
+  );
+
+  const activeTargetId =
+    selectedDayId === "all" || sortedChronological.some((j) => j.id === selectedDayId)
+      ? selectedDayId
+      : sortedChronological[sortedChronological.length - 1]?.id ?? "all";
+
+  const selectedSingleEntry =
+    activeTargetId !== "all"
+      ? sortedChronological.find((j) => j.id === activeTargetId) ?? null
+      : null;
+  const selectedDayNum = selectedSingleEntry
+    ? dayNumberById.get(selectedSingleEntry.id) ?? 1
+    : 1;
+
+  async function handleRowSingleExport(
+    entry: JournalEntry,
+    dayNum: number,
+    format: "docx" | "pdf",
+    mode: "preview" | "download" | "drive"
+  ) {
+    setRowBusy(`${entry.id}-${format}-${mode}`);
+    try {
+      const res: DocxDeliveryResult =
+        format === "pdf"
+          ? await exportSingleDailyLogbookPdf(settings, entry, dayNum, mode)
+          : await exportSingleDailyLogbookDocx(settings, entry, dayNum, mode);
+
+      if (mode === "preview" && res.previewBlob) {
+        setRowPreview({
+          entry,
+          dayNum,
+          preview: {
+            title: `HARI KE-${dayNum} — ${entry.title}`,
+            filename: res.filename,
+            blob: res.previewBlob,
+          },
+        });
+      } else if (mode === "drive") {
+        onNotify(
+          `HARI KE-${dayNum} tersimpan ke Google Drive (${res.folderPath || res.folderName || "HARIAN"}).`
+        );
+      } else if (mode === "download") {
+        onNotify(`Dokumen ${res.filename} berhasil diunduh.`);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Gagal memproses dokumen harian.";
+      if (msg.includes("Hubungkan Simpan ke Drive")) {
+        setRowSetupOpen(true);
+      }
+      onNotify(msg, "err");
+    } finally {
+      setRowBusy(null);
+    }
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -784,27 +874,90 @@ export function AdminJournalsTab({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-line pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="text-xl font-bold text-ink">
             Jurnal &amp; Logbook Harian ({items.length})
           </h2>
           <p className="text-sm text-ink-muted">
-            Tulis catatan kegiatan harian untuk web publik sekaligus ekspor
-            format resmi LPPM Unsil (.docx &amp; .pdf) kapan saja.
+            Ekspor per hari (HARI KE-1, KE-2, ...) sesuai format Google Drive
+            atau rekap gabungan semua hari (.docx &amp; .pdf).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {sortedChronological.length > 0 ? (
+            <select
+              value={activeTargetId}
+              onChange={(e) => setSelectedDayId(e.target.value)}
+              aria-label="Pilih hari logbook untuk diekspor"
+              className="h-10 max-w-[240px] rounded-xl border border-line bg-surface px-3 text-xs font-medium text-ink"
+            >
+              {sortedChronological.map((j, idx) => (
+                <option key={j.id} value={j.id}>
+                  HARI KE-{idx + 1} · {j.date}
+                </option>
+              ))}
+              <option value="all">Rekap Gabungan Semua Hari</option>
+            </select>
+          ) : null}
+
           <DocumentExportBar
-            prefix="Logbook"
+            prefix={selectedSingleEntry ? `HARI KE-${selectedDayNum}` : "Rekap"}
+            previewTitle={
+              selectedSingleEntry
+                ? `Kegiatan Harian — HARI KE-${selectedDayNum} (${selectedSingleEntry.date})`
+                : "Rekap Kegiatan Harian Kelompok"
+            }
+            onPreviewPdf={() =>
+              selectedSingleEntry
+                ? exportSingleDailyLogbookPdf(
+                    settings,
+                    selectedSingleEntry,
+                    selectedDayNum,
+                    "preview"
+                  )
+                : exportDailyLogbookPdf(settings, items, "preview")
+            }
             onDownloadDocx={() =>
-              exportDailyLogbookDocx(settings, items, "download")
+              selectedSingleEntry
+                ? exportSingleDailyLogbookDocx(
+                    settings,
+                    selectedSingleEntry,
+                    selectedDayNum,
+                    "download"
+                  )
+                : exportDailyLogbookDocx(settings, items, "download")
             }
             onDownloadPdf={() =>
-              exportDailyLogbookPdf(settings, items, "download")
+              selectedSingleEntry
+                ? exportSingleDailyLogbookPdf(
+                    settings,
+                    selectedSingleEntry,
+                    selectedDayNum,
+                    "download"
+                  )
+                : exportDailyLogbookPdf(settings, items, "download")
             }
-            onDriveDocx={() => exportDailyLogbookDocx(settings, items, "drive")}
-            onDrivePdf={() => exportDailyLogbookPdf(settings, items, "drive")}
+            onDriveDocx={() =>
+              selectedSingleEntry
+                ? exportSingleDailyLogbookDocx(
+                    settings,
+                    selectedSingleEntry,
+                    selectedDayNum,
+                    "drive"
+                  )
+                : exportDailyLogbookDocx(settings, items, "drive")
+            }
+            onDrivePdf={() =>
+              selectedSingleEntry
+                ? exportSingleDailyLogbookPdf(
+                    settings,
+                    selectedSingleEntry,
+                    selectedDayNum,
+                    "drive"
+                  )
+                : exportDailyLogbookPdf(settings, items, "drive")
+            }
             onNotify={onNotify}
           />
           <button
@@ -980,6 +1133,7 @@ export function AdminJournalsTab({
         {items.map((item) => {
           const loc = parseLocation(item.location);
           const photos = parseJournalImages(item.coverImage);
+          const dayNum = dayNumberById.get(item.id) ?? 1;
           return (
             <div
               key={item.id}
@@ -1006,7 +1160,10 @@ export function AdminJournalsTab({
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-ink-muted">
-                    {item.date} &mdash; {loc.label || "Lokasi belum diisi"} &mdash;{" "}
+                    <span className="font-mono-num font-semibold text-maroon">
+                      Hari ke-{dayNum}
+                    </span>{" "}
+                    &middot; {item.date} &mdash; {loc.label || "Lokasi belum diisi"} &mdash;{" "}
                     {item.category}
                     {photos.length > 1 ? ` · ${photos.length} foto` : ""}
                     {loc.mapUrl ? " · Maps tertaut" : ""}
@@ -1016,7 +1173,18 @@ export function AdminJournalsTab({
                   </p>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={rowBusy !== null}
+                  onClick={() =>
+                    void handleRowSingleExport(item, dayNum, "pdf", "preview")
+                  }
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-maroon/25 bg-paper px-2.5 text-xs font-semibold text-maroon hover:bg-maroon-tint disabled:opacity-60"
+                >
+                  <Eye size={14} />
+                  <span>Preview H-{dayNum}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setEditing(item)}
@@ -1038,6 +1206,61 @@ export function AdminJournalsTab({
         })}
       </div>
       )}
+
+      <PdfPreviewModal
+        preview={rowPreview?.preview ?? null}
+        onClose={() => setRowPreview(null)}
+        onDownloadDocx={
+          rowPreview
+            ? () =>
+                void handleRowSingleExport(
+                  rowPreview.entry,
+                  rowPreview.dayNum,
+                  "docx",
+                  "download"
+                )
+            : undefined
+        }
+        onDownloadPdf={
+          rowPreview
+            ? () =>
+                void handleRowSingleExport(
+                  rowPreview.entry,
+                  rowPreview.dayNum,
+                  "pdf",
+                  "download"
+                )
+            : undefined
+        }
+        onDriveDocx={
+          rowPreview
+            ? () =>
+                void handleRowSingleExport(
+                  rowPreview.entry,
+                  rowPreview.dayNum,
+                  "docx",
+                  "drive"
+                )
+            : undefined
+        }
+        onDrivePdf={
+          rowPreview
+            ? () =>
+                void handleRowSingleExport(
+                  rowPreview.entry,
+                  rowPreview.dayNum,
+                  "pdf",
+                  "drive"
+                )
+            : undefined
+        }
+        busyAction={rowBusy}
+      />
+
+      <DriveSetupModal
+        open={rowSetupOpen}
+        onClose={() => setRowSetupOpen(false)}
+      />
     </div>
   );
 }

@@ -43,6 +43,7 @@ import type {
 
 const MATRIX_GREEN_RGB: [number, number, number] = [0, 176, 80];
 const HEADER_BLUE_RGB: [number, number, number] = [217, 226, 243];
+const LOGBOOK_HEADER_RGB: [number, number, number] = [180, 198, 231];
 const TIER_BLUE_RGB: [number, number, number] = [235, 241, 250];
 
 function formatDayDateId(dateStr: string): string {
@@ -73,14 +74,15 @@ function deriveMonthUpper(settings: SiteSettings): string {
     .toUpperCase();
 }
 
-export async function exportDailyLogbookPdf(
+async function buildDailyLogbookPdf(
   settings: SiteSettings,
-  journals: JournalEntry[],
-  mode: DocxDeliveryMode = "download",
+  entries: JournalEntry[],
+  filename: string,
+  singleDayMode: boolean,
+  mode: DocxDeliveryMode,
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
-  const sorted = [...journals].sort((a, b) => a.date.localeCompare(b.date));
 
   const ctx = createFormalPdf("portrait", {
     marginX: 72,
@@ -109,11 +111,11 @@ export async function exportDailyLogbookPdf(
 
   const dayColW = 135;
   const descColW = ctx.contentWidth - dayColW;
-  const descPadH = 5;
+  const descPadH = 6;
   const descMaxW = descColW - descPadH * 2;
   const logLineH = 14;
 
-  const measuredEntries = sorted.map((entry) => {
+  const measuredEntries = entries.map((entry) => {
     ctx.doc.setFont(PDF_FONT, "bold");
     ctx.doc.setFontSize(12);
     const titleLines = ctx.doc.splitTextToSize(entry.title, descMaxW) as string[];
@@ -123,15 +125,17 @@ export async function exportDailyLogbookPdf(
       (p) => ctx.doc.splitTextToSize(p, descMaxW) as string[]
     );
     const bodyLineCount = bodyBlocks.reduce((acc, b) => acc + b.length, 0);
-    // Exact cell height: top pad (6) + baseline (10) + title lines + gap (2) + body lines + para gaps + bottom pad (8)
-    const minCellHeight =
+    const computedH =
       6 +
       10 +
       titleLines.length * logLineH +
       2 +
       bodyLineCount * logLineH +
       Math.max(0, bodyBlocks.length - 1) * 2 +
-      8;
+      10;
+    const minCellHeight = singleDayMode
+      ? Math.max(110, computedH)
+      : Math.max(28, computedH);
     return { entry, titleLines, bodyBlocks, minCellHeight };
   });
   ctx.doc.setFont(PDF_FONT, "normal");
@@ -147,14 +151,14 @@ export async function exportDailyLogbookPdf(
         ])
       : [["-", "Belum ada catatan kegiatan harian."]];
 
-  // Append DPL verification box row with colSpan: 2, drawn with mixed normal/bold text
+  const signBoxHeight = singleDayMode ? 176 : 146;
   const signRowIndex = body.length;
   body.push([
     {
       content: "",
       colSpan: 2,
       styles: {
-        minCellHeight: 146,
+        minCellHeight: signBoxHeight,
         cellPadding: 8,
       },
     },
@@ -169,6 +173,11 @@ export async function exportDailyLogbookPdf(
     theme: "grid",
     showHead: "everyPage",
     rowPageBreak: "avoid",
+    headStyles: {
+      fillColor: LOGBOOK_HEADER_RGB,
+      halign: "center",
+      cellPadding: { top: 5, right: 6, bottom: 5, left: 6 },
+    },
     bodyStyles: {
       cellPadding: { top: 6, right: descPadH, bottom: 6, left: descPadH },
     },
@@ -220,9 +229,9 @@ export async function exportDailyLogbookPdf(
           x,
           cy
         );
-        cy += 34;
+        cy += singleDayMode ? 52 : 34;
         ctx.doc.text("Tanda tangan Pembimbing :", x, cy);
-        cy += 46;
+        cy += singleDayMode ? 58 : 46;
         ctx.doc.setFont(PDF_FONT, "bold");
         ctx.doc.text(dplName, x, cy);
         cy += 15;
@@ -232,10 +241,44 @@ export async function exportDailyLogbookPdf(
     },
   });
 
-  return deliverPdf(ctx.doc, "Kegiatan_Harian_Kelompok_111_Desa_Muncang.pdf", {
+  return deliverPdf(ctx.doc, filename, {
     mode,
     folderKey: "harian",
   });
+}
+
+export async function exportSingleDailyLogbookPdf(
+  settings: SiteSettings,
+  entry: JournalEntry,
+  dayNumber: number,
+  mode: DocxDeliveryMode = "download",
+  logoOverride?: PdfKopLogos
+): Promise<DocxDeliveryResult> {
+  return buildDailyLogbookPdf(
+    settings,
+    [entry],
+    `HARI KE-${dayNumber}.pdf`,
+    true,
+    mode,
+    logoOverride
+  );
+}
+
+export async function exportDailyLogbookPdf(
+  settings: SiteSettings,
+  journals: JournalEntry[],
+  mode: DocxDeliveryMode = "download",
+  logoOverride?: PdfKopLogos
+): Promise<DocxDeliveryResult> {
+  const sorted = [...journals].sort((a, b) => a.date.localeCompare(b.date));
+  return buildDailyLogbookPdf(
+    settings,
+    sorted,
+    "Kegiatan_Harian_Kelompok_111_Desa_Muncang.pdf",
+    false,
+    mode,
+    logoOverride
+  );
 }
 
 export async function exportWeeklyReportPdf(
@@ -266,7 +309,7 @@ export async function exportWeeklyReportPdf(
       ["Kelompok KKN", "111"],
       [
         "Lokasi",
-        `${settings.villageName}, ${settings.districtName}, ${settings.regencyName}`,
+        `${settings.villageName}\n${settings.districtName}\n${settings.regencyName}`,
       ],
       ["Tema KKN", settings.themeName || "Muncang Berdaya"],
       ["Jumlah Peserta KKN per Kelompok", String(report.participantCount)],
@@ -293,44 +336,85 @@ export async function exportWeeklyReportPdf(
     y += 4;
   };
 
-  drawSection("1. Program KKN yang telah dilaksanakan", report.programsExecuted);
+  drawSection("A. Program KKN yang telah dilaksanakan", report.programsExecuted);
   drawSection(
-    "2. Tingkat pencapaian pelaksanaan program KKN",
+    "B. Tingkat pencapaian pelaksanaan program KKN",
     report.achievementLevel
   );
   drawSection(
-    "3. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
+    "C. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
     report.obstaclesAndSolutions
   );
 
-  y += 12;
-  y = ensurePdfSpace(ctx, y, 155);
+  y += 10;
+  y = ensurePdfSpace(ctx, y, 168);
   y = drawParagraphPdf(
     ctx,
     `Tasikmalaya, ${report.signDate || "………………… 2026"}`,
     y,
-    { align: "right", afterGap: 8 }
+    { align: "right", afterGap: 6 }
   );
   y = drawParagraphPdf(ctx, "Mengetahui,", y, {
     align: "center",
-    afterGap: 10,
+    afterGap: 6,
   });
 
-  drawTwoColumnSignaturePdf(
-    ctx,
-    {
-      roleLines: ["Dosen Pembimbing"],
-      name: settings.dplShortName || settings.dplName,
-      idLine: `NIP. ${settings.dplNip}`,
+  const halfW = ctx.contentWidth / 2;
+  const dplName = settings.dplShortName || settings.dplName;
+
+  runAutoTable(ctx, {
+    startY: y,
+    body: [
+      [
+        {
+          content: "Dosen Pembimbing",
+          styles: { halign: "center", valign: "middle", minCellHeight: 24 },
+        },
+        {
+          content: "Koordinator Desa",
+          styles: { halign: "center", valign: "middle", minCellHeight: 24 },
+        },
+      ],
+      [
+        {
+          content: "",
+          styles: { minCellHeight: 82 },
+        },
+        {
+          content: "",
+          styles: { minCellHeight: 82 },
+        },
+      ],
+    ],
+    theme: "grid",
+    rowPageBreak: "avoid",
+    columnStyles: {
+      0: { cellWidth: halfW },
+      1: { cellWidth: ctx.contentWidth - halfW },
     },
-    {
-      roleLines: ["Koordinator Desa"],
-      name: settings.kordesName,
-      idLine: `NPM. ${settings.kordesNpm}`,
+    didDrawCell(data) {
+      if (data.section === "body" && data.row.index === 1) {
+        const cx = data.cell.x + data.cell.width / 2;
+        const nameY = data.cell.y + data.cell.height - 25;
+        const idY = nameY + 14;
+        ctx.doc.setFont(PDF_FONT, "bold");
+        ctx.doc.setFontSize(12);
+        if (data.column.index === 0) {
+          ctx.doc.text(dplName, cx, nameY, { align: "center" });
+          ctx.doc.setFont(PDF_FONT, "normal");
+          ctx.doc.text(`NIP. ${settings.dplNip}`, cx, idY, {
+            align: "center",
+          });
+        } else {
+          ctx.doc.text(settings.kordesName, cx, nameY, { align: "center" });
+          ctx.doc.setFont(PDF_FONT, "normal");
+          ctx.doc.text(`NPM. ${settings.kordesNpm}`, cx, idY, {
+            align: "center",
+          });
+        }
+      }
     },
-    y,
-    { align: "center", gapPt: 48 }
-  );
+  });
 
   return deliverPdf(ctx.doc, filename, { mode, folderKey: "mingguan" });
 }

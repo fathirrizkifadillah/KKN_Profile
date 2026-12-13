@@ -117,6 +117,10 @@ export function AdminAgendaTab({
 
         <div className="flex flex-wrap items-center gap-2">
           <DocumentExportBar
+            previewTitle="Tabel Kegiatan Kelompok (Non-Formal)"
+            onPreviewPdf={() =>
+              exportGroupAgendaPdf(settings, buildPayload(), "preview")
+            }
             onDownloadDocx={() =>
               exportGroupAgendaDocx(settings, buildPayload(), "download")
             }

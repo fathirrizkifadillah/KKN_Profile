@@ -265,12 +265,22 @@ export function buildFormalKopSuratTable(
 export function buildDxaMetaTable(
   pairs: [string, string][],
   totalWidth = PORTRAIT_USABLE_DXA,
-  opts?: { labelW?: number; boldLabel?: boolean; compact?: boolean }
+  opts?: {
+    labelW?: number;
+    boldLabel?: boolean;
+    compact?: boolean;
+    indentLeft?: number;
+  }
 ): Table {
-  const labelW = opts?.labelW ?? Math.round(totalWidth * 0.3);
-  const colonW = 280;
-  const valueW = totalWidth - labelW - colonW;
-  const colWidths = [labelW, colonW, valueW];
+  const indentLeft = opts?.indentLeft ?? 0;
+  const effectiveW = totalWidth - indentLeft;
+  const labelW = opts?.labelW ?? Math.round(effectiveW * 0.3);
+  const colonW = 240;
+  const valueW = Math.max(1200, effectiveW - labelW - colonW);
+  const colWidths =
+    indentLeft > 0
+      ? [indentLeft, labelW, colonW, valueW]
+      : [labelW, colonW, valueW];
   const padY = opts?.compact ? 5 : 15;
   const after = opts?.compact ? 0 : 25;
   const line = opts?.compact ? 220 : 240;
@@ -280,50 +290,67 @@ export function buildDxaMetaTable(
     columnWidths: colWidths,
     layout: TableLayoutType.FIXED,
     borders: INVISIBLE_TABLE_BORDERS,
-    rows: pairs.map(
-      ([label, value]) =>
-        new TableRow({
-          children: [
-            new TableCell({
-              width: { size: colWidths[0], type: WidthType.DXA },
-              borders: NO_BORDER,
-              margins: { top: padY, bottom: padY, left: 0, right: 30 },
-              children: [
+    rows: pairs.map(([label, value]) => {
+      const valueLines = (value || "").split("\n");
+      const spacerCells =
+        indentLeft > 0
+          ? [
+              new TableCell({
+                width: { size: indentLeft, type: WidthType.DXA },
+                borders: NO_BORDER,
+                margins: { top: padY, bottom: padY, left: 0, right: 0 },
+                children: [new Paragraph({ spacing: { after: 0 }, children: [] })],
+              }),
+            ]
+          : [];
+
+      return new TableRow({
+        children: [
+          ...spacerCells,
+          new TableCell({
+            width: { size: labelW, type: WidthType.DXA },
+            borders: NO_BORDER,
+            margins: { top: padY, bottom: padY, left: 0, right: 30 },
+            children: [
+              new Paragraph({
+                spacing: { after, line },
+                children: [tRun(label, { bold: opts?.boldLabel })],
+              }),
+            ],
+          }),
+          new TableCell({
+            width: { size: colonW, type: WidthType.DXA },
+            borders: NO_BORDER,
+            margins: { top: padY, bottom: padY, left: 0, right: 30 },
+            children: [
+              new Paragraph({
+                spacing: { after, line },
+                children: [tRun(":")],
+              }),
+            ],
+          }),
+          new TableCell({
+            width: { size: valueW, type: WidthType.DXA },
+            borders: NO_BORDER,
+            margins: { top: padY, bottom: padY, left: 0, right: 0 },
+            children: valueLines.map(
+              (vLine, idx) =>
                 new Paragraph({
-                  spacing: { after, line },
-                  children: [tRun(label, { bold: opts?.boldLabel })],
-                }),
-              ],
-            }),
-            new TableCell({
-              width: { size: colWidths[1], type: WidthType.DXA },
-              borders: NO_BORDER,
-              margins: { top: padY, bottom: padY, left: 0, right: 30 },
-              children: [
-                new Paragraph({
-                  spacing: { after, line },
-                  children: [tRun(":")],
-                }),
-              ],
-            }),
-            new TableCell({
-              width: { size: colWidths[2], type: WidthType.DXA },
-              borders: NO_BORDER,
-              margins: { top: padY, bottom: padY, left: 0, right: 0 },
-              children: [
-                new Paragraph({
-                  spacing: { after, line },
-                  children: [tRun(value)],
-                }),
-              ],
-            }),
-          ],
-        })
-    ),
+                  spacing: {
+                    after: idx === valueLines.length - 1 ? after : 10,
+                    line,
+                  },
+                  children: [tRun(vLine)],
+                })
+            ),
+          }),
+        ],
+      });
+    }),
   });
 }
 
-export type DocxDeliveryMode = "download" | "drive";
+export type DocxDeliveryMode = "download" | "drive" | "preview";
 export type ExportDeliveryMode = DocxDeliveryMode;
 
 export interface DocxDeliveryResult {
@@ -334,6 +361,7 @@ export interface DocxDeliveryResult {
   webViewLink?: string;
   folderName?: string;
   folderPath?: string;
+  previewBlob?: Blob;
 }
 export type ExportDeliveryResult = DocxDeliveryResult;
 
