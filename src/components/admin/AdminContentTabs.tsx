@@ -44,8 +44,13 @@ import {
   exportSingleDailyLogbookPdf,
 } from "@/lib/export-lppm-pdf";
 import {
+  buildMatriksExcelPreview,
+  buildRencanaExcelPreview,
+  type ExcelSheetPreviewData,
   exportProgramMatrixXlsx,
+  exportProgramPlanXlsx,
   exportWordCanvasMatrixXlsx,
+  exportWordCanvasPlanXlsx,
 } from "@/lib/export-lppm-xlsx";
 import {
   exportWordCanvasDocx,
@@ -101,6 +106,24 @@ async function uploadMedia(
   return uploadClientMedia(file, folder);
 }
 
+function buildLppmExcelPreview(
+  settings: SiteSettings,
+  editable: LppmEditableDraft,
+  wordDoc?: WordCanvasDocument | null,
+  useWordDoc = false
+): ExcelSheetPreviewData {
+  if (editable.kind === "matriks") {
+    return buildMatriksExcelPreview(
+      settings,
+      useWordDoc && wordDoc ? wordDoc : editable.draft
+    );
+  }
+  return buildRencanaExcelPreview(
+    settings,
+    useWordDoc && wordDoc ? wordDoc : editable.draft
+  );
+}
+
 function executeLppmEditableDraft(
   settings: SiteSettings,
   editable: LppmEditableDraft,
@@ -114,6 +137,9 @@ function executeLppmEditableDraft(
     return format === "pdf"
       ? exportProgramMatrixPdf(settings, editable.draft, delivery)
       : exportProgramMatrixDocx(settings, editable.draft, delivery);
+  }
+  if (format === "xlsx") {
+    return exportProgramPlanXlsx(settings, editable.draft, delivery);
   }
   return format === "pdf"
     ? exportProgramPlanPdf(settings, editable.draft, delivery)
@@ -170,6 +196,7 @@ export function AdminProkerTab({
     wordDirty: boolean;
     isDirty: boolean;
     isPreviewStale: boolean;
+    excelPreview: ExcelSheetPreviewData;
   } | null>(null);
 
   async function openLppmModal(
@@ -188,6 +215,12 @@ export function AdminProkerTab({
     const clonedBaseline: LppmEditableDraft = structuredClone(editable);
     const clonedCurrent: LppmEditableDraft = structuredClone(editable);
     const initialWordDoc = lppmDraftToWordCanvasDocument(clonedCurrent);
+    const initialExcelPreview = buildLppmExcelPreview(
+      settings,
+      clonedCurrent,
+      initialWordDoc,
+      false
+    );
 
     if (openAs === "edit") {
       setLppmModal({
@@ -205,6 +238,7 @@ export function AdminProkerTab({
         wordDirty: false,
         isDirty: false,
         isPreviewStale: true,
+        excelPreview: initialExcelPreview,
       });
       return;
     }
@@ -233,6 +267,7 @@ export function AdminProkerTab({
           wordDirty: false,
           isDirty: false,
           isPreviewStale: false,
+          excelPreview: initialExcelPreview,
         });
       }
     } catch (err) {
@@ -249,6 +284,12 @@ export function AdminProkerTab({
     if (!lppmModal) return;
     setLppmBusy("refresh-preview");
     try {
+      const nextExcelPreview = buildLppmExcelPreview(
+        settings,
+        lppmModal.currentEditable,
+        lppmModal.wordDoc,
+        lppmModal.wordDirty
+      );
       const res =
         lppmModal.wordDirty && lppmModal.wordDoc
           ? await exportWordCanvasPdf(settings, lppmModal.wordDoc, "preview")
@@ -268,6 +309,7 @@ export function AdminProkerTab({
                   filename: res.filename,
                   blob: res.previewBlob!,
                 },
+                excelPreview: nextExcelPreview,
                 viewMode: "preview",
                 isPreviewStale: false,
               }
@@ -311,11 +353,17 @@ export function AdminProkerTab({
       const res =
         lppmModal.wordDirty && lppmModal.wordDoc
           ? format === "xlsx"
-            ? await exportWordCanvasMatrixXlsx(
-                settings,
-                lppmModal.wordDoc,
-                delivery
-              )
+            ? lppmModal.currentEditable.kind === "matriks"
+              ? await exportWordCanvasMatrixXlsx(
+                  settings,
+                  lppmModal.wordDoc,
+                  delivery
+                )
+              : await exportWordCanvasPlanXlsx(
+                  settings,
+                  lppmModal.wordDoc,
+                  delivery
+                )
             : format === "pdf"
               ? await exportWordCanvasPdf(settings, lppmModal.wordDoc, delivery)
               : await exportWordCanvasDocx(
@@ -517,6 +565,9 @@ export function AdminProkerTab({
             onDownloadPdf={() =>
               exportProgramPlanPdf(settings, items, "download")
             }
+            onDownloadXlsx={() =>
+              exportProgramPlanXlsx(settings, items, "download")
+            }
             onDriveDocx={(folderIdOverride) =>
               exportProgramPlanDocx(settings, items, {
                 mode: "drive",
@@ -525,6 +576,12 @@ export function AdminProkerTab({
             }
             onDrivePdf={(folderIdOverride) =>
               exportProgramPlanPdf(settings, items, {
+                mode: "drive",
+                folderIdOverride,
+              })
+            }
+            onDriveXlsx={(folderIdOverride) =>
+              exportProgramPlanXlsx(settings, items, {
                 mode: "drive",
                 folderIdOverride,
               })
@@ -1037,6 +1094,7 @@ export function AdminProkerTab({
 
       <PdfPreviewModal
         preview={lppmModal?.preview ?? null}
+        excelPreview={lppmModal?.excelPreview ?? null}
         onClose={() => setLppmModal(null)}
         viewMode={lppmModal?.viewMode}
         onViewModeChange={handleLppmModalViewMode}
@@ -1090,14 +1148,21 @@ export function AdminProkerTab({
                 setLppmModal((prev) => {
                   if (!prev) return null;
                   const restored = structuredClone(prev.baselineEditable);
+                  const restoredWordDoc = lppmDraftToWordCanvasDocument(restored);
                   return {
                     ...prev,
                     currentEditable: restored,
-                    wordDoc: lppmDraftToWordCanvasDocument(restored),
+                    wordDoc: restoredWordDoc,
                     wordSeedCounter: prev.wordSeedCounter + 1,
                     wordDirty: false,
                     isDirty: false,
                     isPreviewStale: true,
+                    excelPreview: buildLppmExcelPreview(
+                      settings,
+                      restored,
+                      restoredWordDoc,
+                      false
+                    ),
                   };
                 })
               }
@@ -1107,18 +1172,10 @@ export function AdminProkerTab({
         }
         onDownloadDocx={() => handleLppmModalExport("docx", "download")}
         onDownloadPdf={() => handleLppmModalExport("pdf", "download")}
-        onDownloadXlsx={
-          lppmModal?.currentEditable.kind === "matriks"
-            ? () => handleLppmModalExport("xlsx", "download")
-            : undefined
-        }
+        onDownloadXlsx={() => handleLppmModalExport("xlsx", "download")}
         onDriveDocx={() => handleLppmModalExport("docx", "drive")}
         onDrivePdf={() => handleLppmModalExport("pdf", "drive")}
-        onDriveXlsx={
-          lppmModal?.currentEditable.kind === "matriks"
-            ? () => handleLppmModalExport("xlsx", "drive")
-            : undefined
-        }
+        onDriveXlsx={() => handleLppmModalExport("xlsx", "drive")}
         busyAction={lppmBusy}
       />
 

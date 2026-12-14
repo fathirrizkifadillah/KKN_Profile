@@ -12,6 +12,8 @@ import {
   PencilSimple,
   X,
 } from "@phosphor-icons/react";
+import { ExcelSheetPreview } from "@/components/admin/ExcelSheetPreview";
+import type { ExcelSheetPreviewData } from "@/lib/export-lppm-xlsx";
 
 export interface PreviewDocumentState {
   title: string;
@@ -34,6 +36,7 @@ export function PdfPreviewModal({
   onViewModeChange,
   hasManualEdits = false,
   isPreviewStale = false,
+  excelPreview = null,
 }: {
   preview: PreviewDocumentState | null;
   onClose: () => void;
@@ -49,8 +52,16 @@ export function PdfPreviewModal({
   onViewModeChange?: (mode: "preview" | "edit") => void;
   hasManualEdits?: boolean;
   isPreviewStale?: boolean;
+  excelPreview?: ExcelSheetPreviewData | null;
 }) {
   const [objectUrl, setObjectUrl] = useState<string>("");
+  const [previewFormat, setPreviewFormat] = useState<"pdf" | "excel">("pdf");
+
+  useEffect(() => {
+    if (!preview) {
+      setPreviewFormat("pdf");
+    }
+  }, [preview]);
 
   useEffect(() => {
     if (!preview?.blob || preview.blob.size === 0) {
@@ -76,6 +87,7 @@ export function PdfPreviewModal({
   if (!preview) return null;
 
   const isEditMode = Boolean(editableContent) && viewMode === "edit";
+  const isExcelPreview = !isEditMode && Boolean(excelPreview) && previewFormat === "excel";
 
   return (
     <div
@@ -114,12 +126,51 @@ export function PdfPreviewModal({
                 ) : null}
               </div>
               <p className="truncate font-mono text-[11px] text-ink-muted">
-                {preview.filename}
+                {isExcelPreview && excelPreview
+                  ? excelPreview.filename
+                  : preview.filename}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {!isEditMode && excelPreview ? (
+              <div
+                role="tablist"
+                aria-label="Format pratinjau dokumen"
+                className="inline-flex rounded-full border border-line bg-paper-deep/65 p-0.5"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!isExcelPreview}
+                  onClick={() => setPreviewFormat("pdf")}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+                    !isExcelPreview
+                      ? "bg-surface text-maroon shadow-xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <FilePdf size={14} weight="bold" />
+                  <span>PDF</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isExcelPreview}
+                  onClick={() => setPreviewFormat("excel")}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+                    isExcelPreview
+                      ? "bg-surface text-[#1D6F42] shadow-xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <FileXls size={14} weight="bold" />
+                  <span>Excel (.xlsx)</span>
+                </button>
+              </div>
+            ) : null}
+
             {editableContent && onViewModeChange ? (
               <div
                 role="tablist"
@@ -161,7 +212,7 @@ export function PdfPreviewModal({
               </div>
             ) : null}
 
-            {!isEditMode && !isPreviewStale && objectUrl ? (
+            {!isEditMode && !isExcelPreview && !isPreviewStale && objectUrl ? (
               <a
                 href={objectUrl}
                 target="_blank"
@@ -190,7 +241,9 @@ export function PdfPreviewModal({
           </div>
         ) : (
           <div className="flex-1 overflow-hidden bg-paper-deep/65 p-2.5 sm:p-4">
-            {objectUrl ? (
+            {isExcelPreview && excelPreview ? (
+              <ExcelSheetPreview data={excelPreview} />
+            ) : objectUrl ? (
               <iframe
                 src={`${objectUrl}#toolbar=1&navpanes=0`}
                 title={`Preview ${preview.filename}`}
