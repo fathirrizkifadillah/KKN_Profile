@@ -256,9 +256,13 @@ async function buildDailyLogbookPdf(
   ]);
 
   const dplName = settings.dplShortName || settings.dplName;
-  const pageBottomTrack = new Map<
+  const pageBoxTrack = new Map<
     number,
-    { bottomY: number; closedAtEntryEnd: boolean }
+    {
+      minY: number;
+      maxY: number;
+      horizontalYs: number[];
+    }
   >();
 
   runAutoTable(ctx, {
@@ -286,38 +290,19 @@ async function buildDailyLogbookPdf(
         const sr = subRows[data.row.index];
         const cellBottom = data.cell.y + data.cell.height;
 
-        ctx.doc.setDrawColor(0, 0, 0);
-        ctx.doc.setLineWidth(0.6);
-
         if (data.column.index === 0) {
-          ctx.doc.line(data.cell.x, data.cell.y, data.cell.x, cellBottom);
-          ctx.doc.line(
-            data.cell.x + data.cell.width,
-            data.cell.y,
-            data.cell.x + data.cell.width,
-            cellBottom
-          );
-          if (sr.isFirstInEntry) {
-            ctx.doc.line(
-              data.cell.x,
-              data.cell.y,
-              data.cell.x + data.cell.width,
-              data.cell.y
-            );
-          }
-          if (sr.isLastInEntry) {
-            ctx.doc.line(
-              data.cell.x,
-              cellBottom,
-              data.cell.x + data.cell.width,
-              cellBottom
-            );
-          }
           const docPageNo = ctx.doc.getCurrentPageInfo().pageNumber;
-          pageBottomTrack.set(docPageNo, {
-            bottomY: cellBottom,
-            closedAtEntryEnd: sr.isLastInEntry,
-          });
+          const prevBox = pageBoxTrack.get(docPageNo);
+          const box = prevBox ?? {
+            minY: data.cell.y,
+            maxY: cellBottom,
+            horizontalYs: [],
+          };
+          box.minY = Math.min(box.minY, data.cell.y);
+          box.maxY = Math.max(box.maxY, cellBottom);
+          if (sr.isFirstInEntry) box.horizontalYs.push(data.cell.y);
+          if (sr.isLastInEntry) box.horizontalYs.push(cellBottom);
+          pageBoxTrack.set(docPageNo, box);
 
           if (sr.kind === "text" && sr.dateLine) {
             ctx.doc.setFont(PDF_FONT, "normal");
@@ -332,48 +317,23 @@ async function buildDailyLogbookPdf(
           return;
         }
 
-        if (data.column.index === 1) {
-          ctx.doc.line(
-            data.cell.x + data.cell.width,
-            data.cell.y,
-            data.cell.x + data.cell.width,
-            cellBottom
-          );
-          if (sr.isFirstInEntry) {
-            ctx.doc.line(
-              data.cell.x,
-              data.cell.y,
-              data.cell.x + data.cell.width,
-              data.cell.y
-            );
-          }
-          if (sr.isLastInEntry) {
-            ctx.doc.line(
-              data.cell.x,
-              cellBottom,
-              data.cell.x + data.cell.width,
-              cellBottom
-            );
-          }
-
-          if (sr.kind === "text") {
-            const x = data.cell.x + descPadH;
-            const textY = data.cell.y + sr.topExtra + 10.5;
-            if (sr.titleLine) {
-              ctx.doc.setFont(PDF_FONT, "bold");
-              ctx.doc.setFontSize(12);
-              ctx.doc.setTextColor(0, 0, 0);
-              ctx.doc.text(sr.titleLine, x, textY);
-            } else if (sr.richLine) {
-              ctx.doc.setFont(PDF_FONT, "normal");
-              drawWrappedRichLineAt(ctx.doc, sr.richLine, x, textY, {
-                pageWidth: ctx.pageWidth,
-                marginX: ctx.marginX,
-                size: 12,
-                align: "left",
-                isLastLine: true,
-              });
-            }
+        if (data.column.index === 1 && sr.kind === "text") {
+          const x = data.cell.x + descPadH;
+          const textY = data.cell.y + sr.topExtra + 10.5;
+          if (sr.titleLine) {
+            ctx.doc.setFont(PDF_FONT, "bold");
+            ctx.doc.setFontSize(12);
+            ctx.doc.setTextColor(0, 0, 0);
+            ctx.doc.text(sr.titleLine, x, textY);
+          } else if (sr.richLine) {
+            ctx.doc.setFont(PDF_FONT, "normal");
+            drawWrappedRichLineAt(ctx.doc, sr.richLine, x, textY, {
+              pageWidth: ctx.pageWidth,
+              marginX: ctx.marginX,
+              size: 12,
+              align: "left",
+              isLastLine: true,
+            });
           }
           return;
         }
@@ -407,16 +367,28 @@ async function buildDailyLogbookPdf(
     },
     didDrawPage() {
       const docPageNo = ctx.doc.getCurrentPageInfo().pageNumber;
-      const tracked = pageBottomTrack.get(docPageNo);
-      if (tracked && !tracked.closedAtEntryEnd) {
+      const box = pageBoxTrack.get(docPageNo);
+      if (box && box.maxY > box.minY) {
+        const xLeft = ctx.marginX;
+        const xMid = ctx.marginX + dayColW;
+        const xRight = ctx.marginX + ctx.contentWidth;
+
         ctx.doc.setDrawColor(0, 0, 0);
         ctx.doc.setLineWidth(0.6);
-        ctx.doc.line(
-          ctx.marginX,
-          tracked.bottomY,
-          ctx.marginX + ctx.contentWidth,
-          tracked.bottomY
-        );
+
+        // Draw crisp vertical borders AFTER all cell background fills finish
+        ctx.doc.line(xLeft, box.minY, xLeft, box.maxY);
+        ctx.doc.line(xMid, box.minY, xMid, box.maxY);
+        ctx.doc.line(xRight, box.minY, xRight, box.maxY);
+
+        // Close every entry boundary and page-bottom split cleanly
+        const drawnYs = new Set<number>();
+        for (const hy of [...box.horizontalYs, box.maxY]) {
+          const rounded = Math.round(hy * 100);
+          if (drawnYs.has(rounded)) continue;
+          drawnYs.add(rounded);
+          ctx.doc.line(xLeft, hy, xRight, hy);
+        }
       }
     },
   });
