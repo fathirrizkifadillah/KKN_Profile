@@ -4,8 +4,10 @@ import {
   AlignmentType,
   BorderStyle,
   type Document,
+  Header,
   ImageRun,
   Packer,
+  PageOrientation,
   Paragraph,
   Table,
   TableCell,
@@ -281,6 +283,70 @@ export function buildFormalKopSuratTable(
       }),
     ],
   });
+}
+
+/**
+ * Builds a Word Document section whose Kop Surat is placed inside the page Header
+ * so every page (1, 2, 3, ...) repeats Kop Surat cleanly without body collision.
+ */
+export function buildFormalKopSection(
+  settings: SiteSettings,
+  logoUnsil: Uint8Array | null,
+  logoKkn: Uint8Array | null,
+  children: (Paragraph | Table)[],
+  opts?: {
+    layout?: "portrait" | "landscape";
+    compact?: boolean;
+    margin?: {
+      top?: number;
+      bottom?: number;
+      left?: number;
+      right?: number;
+      header?: number;
+    };
+  }
+) {
+  const layout = opts?.layout ?? "portrait";
+  const compact = Boolean(opts?.compact);
+  const isLandscape = layout === "landscape";
+
+  const defaultMargin = isLandscape
+    ? compact
+      ? { header: 300, top: 1860, bottom: 360, left: 720, right: 720 }
+      : { header: 360, top: 2040, bottom: 520, left: 720, right: 720 }
+    : { header: 540, top: 2280, bottom: 1080, left: 1440, right: 1440 };
+
+  return {
+    properties: {
+      page: {
+        size: isLandscape
+          ? {
+              width: 11906,
+              height: 16838,
+              orientation: PageOrientation.LANDSCAPE,
+            }
+          : { width: 11906, height: 16838 },
+        margin: {
+          header: opts?.margin?.header ?? defaultMargin.header,
+          top: opts?.margin?.top ?? defaultMargin.top,
+          bottom: opts?.margin?.bottom ?? defaultMargin.bottom,
+          left: opts?.margin?.left ?? defaultMargin.left,
+          right: opts?.margin?.right ?? defaultMargin.right,
+        },
+      },
+    },
+    headers: {
+      default: new Header({
+        children: [
+          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
+            layout,
+            compact,
+          }),
+        ],
+      }),
+    },
+    children,
+  };
 }
 
 export function buildDxaMetaTable(

@@ -15,7 +15,7 @@ import {
 } from "docx";
 import {
   buildDxaMetaTable,
-  buildFormalKopSuratTable,
+  buildFormalKopSection,
   deliverDocx,
   type DocxDeliveryInput,
   type DocxDeliveryResult,
@@ -60,20 +60,14 @@ export async function exportSuratIzinDocx(
 
   const doc = new Document({
     sections: [
-      {
-        properties: {
-          page: {
-            size: { width: 11906, height: 16838 },
-            margin: { top: 1080, bottom: 1200, left: 1440, right: 1440 },
-          },
-        },
-        children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-            layout: "portrait",
-          }),
+      buildFormalKopSection(
+        settings,
+        logoUnsil,
+        logoKkn,
+        [
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { before: 240, after: 240 },
+            spacing: { before: 120, after: 240 },
             children: [
               tRun(draft.heading || "IZIN MENINGGALKAN LOKASI KKN", {
                 bold: true,
@@ -160,7 +154,8 @@ export async function exportSuratIzinDocx(
             children: [tRun(draft.approverIdLine)],
           }),
         ],
-      },
+        { margin: { bottom: 1200 } }
+      ),
     ],
   });
 
@@ -183,20 +178,14 @@ export async function exportBeritaAcaraDocx(
 
   const doc = new Document({
     sections: [
-      {
-        properties: {
-          page: {
-            size: { width: 11906, height: 16838 },
-            margin: { top: 1080, bottom: 1200, left: 1440, right: 1440 },
-          },
-        },
-        children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-            layout: "portrait",
-          }),
+      buildFormalKopSection(
+        settings,
+        logoUnsil,
+        logoKkn,
+        [
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { before: 240, after: 240 },
+            spacing: { before: 120, after: 240 },
             children: [tRun(draft.heading || "BERITA ACARA", { bold: true })],
           }),
           new Paragraph({
@@ -342,7 +331,8 @@ export async function exportBeritaAcaraDocx(
             ],
           }),
         ],
-      },
+        { margin: { bottom: 1200 } }
+      ),
     ],
   });
 
@@ -543,126 +533,115 @@ export async function exportDaftarHadirDocx(
 
   const doc = new Document({
     sections: [
-      {
-        properties: {
-          page: {
-            size: { width: 11906, height: 16838 },
-            margin: { top: 1080, bottom: 1080, left: 1440, right: 1440 },
-          },
-        },
-        children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-            layout: "portrait",
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 220, after: 180 },
-            children: [tRun("DAFTAR HADIR KEGIATAN", { bold: true })],
-          }),
-          buildDxaMetaTable(
-            [
-              ["KELOMPOK", "111"],
-              ["NAMA KEGIATAN", input.title || "-"],
-              ["HARI/TGL", dateInfo.full || "-"],
-              ["TEMPAT", input.location || "-"],
-              ["WAKTU", input.timeRange || "08.00 WIB s.d. selesai"],
-              ["KEGIATAN KE", input.sessionNumber || "-"],
-            ],
-            PORTRAIT_USABLE_DXA,
-            { labelW: 2400, boldLabel: true, compact: true }
-          ),
-          new Paragraph({ spacing: { before: 140, after: 0 }, children: [] }),
-          new Table({
-            width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
-            columnWidths: colWidths,
-            layout: TableLayoutType.FIXED,
-            rows: tableRows,
-          }),
-          new Paragraph({ spacing: { before: 280, after: 0 }, children: [] }),
-          new Table({
-            width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
-            columnWidths: sigWidths,
-            layout: TableLayoutType.FIXED,
-            borders: INVISIBLE_TABLE_BORDERS,
-            rows: [
-              new TableRow({
-                cantSplit: true,
-                children: [
-                  new TableCell({
-                    width: { size: sigWidths[0], type: WidthType.DXA },
-                    borders: NO_BORDER,
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 680 },
-                        children: [tRun("Koordinator Desa")],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [tRun(settings.kordesName, { bold: true })],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [tRun(`NPM. ${settings.kordesNpm}`)],
-                      }),
-                    ],
-                  }),
-                  new TableCell({
-                    width: { size: sigWidths[1], type: WidthType.DXA },
-                    borders: NO_BORDER,
-                    children: [new Paragraph({ children: [] })],
-                  }),
-                  new TableCell({
-                    width: { size: sigWidths[2], type: WidthType.DXA },
-                    borders: NO_BORDER,
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 680 },
-                        children: [tRun("Penanggung Jawab")],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [
-                          tRun(input.picName || settings.kordesName, {
-                            bold: true,
-                          }),
-                        ],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        children: [
-                          tRun(`NPM. ${input.picNpm || settings.kordesNpm}`),
-                        ],
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-            ],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 260, after: 40 },
-            children: [tRun("Mengetahui,")],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 680 },
-            children: [tRun("Dosen Pembimbing")],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            children: [
-              tRun(settings.dplShortName || settings.dplName, { bold: true }),
-            ],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            children: [tRun(`NIP. ${settings.dplNip}`)],
-          }),
-        ],
-      },
+      buildFormalKopSection(settings, logoUnsil, logoKkn, [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 120, after: 180 },
+          children: [tRun("DAFTAR HADIR KEGIATAN", { bold: true })],
+        }),
+        buildDxaMetaTable(
+          [
+            ["KELOMPOK", "111"],
+            ["NAMA KEGIATAN", input.title || "-"],
+            ["HARI/TGL", dateInfo.full || "-"],
+            ["TEMPAT", input.location || "-"],
+            ["WAKTU", input.timeRange || "08.00 WIB s.d. selesai"],
+            ["KEGIATAN KE", input.sessionNumber || "-"],
+          ],
+          PORTRAIT_USABLE_DXA,
+          { labelW: 2400, boldLabel: true, compact: true }
+        ),
+        new Paragraph({ spacing: { before: 140, after: 0 }, children: [] }),
+        new Table({
+          width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+          columnWidths: colWidths,
+          layout: TableLayoutType.FIXED,
+          rows: tableRows,
+        }),
+        new Paragraph({ spacing: { before: 280, after: 0 }, children: [] }),
+        new Table({
+          width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+          columnWidths: sigWidths,
+          layout: TableLayoutType.FIXED,
+          borders: INVISIBLE_TABLE_BORDERS,
+          rows: [
+            new TableRow({
+              cantSplit: true,
+              children: [
+                new TableCell({
+                  width: { size: sigWidths[0], type: WidthType.DXA },
+                  borders: NO_BORDER,
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 680 },
+                      children: [tRun("Koordinator Desa")],
+                    }),
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      children: [tRun(settings.kordesName, { bold: true })],
+                    }),
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      children: [tRun(`NPM. ${settings.kordesNpm}`)],
+                    }),
+                  ],
+                }),
+                new TableCell({
+                  width: { size: sigWidths[1], type: WidthType.DXA },
+                  borders: NO_BORDER,
+                  children: [new Paragraph({ children: [] })],
+                }),
+                new TableCell({
+                  width: { size: sigWidths[2], type: WidthType.DXA },
+                  borders: NO_BORDER,
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 680 },
+                      children: [tRun("Penanggung Jawab")],
+                    }),
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      children: [
+                        tRun(input.picName || settings.kordesName, {
+                          bold: true,
+                        }),
+                      ],
+                    }),
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      children: [
+                        tRun(`NPM. ${input.picNpm || settings.kordesNpm}`),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 260, after: 40 },
+          children: [tRun("Mengetahui,")],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 680 },
+          children: [tRun("Dosen Pembimbing")],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [
+            tRun(settings.dplShortName || settings.dplName, { bold: true }),
+          ],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [tRun(`NIP. ${settings.dplNip}`)],
+        }),
+      ]),
     ],
   });
 
@@ -698,20 +677,14 @@ export async function exportSuratKeluarDocx(
 
   const doc = new Document({
     sections: [
-      {
-        properties: {
-          page: {
-            size: { width: 11906, height: 16838 },
-            margin: { top: 1080, bottom: 1200, left: 1440, right: 1440 },
-          },
-        },
-        children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-            layout: "portrait",
-          }),
+      buildFormalKopSection(
+        settings,
+        logoUnsil,
+        logoKkn,
+        [
           new Paragraph({
             alignment: AlignmentType.RIGHT,
-            spacing: { before: 240, after: 200 },
+            spacing: { before: 120, after: 200 },
             children: [tRun(draft.dateLine)],
           }),
           buildDxaMetaTable(
@@ -874,7 +847,8 @@ export async function exportSuratKeluarDocx(
               ]
             : []),
         ],
-      },
+        { margin: { bottom: 1200 } }
+      ),
     ],
   });
 

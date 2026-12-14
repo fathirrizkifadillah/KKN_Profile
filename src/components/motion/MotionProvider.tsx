@@ -21,6 +21,31 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
       touchMultiplier: 1.4,
+      prevent: (node) => {
+        if (
+          node.closest(
+            "[data-lenis-prevent], [role='dialog'], [aria-modal='true']"
+          )
+        ) {
+          return true;
+        }
+        let cur: HTMLElement | null = node;
+        while (cur && cur !== document.documentElement) {
+          const style = window.getComputedStyle(cur);
+          const oy = style.overflowY;
+          const ox = style.overflowX;
+          if (
+            ((oy === "auto" || oy === "scroll" || oy === "overlay") &&
+              cur.scrollHeight > cur.clientHeight + 1) ||
+            ((ox === "auto" || ox === "scroll" || ox === "overlay") &&
+              cur.scrollWidth > cur.clientWidth + 1)
+          ) {
+            return true;
+          }
+          cur = cur.parentElement;
+        }
+        return false;
+      },
     });
 
     let rafId = 0;

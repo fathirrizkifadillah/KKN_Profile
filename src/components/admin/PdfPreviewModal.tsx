@@ -98,6 +98,7 @@ export function PdfPreviewModal({
       onClick={onClose}
     >
       <div
+        data-lenis-prevent
         className={`flex ${isExcelPreview ? "h-[92dvh]" : "max-h-[94dvh]"} w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-line bg-surface text-ink shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >

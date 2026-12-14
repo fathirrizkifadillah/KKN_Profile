@@ -216,42 +216,42 @@ export function DocumentationHub({
                       <button
                         type="button"
                         onClick={() => openJournal(entry, 0)}
-                        className="block cursor-pointer overflow-hidden bg-paper-deep text-left lg:col-span-4"
+                        className="block h-56 w-full cursor-pointer overflow-hidden bg-paper-deep text-left sm:h-64 lg:col-span-4 lg:h-[264px]"
                       >
                         <img
                           src={photos[0]}
                           alt={entry.title}
-                          className="h-56 w-full object-cover transition-transform duration-300 hover:scale-[1.02] lg:h-full"
+                          className="h-full w-full object-cover object-[center_22%] transition-transform duration-300 hover:scale-[1.02]"
                         />
                       </button>
                     ) : photos.length === 2 ? (
-                      <div className="grid grid-cols-2 gap-1 bg-paper-deep lg:col-span-4 lg:grid-cols-1 lg:grid-rows-2">
+                      <div className="grid h-52 grid-cols-2 gap-1 bg-paper-deep sm:h-60 lg:col-span-4 lg:h-[264px]">
                         {photos.map((url, pIdx) => (
                           <button
                             key={url}
                             type="button"
                             onClick={() => openJournal(entry, pIdx)}
-                            className="block h-44 w-full cursor-pointer overflow-hidden text-left lg:h-full"
+                            className="block h-full w-full cursor-pointer overflow-hidden text-left"
                           >
                             <img
                               src={url}
                               alt={`${entry.title} — foto ${pIdx + 1}`}
-                              className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                              className="h-full w-full object-cover object-[center_22%] transition-transform duration-300 hover:scale-[1.03]"
                             />
                           </button>
                         ))}
                       </div>
                     ) : photos.length >= 3 ? (
-                      <div className="grid grid-cols-2 gap-1 bg-paper-deep lg:col-span-4">
+                      <div className="grid h-56 grid-cols-2 grid-rows-2 gap-1 bg-paper-deep sm:h-60 lg:col-span-4 lg:h-[264px]">
                         <button
                           type="button"
                           onClick={() => openJournal(entry, 0)}
-                          className="col-span-2 block h-44 w-full cursor-pointer overflow-hidden text-left lg:h-40"
+                          className="row-span-2 block h-full w-full cursor-pointer overflow-hidden text-left"
                         >
                           <img
                             src={photos[0]}
                             alt={`${entry.title} — foto 1`}
-                            className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                            className="h-full w-full object-cover object-[center_22%] transition-transform duration-300 hover:scale-[1.03]"
                           />
                         </button>
                         {photos.slice(1, 3).map((url, subIdx) => (
@@ -259,12 +259,12 @@ export function DocumentationHub({
                             key={url}
                             type="button"
                             onClick={() => openJournal(entry, subIdx + 1)}
-                            className="block h-28 w-full cursor-pointer overflow-hidden text-left lg:h-28"
+                            className="relative block h-full w-full cursor-pointer overflow-hidden text-left"
                           >
                             <img
                               src={url}
                               alt={`${entry.title} — foto ${subIdx + 2}`}
-                              className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                              className="h-full w-full object-cover object-[center_22%] transition-transform duration-300 hover:scale-[1.03]"
                             />
                           </button>
                         ))}
@@ -483,7 +483,8 @@ export function DocumentationHub({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
               transition={{ type: "spring", stiffness: 320, damping: 28 }}
-              className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-line bg-surface p-6 sm:p-8"
+              data-lenis-prevent
+              className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border border-line bg-surface p-6 sm:p-8"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-4">
@@ -524,11 +525,11 @@ export function DocumentationHub({
                 );
                 return (
                   <div className="mt-5 space-y-2.5">
-                    <div className="overflow-hidden rounded-2xl bg-paper-deep">
+                    <div className="overflow-hidden rounded-2xl bg-paper-deep/65">
                       <img
                         src={modalPhotos[safeIdx]}
                         alt={`${activeJournal.title} — foto ${safeIdx + 1}`}
-                        className="max-h-80 w-full object-cover"
+                        className="max-h-[380px] w-full object-contain"
                       />
                     </div>
                     {modalPhotos.length > 1 ? (
@@ -590,7 +591,8 @@ export function DocumentationHub({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ type: "spring", stiffness: 320, damping: 28 }}
-              className="max-h-[92dvh] w-full max-w-4xl overflow-hidden rounded-3xl border border-paper/20 bg-surface"
+              data-lenis-prevent
+              className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto overscroll-contain rounded-3xl border border-paper/20 bg-surface"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="relative bg-ink">

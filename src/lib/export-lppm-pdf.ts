@@ -103,10 +103,39 @@ async function buildDailyLogbookPdf(
   const descMaxW = descColW - descPadH * 2;
   const logLineH = 14;
 
-  const measuredEntries = entries.map((entry) => {
+  type DailyLogSubRow =
+    | {
+        kind: "text";
+        dateLine: string;
+        titleLine?: string;
+        richLine?: ReturnType<typeof layoutRichLinesPdf>[number];
+        topExtra: number;
+        bottomExtra: number;
+        isFirstInEntry: boolean;
+        isLastInEntry: boolean;
+      }
+    | {
+        kind: "pad";
+        padHeight: number;
+        isFirstInEntry: boolean;
+        isLastInEntry: boolean;
+      };
+
+  const subRows: DailyLogSubRow[] = [];
+  const lineStep = 14;
+
+  for (const entry of entries) {
+    ctx.doc.setFont(PDF_FONT, "normal");
+    ctx.doc.setFontSize(12);
+    const dateLines = ctx.doc.splitTextToSize(
+      formatDayDateId(entry.date),
+      dayColW - 10
+    ) as string[];
+
     ctx.doc.setFont(PDF_FONT, "bold");
     ctx.doc.setFontSize(12);
     const titleLines = ctx.doc.splitTextToSize(entry.title, descMaxW) as string[];
+
     ctx.doc.setFont(PDF_FONT, "normal");
     const parsedParas = parseRichParagraphs(entry.content || entry.summary);
     const bodyBlocks = parsedParas.map((p) =>
@@ -116,32 +145,101 @@ async function buildDailyLogbookPdf(
         firstLineIndentPt: p.indentLevel * 24,
       })
     );
-    const bodyLineCount = bodyBlocks.reduce((acc, b) => acc + b.length, 0);
-    const computedH =
-      6 +
-      10 +
-      titleLines.length * logLineH +
-      2 +
-      bodyLineCount * logLineH +
-      Math.max(0, bodyBlocks.length - 1) * 3 +
-      10;
-    const minCellHeight = singleDayMode
-      ? Math.max(110, computedH)
-      : Math.max(28, computedH);
-    return { entry, titleLines, bodyBlocks, minCellHeight };
-  });
+
+    const rightItems: Array<{
+      titleLine?: string;
+      richLine?: ReturnType<typeof layoutRichLinesPdf>[number];
+      topExtra: number;
+      bottomExtra: number;
+    }> = [];
+
+    titleLines.forEach((tLine, ti) => {
+      rightItems.push({
+        titleLine: tLine,
+        topExtra: ti === 0 ? 5 : 0,
+        bottomExtra: 0,
+      });
+    });
+
+    bodyBlocks.forEach((bLines, bi) => {
+      bLines.forEach((rLine, li) => {
+        rightItems.push({
+          richLine: rLine,
+          topExtra: li === 0 ? (bi === 0 ? 3 : 4) : 0,
+          bottomExtra: 0,
+        });
+      });
+    });
+
+    const lineRowCount = Math.max(dateLines.length, rightItems.length, 1);
+    const entryStartIdx = subRows.length;
+    let entryHeightSum = 0;
+
+    for (let i = 0; i < lineRowCount; i += 1) {
+      const rItem = rightItems[i];
+      const topExtra = rItem ? rItem.topExtra : i === 0 ? 5 : 0;
+      const bottomExtra = rItem ? rItem.bottomExtra : 0;
+      const rowH = lineStep + topExtra + bottomExtra;
+      entryHeightSum += rowH;
+      subRows.push({
+        kind: "text",
+        dateLine: dateLines[i] ?? "",
+        titleLine: rItem?.titleLine,
+        richLine: rItem?.richLine,
+        topExtra,
+        bottomExtra,
+        isFirstInEntry: i === 0,
+        isLastInEntry: false,
+      });
+    }
+
+    const targetMinEntryH = singleDayMode ? 110 : 28;
+    if (entryHeightSum + 6 < targetMinEntryH) {
+      subRows.push({
+        kind: "pad",
+        padHeight: targetMinEntryH - entryHeightSum,
+        isFirstInEntry: false,
+        isLastInEntry: true,
+      });
+    } else {
+      const last = subRows[subRows.length - 1];
+      if (last && last.kind === "text") {
+        last.bottomExtra += 6;
+        last.isLastInEntry = true;
+      } else if (entryStartIdx < subRows.length) {
+        subRows[subRows.length - 1].isLastInEntry = true;
+      }
+    }
+  }
   ctx.doc.setFont(PDF_FONT, "normal");
 
-  const body: RowInput[] =
-    measuredEntries.length > 0
-      ? measuredEntries.map((m) => [
-          formatDayDateId(m.entry.date),
-          {
-            content: "",
-            styles: { minCellHeight: m.minCellHeight },
+  const hasEntries = subRows.length > 0;
+  const body: RowInput[] = hasEntries
+    ? subRows.map((sr) => [
+        {
+          content: "",
+          styles: {
+            minCellHeight:
+              sr.kind === "pad"
+                ? sr.padHeight
+                : lineStep + sr.topExtra + sr.bottomExtra,
+            lineWidth: 0,
+            cellPadding: 0,
           },
-        ])
-      : [["-", "Belum ada catatan kegiatan harian."]];
+        },
+        {
+          content: "",
+          styles: {
+            minCellHeight:
+              sr.kind === "pad"
+                ? sr.padHeight
+                : lineStep + sr.topExtra + sr.bottomExtra,
+            lineWidth: 0,
+            cellPadding: 0,
+          },
+        },
+      ])
+    : [["-", "Belum ada catatan kegiatan harian."]];
 
   const signBoxHeight = singleDayMode ? 176 : 146;
   const signRowIndex = body.length;
@@ -152,11 +250,16 @@ async function buildDailyLogbookPdf(
       styles: {
         minCellHeight: signBoxHeight,
         cellPadding: 8,
+        lineWidth: 0.6,
       },
     },
   ]);
 
   const dplName = settings.dplShortName || settings.dplName;
+  const pageBottomTrack = new Map<
+    number,
+    { bottomY: number; closedAtEntryEnd: boolean }
+  >();
 
   runAutoTable(ctx, {
     startY: y,
@@ -179,36 +282,100 @@ async function buildDailyLogbookPdf(
     },
     didDrawCell(data) {
       if (data.section !== "body") return;
-      if (
-        data.row.index < signRowIndex &&
-        data.column.index === 1 &&
-        measuredEntries.length > 0
-      ) {
-        const m = measuredEntries[data.row.index];
-        const x = data.cell.x + descPadH;
-        let cy = data.cell.y + 6 + 10;
+      if (hasEntries && data.row.index < signRowIndex) {
+        const sr = subRows[data.row.index];
+        const cellBottom = data.cell.y + data.cell.height;
 
-        ctx.doc.setFont(PDF_FONT, "bold");
-        ctx.doc.setFontSize(12);
-        for (const tLine of m.titleLines) {
-          ctx.doc.text(tLine, x, cy);
-          cy += logLineH;
-        }
-        cy += 2;
-        ctx.doc.setFont(PDF_FONT, "normal");
-        for (let bi = 0; bi < m.bodyBlocks.length; bi += 1) {
-          const bLines = m.bodyBlocks[bi];
-          for (let li = 0; li < bLines.length; li += 1) {
-            drawWrappedRichLineAt(ctx.doc, bLines[li], x, cy, {
-              pageWidth: ctx.pageWidth,
-              marginX: ctx.marginX,
-              size: 12,
-              align: "left",
-              isLastLine: li === bLines.length - 1,
-            });
-            cy += logLineH;
+        ctx.doc.setDrawColor(0, 0, 0);
+        ctx.doc.setLineWidth(0.6);
+
+        if (data.column.index === 0) {
+          ctx.doc.line(data.cell.x, data.cell.y, data.cell.x, cellBottom);
+          ctx.doc.line(
+            data.cell.x + data.cell.width,
+            data.cell.y,
+            data.cell.x + data.cell.width,
+            cellBottom
+          );
+          if (sr.isFirstInEntry) {
+            ctx.doc.line(
+              data.cell.x,
+              data.cell.y,
+              data.cell.x + data.cell.width,
+              data.cell.y
+            );
           }
-          if (bi < m.bodyBlocks.length - 1) cy += 3;
+          if (sr.isLastInEntry) {
+            ctx.doc.line(
+              data.cell.x,
+              cellBottom,
+              data.cell.x + data.cell.width,
+              cellBottom
+            );
+          }
+          const docPageNo = ctx.doc.getCurrentPageInfo().pageNumber;
+          pageBottomTrack.set(docPageNo, {
+            bottomY: cellBottom,
+            closedAtEntryEnd: sr.isLastInEntry,
+          });
+
+          if (sr.kind === "text" && sr.dateLine) {
+            ctx.doc.setFont(PDF_FONT, "normal");
+            ctx.doc.setFontSize(12);
+            ctx.doc.setTextColor(0, 0, 0);
+            ctx.doc.text(
+              sr.dateLine,
+              data.cell.x + 5,
+              data.cell.y + sr.topExtra + 10.5
+            );
+          }
+          return;
+        }
+
+        if (data.column.index === 1) {
+          ctx.doc.line(
+            data.cell.x + data.cell.width,
+            data.cell.y,
+            data.cell.x + data.cell.width,
+            cellBottom
+          );
+          if (sr.isFirstInEntry) {
+            ctx.doc.line(
+              data.cell.x,
+              data.cell.y,
+              data.cell.x + data.cell.width,
+              data.cell.y
+            );
+          }
+          if (sr.isLastInEntry) {
+            ctx.doc.line(
+              data.cell.x,
+              cellBottom,
+              data.cell.x + data.cell.width,
+              cellBottom
+            );
+          }
+
+          if (sr.kind === "text") {
+            const x = data.cell.x + descPadH;
+            const textY = data.cell.y + sr.topExtra + 10.5;
+            if (sr.titleLine) {
+              ctx.doc.setFont(PDF_FONT, "bold");
+              ctx.doc.setFontSize(12);
+              ctx.doc.setTextColor(0, 0, 0);
+              ctx.doc.text(sr.titleLine, x, textY);
+            } else if (sr.richLine) {
+              ctx.doc.setFont(PDF_FONT, "normal");
+              drawWrappedRichLineAt(ctx.doc, sr.richLine, x, textY, {
+                pageWidth: ctx.pageWidth,
+                marginX: ctx.marginX,
+                size: 12,
+                align: "left",
+                isLastLine: true,
+              });
+            }
+          }
+          return;
         }
       }
 
@@ -236,6 +403,20 @@ async function buildDailyLogbookPdf(
         cy += 15;
         ctx.doc.setFont(PDF_FONT, "normal");
         ctx.doc.text(`NIP. ${settings.dplNip}`, x, cy);
+      }
+    },
+    didDrawPage() {
+      const docPageNo = ctx.doc.getCurrentPageInfo().pageNumber;
+      const tracked = pageBottomTrack.get(docPageNo);
+      if (tracked && !tracked.closedAtEntryEnd) {
+        ctx.doc.setDrawColor(0, 0, 0);
+        ctx.doc.setLineWidth(0.6);
+        ctx.doc.line(
+          ctx.marginX,
+          tracked.bottomY,
+          ctx.marginX + ctx.contentWidth,
+          tracked.bottomY
+        );
       }
     },
   });
@@ -694,7 +875,7 @@ export async function exportProgramPlanPdf(
     body,
     theme: "grid",
     showHead: "everyPage",
-    rowPageBreak: "avoid",
+    rowPageBreak: "auto",
     headStyles: {
       fillColor: HEADER_BLUE_RGB,
       fontSize: 11.5,
@@ -765,7 +946,7 @@ export async function exportGroupAgendaPdf(
     const widths = Array(dayCount).fill(colW) as number[];
     widths[dayCount - 1] = ctx.contentWidth - colW * (dayCount - 1);
 
-    y = ensurePdfSpace(ctx, y, 120);
+    y = ensurePdfSpace(ctx, y, 96);
     y = drawParagraphPdf(ctx, rangeTitle, y, { bold: true, afterGap: 4 });
 
     const headRow1: CellInput[] = [
@@ -811,7 +992,7 @@ export async function exportGroupAgendaPdf(
       body: [bodyRow],
       theme: "grid",
       showHead: "everyPage",
-      rowPageBreak: "avoid",
+      rowPageBreak: "auto",
       headStyles: {
         fontSize: 11.5,
         cellPadding: { top: 4, right: 3, bottom: 4, left: 3 },

@@ -29,6 +29,14 @@ export interface PdfKopLogos {
   logoKkn: PdfImagePayload | null;
 }
 
+export interface PdfRepeatingKopState {
+  settings: SiteSettings;
+  logos: PdfKopLogos;
+  compact: boolean;
+  kopStartY: number;
+  contentStartY: number;
+}
+
 export interface PdfPageContext {
   doc: jsPDF;
   pageWidth: number;
@@ -37,6 +45,8 @@ export interface PdfPageContext {
   marginTop: number;
   marginBottom: number;
   contentWidth: number;
+  repeatingKop?: PdfRepeatingKopState;
+  kopDrawnPages?: Set<number>;
 }
 
 let cachedBrowserLogos: PdfKopLogos | null = null;
@@ -146,33 +156,19 @@ export function createFormalPdf(
     marginTop,
     marginBottom,
     contentWidth,
+    kopDrawnPages: new Set<number>(),
   };
 }
 
-export function ensurePdfSpace(
-  ctx: PdfPageContext,
-  currentY: number,
-  neededPt: number
-): number {
-  if (currentY + neededPt > ctx.pageHeight - ctx.marginBottom) {
-    ctx.doc.addPage();
-    ctx.doc.setFont(PDF_FONT, "normal");
-    ctx.doc.setFontSize(PDF_FONT_SIZE_12);
-    ctx.doc.setTextColor(0, 0, 0);
-    return ctx.marginTop;
-  }
-  return currentY;
-}
-
-export function drawFormalKopSuratPdf(
+function renderKopSuratAtY(
   ctx: PdfPageContext,
   settings: SiteSettings,
   logos: PdfKopLogos,
-  opts?: { compact?: boolean }
+  kopStartY: number,
+  compact: boolean
 ): number {
-  const { doc, pageWidth, marginX, marginTop } = ctx;
+  const { doc, pageWidth, marginX } = ctx;
   const isLandscape = pageWidth > ctx.pageHeight;
-  const compact = Boolean(opts?.compact);
 
   const sideBandW = isLandscape ? 92 : 70;
   const logoLeftMax = isLandscape ? (compact ? 54 : 62) : 54;
@@ -224,8 +220,8 @@ export function drawFormalKopSuratPdf(
   ];
 
   const centerX = pageWidth / 2;
-  let y = marginTop + 9;
-  const blockTop = marginTop;
+  let y = kopStartY + 9;
+  const blockTop = kopStartY;
 
   for (const line of lines) {
     doc.setFont(PDF_FONT, line.bold ? "bold" : "normal");
@@ -269,6 +265,80 @@ export function drawFormalKopSuratPdf(
   doc.setTextColor(0, 0, 0);
 
   return ruleY + (compact ? 14 : 20);
+}
+
+export function ensureCurrentPageKop(
+  ctx: PdfPageContext,
+  explicitPageNo?: number
+): void {
+  if (!ctx.repeatingKop) return;
+  const pageNo = explicitPageNo ?? ctx.doc.getCurrentPageInfo().pageNumber;
+  if (!ctx.kopDrawnPages) ctx.kopDrawnPages = new Set<number>([1]);
+  if (ctx.kopDrawnPages.has(pageNo)) return;
+  ctx.kopDrawnPages.add(pageNo);
+
+  const savedFont = ctx.doc.getFont();
+  const savedSize = ctx.doc.getFontSize();
+  const savedLineFactor = ctx.doc.getLineHeightFactor();
+  renderKopSuratAtY(
+    ctx,
+    ctx.repeatingKop.settings,
+    ctx.repeatingKop.logos,
+    ctx.repeatingKop.kopStartY,
+    ctx.repeatingKop.compact
+  );
+  ctx.doc.setFont(savedFont.fontName, savedFont.fontStyle);
+  ctx.doc.setFontSize(savedSize);
+  ctx.doc.setLineHeightFactor(savedLineFactor);
+  ctx.doc.setTextColor(0, 0, 0);
+  ctx.doc.setDrawColor(0, 0, 0);
+  ctx.doc.setLineWidth(0.6);
+}
+
+export function ensurePdfSpace(
+  ctx: PdfPageContext,
+  currentY: number,
+  neededPt: number
+): number {
+  if (currentY + neededPt > ctx.pageHeight - ctx.marginBottom) {
+    ctx.doc.addPage();
+    ensureCurrentPageKop(ctx);
+    ctx.doc.setFont(PDF_FONT, "normal");
+    ctx.doc.setFontSize(PDF_FONT_SIZE_12);
+    ctx.doc.setTextColor(0, 0, 0);
+    return ctx.marginTop;
+  }
+  return currentY;
+}
+
+export function drawFormalKopSuratPdf(
+  ctx: PdfPageContext,
+  settings: SiteSettings,
+  logos: PdfKopLogos,
+  opts?: { compact?: boolean }
+): number {
+  const compact = Boolean(opts?.compact);
+  const kopStartY = ctx.repeatingKop?.kopStartY ?? ctx.marginTop;
+  const contentStartY = renderKopSuratAtY(
+    ctx,
+    settings,
+    logos,
+    kopStartY,
+    compact
+  );
+
+  ctx.repeatingKop = {
+    settings,
+    logos,
+    compact,
+    kopStartY,
+    contentStartY,
+  };
+  if (!ctx.kopDrawnPages) ctx.kopDrawnPages = new Set<number>();
+  ctx.kopDrawnPages.add(ctx.doc.getCurrentPageInfo().pageNumber);
+  ctx.marginTop = contentStartY;
+
+  return contentStartY;
 }
 
 export function drawHeadingPdf(
@@ -659,6 +729,10 @@ export function runAutoTable(ctx: PdfPageContext, options: UserOptions): number 
       ...(typeof options.margin === "object" && options.margin !== null
         ? options.margin
         : {}),
+    },
+    didDrawPage(hookData) {
+      ensureCurrentPageKop(ctx);
+      options.didDrawPage?.(hookData);
     },
   });
 

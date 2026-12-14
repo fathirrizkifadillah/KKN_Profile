@@ -3,7 +3,6 @@
 import {
   AlignmentType,
   Document,
-  PageOrientation,
   Paragraph,
   ShadingType,
   Table,
@@ -16,7 +15,7 @@ import {
 } from "docx";
 import type { CellInput, RowInput } from "jspdf-autotable";
 import {
-  buildFormalKopSuratTable,
+  buildFormalKopSection,
   deliverDocx,
   type DocxDeliveryInput,
   type DocxDeliveryResult,
@@ -238,8 +237,21 @@ function renderGridOrMatrixTableToDocx(
       });
     });
 
+    const rowTextLen = row.reduce(
+      (sum, cell) =>
+        sum +
+        cell.paragraphs.reduce(
+          (ps, p) => ps + p.runs.reduce((rs, r) => rs + r.text.length, 0),
+          0
+        ),
+      0
+    );
+    const hasRowSpan = row.some((c) => (c.rowSpan ?? 1) > 1);
+    const shouldPreventSplit =
+      isHeaderRow || isMatrix || hasRowSpan || rowTextLen < 180;
+
     return new TableRow({
-      cantSplit: true,
+      ...(shouldPreventSplit ? { cantSplit: true } : {}),
       ...(isHeaderRow ? { tableHeader: true } : {}),
       children: cells,
     });
@@ -374,29 +386,11 @@ export async function exportWordCanvasDocx(
 
   const doc = new Document({
     sections: [
-      {
-        properties: {
-          page: {
-            size: isLandscape
-              ? {
-                  width: 11906,
-                  height: 16838,
-                  orientation: PageOrientation.LANDSCAPE,
-                }
-              : { width: 11906, height: 16838 },
-            margin: isLandscape
-              ? { top: 360, bottom: 360, left: 720, right: 720 }
-              : { top: 1080, bottom: 1200, left: 1440, right: 1440 },
-          },
-        },
-        children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-            layout: isLandscape ? "landscape" : "portrait",
-            compact: Boolean(canvasDoc.compactHeader),
-          }),
-          ...children,
-        ],
-      },
+      buildFormalKopSection(settings, logoUnsil, logoKkn, children, {
+        layout: isLandscape ? "landscape" : "portrait",
+        compact: Boolean(canvasDoc.compactHeader),
+        margin: isLandscape ? undefined : { bottom: 1200 },
+      }),
     ],
   });
 
@@ -668,6 +662,10 @@ function drawGridOrMatrixTablePdf(
     false
   );
   const isMatrix = table.variant === "matrix";
+  const hasBodyRowSpan = table.rows.some(
+    (row) =>
+      !row.some((c) => c.isHeader) && row.some((c) => (c.rowSpan ?? 1) > 1)
+  );
 
   const headInputs: RowInput[] = [];
   const bodyInputs: RowInput[] = [];
@@ -740,7 +738,7 @@ function drawGridOrMatrixTablePdf(
     body: bodyInputs,
     theme: "grid",
     showHead: headInputs.length > 0 ? "everyPage" : "never",
-    rowPageBreak: "avoid",
+    rowPageBreak: isMatrix || hasBodyRowSpan ? "avoid" : "auto",
     headStyles: {
       fillColor: [217, 226, 243],
       fontSize: isMatrix ? 11.5 : 10.5,

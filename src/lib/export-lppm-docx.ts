@@ -3,7 +3,6 @@
 import {
   AlignmentType,
   Document,
-  PageOrientation,
   Paragraph,
   ShadingType,
   Table,
@@ -21,7 +20,7 @@ import {
 } from "@/lib/daily-agenda";
 import {
   buildDxaMetaTable,
-  buildFormalKopSuratTable,
+  buildFormalKopSection,
   deliverDocx,
   DOCX_FONT,
   type DocxDeliveryInput,
@@ -83,7 +82,6 @@ async function buildDailyLogbookDocument(
             entry.content || entry.summary
           );
           return new TableRow({
-            cantSplit: true,
             children: [
               new TableCell({
                 width: { size: colWidths[0], type: WidthType.DXA },
@@ -197,79 +195,68 @@ async function buildDailyLogbookDocument(
 
   return new Document({
     sections: [
-      {
-        properties: {
-          page: {
-            size: { width: 11906, height: 16838 },
-            margin: { top: 1080, bottom: 1080, left: 1440, right: 1440 },
-          },
-        },
-        children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-            layout: "portrait",
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 220, after: 200 },
-            children: [tRun("KEGIATAN HARIAN KELOMPOK", { bold: true })],
-          }),
-          buildDxaMetaTable(
-            [
-              ["Kelompok", "111"],
-              ["Desa", settings.villageName.replace(/^Desa\s+/i, "")],
-              ["Kecamatan", settings.districtName.replace(/^Kecamatan\s+/i, "")],
-              ["Kabupaten", settings.regencyName.replace(/^Kabupaten\s+/i, "")],
-              ["Tema", settings.themeName || "Muncang Berdaya"],
-            ],
-            PORTRAIT_USABLE_DXA,
-            { labelW: 2200, compact: true }
-          ),
-          new Paragraph({ spacing: { before: 160, after: 0 }, children: [] }),
-          new Table({
-            width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
-            columnWidths: colWidths,
-            layout: TableLayoutType.FIXED,
-            rows: [
-              new TableRow({
-                tableHeader: true,
-                cantSplit: true,
-                children: [
-                  new TableCell({
-                    width: { size: colWidths[0], type: WidthType.DXA },
-                    borders: THIN_BORDER,
-                    shading: headerShade,
-                    margins: { top: 90, bottom: 90, left: 120, right: 120 },
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 0 },
-                        children: [tRun("Hari/Tanggal", { bold: true })],
-                      }),
-                    ],
-                  }),
-                  new TableCell({
-                    width: { size: colWidths[1], type: WidthType.DXA },
-                    borders: THIN_BORDER,
-                    shading: headerShade,
-                    margins: { top: 90, bottom: 90, left: 120, right: 120 },
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 0 },
-                        children: [
-                          tRun("Uraian Tentang Kegiatan", { bold: true }),
-                        ],
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-              ...bodyRows,
-              signRow,
-            ],
-          }),
-        ],
-      },
+      buildFormalKopSection(settings, logoUnsil, logoKkn, [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 120, after: 200 },
+          children: [tRun("KEGIATAN HARIAN KELOMPOK", { bold: true })],
+        }),
+        buildDxaMetaTable(
+          [
+            ["Kelompok", "111"],
+            ["Desa", settings.villageName.replace(/^Desa\s+/i, "")],
+            ["Kecamatan", settings.districtName.replace(/^Kecamatan\s+/i, "")],
+            ["Kabupaten", settings.regencyName.replace(/^Kabupaten\s+/i, "")],
+            ["Tema", settings.themeName || "Muncang Berdaya"],
+          ],
+          PORTRAIT_USABLE_DXA,
+          { labelW: 2200, compact: true }
+        ),
+        new Paragraph({ spacing: { before: 160, after: 0 }, children: [] }),
+        new Table({
+          width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+          columnWidths: colWidths,
+          layout: TableLayoutType.FIXED,
+          rows: [
+            new TableRow({
+              tableHeader: true,
+              cantSplit: true,
+              children: [
+                new TableCell({
+                  width: { size: colWidths[0], type: WidthType.DXA },
+                  borders: THIN_BORDER,
+                  shading: headerShade,
+                  margins: { top: 90, bottom: 90, left: 120, right: 120 },
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 0 },
+                      children: [tRun("Hari/Tanggal", { bold: true })],
+                    }),
+                  ],
+                }),
+                new TableCell({
+                  width: { size: colWidths[1], type: WidthType.DXA },
+                  borders: THIN_BORDER,
+                  shading: headerShade,
+                  margins: { top: 90, bottom: 90, left: 120, right: 120 },
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 0 },
+                      children: [
+                        tRun("Uraian Tentang Kegiatan", { bold: true }),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            ...bodyRows,
+            signRow,
+          ],
+        }),
+      ]),
     ],
   });
 }
@@ -344,127 +331,116 @@ export async function exportWeeklyReportDocx(
 
   const doc = new Document({
     sections: [
-      {
-        properties: {
-          page: {
-            size: { width: 11906, height: 16838 },
-            margin: { top: 1080, bottom: 1080, left: 1440, right: 1440 },
-          },
-        },
-        children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-            layout: "portrait",
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 220, after: 200 },
-            children: [tRun("LAPORAN MINGGUAN KELOMPOK", { bold: true })],
-          }),
-          buildDxaMetaTable(
+      buildFormalKopSection(settings, logoUnsil, logoKkn, [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 120, after: 200 },
+          children: [tRun("LAPORAN MINGGUAN KELOMPOK", { bold: true })],
+        }),
+        buildDxaMetaTable(
+          [
+            ["Kelompok KKN", "111"],
             [
-              ["Kelompok KKN", "111"],
-              [
-                "Lokasi",
-                `${settings.villageName}\n${settings.districtName}\n${settings.regencyName}`,
-              ],
-              ["Tema KKN", settings.themeName || "Muncang Berdaya"],
-              [
-                "Jumlah Peserta KKN per Kelompok",
-                String(report.participantCount),
-              ],
-              [
-                "Laporan berkala minggu ke",
-                report.weekNumber === 0 ? "Pra-KKN" : String(report.weekNumber),
-              ],
+              "Lokasi",
+              `${settings.villageName}\n${settings.districtName}\n${settings.regencyName}`,
             ],
-            PORTRAIT_USABLE_DXA,
-            { labelW: 3600, compact: true }
-          ),
-          ...sectionParagraphs(
-            "A. Program KKN yang telah dilaksanakan",
-            report.programsExecuted
-          ),
-          ...sectionParagraphs(
-            "B. Tingkat pencapaian pelaksanaan program KKN",
-            report.achievementLevel
-          ),
-          ...sectionParagraphs(
-            "C. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
-            report.obstaclesAndSolutions
-          ),
-          new Paragraph({
-            alignment: AlignmentType.RIGHT,
-            spacing: { before: 360, after: 140 },
-            children: [
-              tRun(`Tasikmalaya, ${report.signDate || "………………… 2026"}`),
+            ["Tema KKN", settings.themeName || "Muncang Berdaya"],
+            [
+              "Jumlah Peserta KKN per Kelompok",
+              String(report.participantCount),
             ],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 140 },
-            children: [tRun("Mengetahui,")],
-          }),
-          new Table({
-            width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
-            columnWidths: sigWidths,
-            layout: TableLayoutType.FIXED,
-            borders: INVISIBLE_TABLE_BORDERS,
-            rows: [
-              new TableRow({
-                cantSplit: true,
-                children: [
-                  new TableCell({
-                    width: { size: sigWidths[0], type: WidthType.DXA },
-                    borders: NO_BORDER,
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 680 },
-                        children: [tRun("Dosen Pembimbing,")],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 20 },
-                        children: [
-                          tRun(settings.dplShortName || settings.dplName, {
-                            bold: true,
-                          }),
-                        ],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 0 },
-                        children: [tRun(`NIP. ${settings.dplNip}`)],
-                      }),
-                    ],
-                  }),
-                  new TableCell({
-                    width: { size: sigWidths[1], type: WidthType.DXA },
-                    borders: NO_BORDER,
-                    children: [
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 680 },
-                        children: [tRun("Koordinator Desa,")],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 20 },
-                        children: [tRun(settings.kordesName, { bold: true })],
-                      }),
-                      new Paragraph({
-                        alignment: AlignmentType.CENTER,
-                        spacing: { after: 0 },
-                        children: [tRun(`NPM. ${settings.kordesNpm}`)],
-                      }),
-                    ],
-                  }),
-                ],
-              }),
+            [
+              "Laporan berkala minggu ke",
+              report.weekNumber === 0 ? "Pra-KKN" : String(report.weekNumber),
             ],
-          }),
-        ],
-      },
+          ],
+          PORTRAIT_USABLE_DXA,
+          { labelW: 3600, compact: true }
+        ),
+        ...sectionParagraphs(
+          "A. Program KKN yang telah dilaksanakan",
+          report.programsExecuted
+        ),
+        ...sectionParagraphs(
+          "B. Tingkat pencapaian pelaksanaan program KKN",
+          report.achievementLevel
+        ),
+        ...sectionParagraphs(
+          "C. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
+          report.obstaclesAndSolutions
+        ),
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          spacing: { before: 360, after: 140 },
+          children: [
+            tRun(`Tasikmalaya, ${report.signDate || "………………… 2026"}`),
+          ],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 140 },
+          children: [tRun("Mengetahui,")],
+        }),
+        new Table({
+          width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
+          columnWidths: sigWidths,
+          layout: TableLayoutType.FIXED,
+          borders: INVISIBLE_TABLE_BORDERS,
+          rows: [
+            new TableRow({
+              cantSplit: true,
+              children: [
+                new TableCell({
+                  width: { size: sigWidths[0], type: WidthType.DXA },
+                  borders: NO_BORDER,
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 680 },
+                      children: [tRun("Dosen Pembimbing,")],
+                    }),
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 20 },
+                      children: [
+                        tRun(settings.dplShortName || settings.dplName, {
+                          bold: true,
+                        }),
+                      ],
+                    }),
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 0 },
+                      children: [tRun(`NIP. ${settings.dplNip}`)],
+                    }),
+                  ],
+                }),
+                new TableCell({
+                  width: { size: sigWidths[1], type: WidthType.DXA },
+                  borders: NO_BORDER,
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 680 },
+                      children: [tRun("Koordinator Desa,")],
+                    }),
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 20 },
+                      children: [tRun(settings.kordesName, { bold: true })],
+                    }),
+                    new Paragraph({
+                      alignment: AlignmentType.CENTER,
+                      spacing: { after: 0 },
+                      children: [tRun(`NPM. ${settings.kordesNpm}`)],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ]),
     ],
   });
 
@@ -688,25 +664,14 @@ export async function exportProgramMatrixDocx(
 
   const doc = new Document({
     sections: [
-      {
-        properties: {
-          page: {
-            size: {
-              width: 11906,
-              height: 16838,
-              orientation: PageOrientation.LANDSCAPE,
-            },
-            margin: { top: 360, bottom: 360, left: 720, right: 720 },
-          },
-        },
-        children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-            layout: "landscape",
-            compact: true,
-          }),
+      buildFormalKopSection(
+        settings,
+        logoUnsil,
+        logoKkn,
+        [
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { before: 80, after: 60 },
+            spacing: { before: 40, after: 60 },
             children: [
               tRun(draft.heading || "MATRIKS PROGRAM (TIME SCHEDULE)", {
                 bold: true,
@@ -842,7 +807,8 @@ export async function exportProgramMatrixDocx(
               ]
             : []),
         ],
-      },
+        { layout: "landscape", compact: true }
+      ),
     ],
   });
 
@@ -953,9 +919,14 @@ export async function exportProgramPlanDocx(
         splitLines(item.notes),
       ];
 
+      const totalChars = values.reduce(
+        (sum, ls) => sum + ls.join(" ").length,
+        0
+      );
+
       dataRows.push(
         new TableRow({
-          cantSplit: true,
+          ...(totalChars < 220 ? { cantSplit: true } : {}),
           children: values.map((lines, cIdx) => {
             const col = columns[cIdx];
             return new TableCell({
@@ -986,26 +957,17 @@ export async function exportProgramPlanDocx(
 
   const doc = new Document({
     sections: [
-      {
-        properties: {
-          page: {
-            size: {
-              width: 11906,
-              height: 16838,
-              orientation: PageOrientation.LANDSCAPE,
-            },
-            margin: { top: 620, bottom: 620, left: 720, right: 720 },
-          },
-        },
-        children: [
-          buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-            layout: "landscape",
-            compact: false,
-          }),
+      buildFormalKopSection(
+        settings,
+        logoUnsil,
+        logoKkn,
+        [
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { before: 160, after: 140 },
-            children: [tRun(draft.heading || "RENCANA PROGRAM KKN", { bold: true })],
+            spacing: { before: 80, after: 140 },
+            children: [
+              tRun(draft.heading || "RENCANA PROGRAM KKN", { bold: true }),
+            ],
           }),
           buildDxaMetaTable(
             [
@@ -1061,7 +1023,12 @@ export async function exportProgramPlanDocx(
             innerGapPt: draft.signatureInnerGapPt,
           }),
         ],
-      },
+        {
+          layout: "landscape",
+          compact: false,
+          margin: { bottom: 620 },
+        }
+      ),
     ],
   });
 
@@ -1094,12 +1061,9 @@ export async function exportGroupAgendaDocx(
 
   const weekShade = { type: ShadingType.CLEAR, color: "auto", fill: "D9E2F3" };
   const children: (Paragraph | Table)[] = [
-    buildFormalKopSuratTable(settings, logoUnsil, logoKkn, {
-      layout: "portrait",
-    }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { before: 220, after: 200 },
+      spacing: { before: 120, after: 200 },
       children: [tRun("TABEL KEGIATAN KELOMPOK", { bold: true })],
     }),
   ];
@@ -1118,6 +1082,7 @@ export async function exportGroupAgendaDocx(
 
     children.push(
       new Paragraph({
+        keepNext: true,
         spacing: { before: 160, after: 60 },
         children: [tRun(rangeTitle, { bold: true })],
       })
@@ -1130,6 +1095,7 @@ export async function exportGroupAgendaDocx(
         layout: TableLayoutType.FIXED,
         rows: [
           new TableRow({
+            tableHeader: true,
             cantSplit: true,
             children: [
               new TableCell({
@@ -1151,6 +1117,7 @@ export async function exportGroupAgendaDocx(
             ],
           }),
           new TableRow({
+            tableHeader: true,
             cantSplit: true,
             children: wk.days.map(
               (d, idx) =>
@@ -1171,7 +1138,6 @@ export async function exportGroupAgendaDocx(
             ),
           }),
           new TableRow({
-            cantSplit: true,
             children: wk.days.map((d, idx) => {
               const item = byDate.get(d.isoDate);
               const lines = item?.activities?.length ? item.activities : [""];
@@ -1201,17 +1167,7 @@ export async function exportGroupAgendaDocx(
   }
 
   const doc = new Document({
-    sections: [
-      {
-        properties: {
-          page: {
-            size: { width: 11906, height: 16838 },
-            margin: { top: 1080, bottom: 1080, left: 1440, right: 1440 },
-          },
-        },
-        children,
-      },
-    ],
+    sections: [buildFormalKopSection(settings, logoUnsil, logoKkn, children)],
   });
 
   return deliverDocx(doc, "TABEL KEGIATAN KELOMPOK.docx", {
