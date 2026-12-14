@@ -98,11 +98,11 @@ export function PdfPreviewModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-line bg-surface text-ink shadow-2xl"
+        className={`flex ${isExcelPreview ? "h-[92dvh]" : "max-h-[94dvh]"} w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-line bg-surface text-ink shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-paper/80 px-4 py-3.5 sm:px-6">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-paper/80 px-4 py-3.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-maroon">
               {isEditMode ? (
@@ -240,7 +240,7 @@ export function PdfPreviewModal({
             {editableContent}
           </div>
         ) : (
-          <div className="flex-1 overflow-hidden bg-paper-deep/65 p-2.5 sm:p-4">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-paper-deep/65 p-2.5 sm:p-4">
             {isExcelPreview && excelPreview ? (
               <ExcelSheetPreview data={excelPreview} />
             ) : objectUrl ? (
@@ -258,7 +258,7 @@ export function PdfPreviewModal({
         )}
 
         {/* Action Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-paper/75 px-4 py-3 sm:px-6">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-paper/75 px-4 py-3 sm:px-6">
           <button
             type="button"
             onClick={onClose}

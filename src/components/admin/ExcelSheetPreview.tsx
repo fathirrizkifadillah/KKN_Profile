@@ -188,9 +188,9 @@ export function ExcelSheetPreview({
   }
 
   return (
-    <div className="flex h-full min-h-[55dvh] flex-col overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
       {/* Top Spreadsheet Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper-deep/60 px-3 py-2 text-xs">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-paper-deep/60 px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-md border border-[#1D6F42]/25 bg-[#1D6F42]/10 px-2 py-0.5 font-semibold text-[#1D6F42]">
             <FileXls size={14} weight="fill" />
@@ -265,7 +265,7 @@ export function ExcelSheetPreview({
       {/* Scrollable Spreadsheet Viewport */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 overflow-auto bg-[#ECEFF3] p-2.5 sm:p-4"
+        className="min-h-0 flex-1 overflow-auto overscroll-contain bg-[#ECEFF3] p-2.5 sm:p-4"
       >
         <div
           style={{
@@ -461,7 +461,7 @@ export function ExcelSheetPreview({
       </div>
 
       {/* Bottom Excel Sheet Tab Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-[#F8FAFC] px-3 py-1.5 text-[11px] text-ink-muted">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-[#F8FAFC] px-3 py-1.5 text-[11px] text-ink-muted">
         <div className="flex items-center gap-2">
           <div className="inline-flex items-center gap-1.5 rounded-t border-x border-t border-line border-b-2 border-b-[#1D6F42] bg-white px-2.5 py-1 font-semibold text-[#1D6F42]">
             <FileXls size={13} weight="fill" />
