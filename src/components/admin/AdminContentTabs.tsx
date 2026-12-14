@@ -44,6 +44,10 @@ import {
   exportSingleDailyLogbookPdf,
 } from "@/lib/export-lppm-pdf";
 import {
+  exportProgramMatrixXlsx,
+  exportWordCanvasMatrixXlsx,
+} from "@/lib/export-lppm-xlsx";
+import {
   exportWordCanvasDocx,
   exportWordCanvasPdf,
 } from "@/lib/export-word-blocks";
@@ -100,10 +104,13 @@ async function uploadMedia(
 function executeLppmEditableDraft(
   settings: SiteSettings,
   editable: LppmEditableDraft,
-  format: "docx" | "pdf",
+  format: "docx" | "pdf" | "xlsx",
   delivery: DocxDeliveryInput
 ): Promise<DocxDeliveryResult> {
   if (editable.kind === "matriks") {
+    if (format === "xlsx") {
+      return exportProgramMatrixXlsx(settings, editable.draft, delivery);
+    }
     return format === "pdf"
       ? exportProgramMatrixPdf(settings, editable.draft, delivery)
       : exportProgramMatrixDocx(settings, editable.draft, delivery);
@@ -290,7 +297,7 @@ export function AdminProkerTab({
   }
 
   async function runLppmModalDelivery(
-    format: "docx" | "pdf",
+    format: "docx" | "pdf" | "xlsx",
     mode: "download" | "drive",
     folderIdOverride?: string,
     folderPathLabel?: string
@@ -303,9 +310,19 @@ export function AdminProkerTab({
         mode === "drive" ? { mode: "drive", folderIdOverride } : "download";
       const res =
         lppmModal.wordDirty && lppmModal.wordDoc
-          ? format === "pdf"
-            ? await exportWordCanvasPdf(settings, lppmModal.wordDoc, delivery)
-            : await exportWordCanvasDocx(settings, lppmModal.wordDoc, delivery)
+          ? format === "xlsx"
+            ? await exportWordCanvasMatrixXlsx(
+                settings,
+                lppmModal.wordDoc,
+                delivery
+              )
+            : format === "pdf"
+              ? await exportWordCanvasPdf(settings, lppmModal.wordDoc, delivery)
+              : await exportWordCanvasDocx(
+                  settings,
+                  lppmModal.wordDoc,
+                  delivery
+                )
           : await executeLppmEditableDraft(
               settings,
               lppmModal.currentEditable,
@@ -337,7 +354,7 @@ export function AdminProkerTab({
   }
 
   function handleLppmModalExport(
-    format: "docx" | "pdf",
+    format: "docx" | "pdf" | "xlsx",
     mode: "download" | "drive"
   ) {
     if (!lppmModal) return;
@@ -442,8 +459,8 @@ export function AdminProkerTab({
           </h2>
           <p className="text-sm text-ink-muted">
             Kelompokkan kegiatan ke Program Utama (50%), Pendukung (40%), &amp;
-            Tambahan (10%); siap tayang di web &amp; ekspor Word (.docx) / PDF
-            (.pdf) resmi LPPM.
+            Tambahan (10%); siap tayang di web &amp; ekspor Word (.docx), PDF
+            (.pdf), serta Excel (.xlsx) resmi LPPM.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -462,6 +479,9 @@ export function AdminProkerTab({
             onDownloadPdf={() =>
               exportProgramMatrixPdf(settings, items, "download")
             }
+            onDownloadXlsx={() =>
+              exportProgramMatrixXlsx(settings, items, "download")
+            }
             onDriveDocx={(folderIdOverride) =>
               exportProgramMatrixDocx(settings, items, {
                 mode: "drive",
@@ -470,6 +490,12 @@ export function AdminProkerTab({
             }
             onDrivePdf={(folderIdOverride) =>
               exportProgramMatrixPdf(settings, items, {
+                mode: "drive",
+                folderIdOverride,
+              })
+            }
+            onDriveXlsx={(folderIdOverride) =>
+              exportProgramMatrixXlsx(settings, items, {
                 mode: "drive",
                 folderIdOverride,
               })
@@ -1081,8 +1107,18 @@ export function AdminProkerTab({
         }
         onDownloadDocx={() => handleLppmModalExport("docx", "download")}
         onDownloadPdf={() => handleLppmModalExport("pdf", "download")}
+        onDownloadXlsx={
+          lppmModal?.currentEditable.kind === "matriks"
+            ? () => handleLppmModalExport("xlsx", "download")
+            : undefined
+        }
         onDriveDocx={() => handleLppmModalExport("docx", "drive")}
         onDrivePdf={() => handleLppmModalExport("pdf", "drive")}
+        onDriveXlsx={
+          lppmModal?.currentEditable.kind === "matriks"
+            ? () => handleLppmModalExport("xlsx", "drive")
+            : undefined
+        }
         busyAction={lppmBusy}
       />
 
@@ -1091,7 +1127,9 @@ export function AdminProkerTab({
         fileLabel={lppmDriveModal?.fileLabel ?? ""}
         defaultFolderKey="laporan-kegiatan"
         busy={
-          lppmBusy === "drive-docx" || lppmBusy === "drive-pdf"
+          lppmBusy === "drive-docx" ||
+          lppmBusy === "drive-pdf" ||
+          lppmBusy === "drive-xlsx"
         }
         onClose={() => setLppmDriveModal(null)}
         onConfirm={(target) => lppmDriveModal?.onConfirm(target)}

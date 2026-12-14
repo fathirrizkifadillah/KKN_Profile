@@ -8,6 +8,7 @@ import {
   Eye,
   FileDoc,
   FilePdf,
+  FileXls,
   PencilSimple,
   X,
 } from "@phosphor-icons/react";
@@ -23,8 +24,10 @@ export function PdfPreviewModal({
   onClose,
   onDownloadPdf,
   onDownloadDocx,
+  onDownloadXlsx,
   onDrivePdf,
   onDriveDocx,
+  onDriveXlsx,
   busyAction = null,
   editableContent,
   viewMode = "preview",
@@ -36,8 +39,10 @@ export function PdfPreviewModal({
   onClose: () => void;
   onDownloadPdf?: () => void;
   onDownloadDocx?: () => void;
+  onDownloadXlsx?: () => void;
   onDrivePdf?: () => void;
   onDriveDocx?: () => void;
+  onDriveXlsx?: () => void;
   busyAction?: string | null;
   editableContent?: ReactNode;
   viewMode?: "preview" | "edit";
@@ -241,6 +246,18 @@ export function PdfPreviewModal({
               </button>
             ) : null}
 
+            {onDownloadXlsx ? (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={onDownloadXlsx}
+                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-sage/45 bg-surface px-3.5 text-xs font-semibold text-sage-deep hover:bg-sage-tint/50 disabled:opacity-60"
+              >
+                <FileXls size={16} weight="bold" />
+                <span>Unduh .xlsx</span>
+              </button>
+            ) : null}
+
             {onDriveDocx ? (
               <button
                 type="button"
@@ -250,6 +267,18 @@ export function PdfPreviewModal({
               >
                 <CloudArrowUp size={16} weight="bold" />
                 <span>Word ke Drive</span>
+              </button>
+            ) : null}
+
+            {onDriveXlsx ? (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={onDriveXlsx}
+                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-sage/40 bg-sage-tint/70 px-3.5 text-xs font-semibold text-sage-deep hover:bg-sage-tint disabled:opacity-60"
+              >
+                <CloudArrowUp size={16} weight="bold" />
+                <span>Excel ke Drive</span>
               </button>
             ) : null}
 

@@ -7,6 +7,7 @@ import {
   Eye,
   FileDoc,
   FilePdf,
+  FileXls,
   PencilSimple,
 } from "@phosphor-icons/react";
 import {
@@ -25,8 +26,10 @@ type ExportBusyAction =
   | "preview-pdf"
   | "download-docx"
   | "download-pdf"
+  | "download-xlsx"
   | "drive-docx"
   | "drive-pdf"
+  | "drive-xlsx"
   | null;
 
 export function DocxDriveButton({
@@ -119,8 +122,10 @@ export function DocumentExportBar({
   onEditManual,
   onDownloadDocx,
   onDownloadPdf,
+  onDownloadXlsx,
   onDriveDocx,
   onDrivePdf,
+  onDriveXlsx,
   onNotify,
 }: {
   prefix?: string;
@@ -131,8 +136,10 @@ export function DocumentExportBar({
   onEditManual?: () => void;
   onDownloadDocx: () => Promise<DocxDeliveryResult | void>;
   onDownloadPdf: () => Promise<DocxDeliveryResult | void>;
+  onDownloadXlsx?: () => Promise<DocxDeliveryResult | void>;
   onDriveDocx: (folderIdOverride?: string) => Promise<DocxDeliveryResult>;
   onDrivePdf: (folderIdOverride?: string) => Promise<DocxDeliveryResult>;
+  onDriveXlsx?: (folderIdOverride?: string) => Promise<DocxDeliveryResult>;
   onNotify: (msg: string, tone?: "ok" | "err") => void;
 }) {
   const [busy, setBusy] = useState<ExportBusyAction>(null);
@@ -140,7 +147,7 @@ export function DocumentExportBar({
   const [savedUrl, setSavedUrl] = useState("");
   const [preview, setPreview] = useState<PreviewDocumentState | null>(null);
   const [pendingDriveFormat, setPendingDriveFormat] = useState<
-    "docx" | "pdf" | null
+    "docx" | "pdf" | "xlsx" | null
   >(null);
 
   async function runAction(
@@ -164,7 +171,11 @@ export function DocumentExportBar({
         return;
       }
 
-      if (action === "drive-docx" || action === "drive-pdf") {
+      if (
+        action === "drive-docx" ||
+        action === "drive-pdf" ||
+        action === "drive-xlsx"
+      ) {
         setPendingDriveFormat(null);
         const driveRes = res as DocxDeliveryResult | undefined;
         if (driveRes?.webViewLink) setSavedUrl(driveRes.webViewLink);
@@ -173,7 +184,11 @@ export function DocumentExportBar({
         );
       } else {
         const formatLabel =
-          action === "download-pdf" ? "PDF (.pdf)" : "Word (.docx)";
+          action === "download-pdf"
+            ? "PDF (.pdf)"
+            : action === "download-xlsx"
+              ? "Excel (.xlsx)"
+              : "Word (.docx)";
         const fileLabel =
           (res as DocxDeliveryResult | undefined)?.filename || formatLabel;
         onNotify(`Dokumen ${fileLabel} berhasil diunduh.`);
@@ -256,6 +271,19 @@ export function DocumentExportBar({
           <span>{busy === "download-pdf" ? "..." : ".pdf"}</span>
         </button>
 
+        {onDownloadXlsx ? (
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void runAction("download-xlsx", onDownloadXlsx)}
+            title={`Unduh ${prefix ? `${prefix} ` : ""}Excel (.xlsx)`}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-sage/45 bg-surface px-2.5 text-xs font-semibold text-sage-deep transition-colors hover:bg-sage-tint/50 disabled:opacity-60"
+          >
+            <FileXls size={15} weight="bold" />
+            <span>{busy === "download-xlsx" ? "..." : ".xlsx"}</span>
+          </button>
+        ) : null}
+
         <button
           type="button"
           disabled={busy !== null}
@@ -266,6 +294,19 @@ export function DocumentExportBar({
           <CloudArrowUp size={15} weight="bold" />
           <span>{busy === "drive-docx" ? "Mengirim..." : "Drive .docx"}</span>
         </button>
+
+        {onDriveXlsx ? (
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => setPendingDriveFormat("xlsx")}
+            title={`Pilih folder & simpan ${prefix ? `${prefix} ` : ""}Excel (.xlsx) ke Google Drive`}
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-sage/35 bg-sage-tint/55 px-2.5 text-xs font-semibold text-sage-deep transition-colors hover:bg-sage-tint disabled:opacity-60"
+          >
+            <CloudArrowUp size={15} weight="bold" />
+            <span>{busy === "drive-xlsx" ? "Mengirim..." : "Drive .xlsx"}</span>
+          </button>
+        ) : null}
 
         <button
           type="button"
@@ -297,8 +338,16 @@ export function DocumentExportBar({
         onClose={() => setPreview(null)}
         onDownloadDocx={() => void runAction("download-docx", onDownloadDocx)}
         onDownloadPdf={() => void runAction("download-pdf", onDownloadPdf)}
+        onDownloadXlsx={
+          onDownloadXlsx
+            ? () => void runAction("download-xlsx", onDownloadXlsx)
+            : undefined
+        }
         onDriveDocx={() => setPendingDriveFormat("docx")}
         onDrivePdf={() => setPendingDriveFormat("pdf")}
+        onDriveXlsx={
+          onDriveXlsx ? () => setPendingDriveFormat("xlsx") : undefined
+        }
         busyAction={busy}
       />
 
@@ -314,6 +363,12 @@ export function DocumentExportBar({
               () => onDriveDocx(target.folderId),
               target
             );
+          } else if (pendingDriveFormat === "xlsx" && onDriveXlsx) {
+            void runAction(
+              "drive-xlsx",
+              () => onDriveXlsx(target.folderId),
+              target
+            );
           } else {
             void runAction(
               "drive-pdf",
@@ -322,7 +377,9 @@ export function DocumentExportBar({
             );
           }
         }}
-        busy={busy === "drive-docx" || busy === "drive-pdf"}
+        busy={
+          busy === "drive-docx" || busy === "drive-pdf" || busy === "drive-xlsx"
+        }
       />
 
       <DriveSetupModal open={setupOpen} onClose={() => setSetupOpen(false)} />

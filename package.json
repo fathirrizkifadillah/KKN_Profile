@@ -13,6 +13,7 @@
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
     "docx": "^9.16.2",
+    "exceljs": "^4.4.0",
     "framer-motion": "^14.14.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
