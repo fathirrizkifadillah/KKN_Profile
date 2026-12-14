@@ -128,3 +128,83 @@ export function buildKknCalendar(startIso?: string, endIso?: string): {
     rangeLabel: formatScheduleRange(startIso, endIso),
   };
 }
+
+export interface JournalDayTag {
+  isPraKkn: boolean;
+  /** Positive integer day offset from startDate (1 = startDate) or Pra-KKN index (1, 2, ...). */
+  orderNumber: number;
+  /** File base without extension, e.g. "HARI KE-1" or "PRA-KKN KE-1". */
+  fileBase: string;
+  /** Compact tag, e.g. "H-1" or "Pra-1". */
+  shortTag: string;
+  /** Human label, e.g. "Hari ke-1" or "Pra-KKN 1". */
+  displayLabel: string;
+}
+
+/**
+ * Computes consistent daily logbook labels anchored to `startIso` (Hari ke-1 = Pelepasan / startDate).
+ * Entries dated strictly before `startIso` are grouped sequentially as Pra-KKN (Pra-KKN 1, Pra-KKN 2, ...).
+ */
+export function buildJournalDayTagMap<
+  T extends { id: string; date: string; createdAt?: string },
+>(entries: T[], startIso?: string): Map<string, JournalDayTag> {
+  const startDate =
+    parseIsoLocal(startIso || "2026-12-05") ?? new Date(2026, 11, 5);
+  const startMs = startDate.getTime();
+  const msPerDay = 24 * 60 * 60 * 1000;
+
+  const sorted = [...entries].sort((a, b) => {
+    const cmp = (a.date || "").localeCompare(b.date || "");
+    if (cmp !== 0) return cmp;
+    return (a.createdAt || "").localeCompare(b.createdAt || "");
+  });
+
+  const map = new Map<string, JournalDayTag>();
+  let praCounter = 0;
+  let fallbackCounter = 0;
+  const seenOfficialDays = new Map<number, number>();
+
+  for (const entry of sorted) {
+    const parsed = parseIsoLocal(entry.date || "");
+    if (!parsed) {
+      fallbackCounter += 1;
+      const num = fallbackCounter;
+      map.set(entry.id, {
+        isPraKkn: false,
+        orderNumber: num,
+        fileBase: `HARI KE-${num}`,
+        shortTag: `H-${num}`,
+        displayLabel: `Hari ke-${num}`,
+      });
+      continue;
+    }
+
+    const diffDays = Math.round((parsed.getTime() - startMs) / msPerDay);
+    if (diffDays < 0) {
+      praCounter += 1;
+      map.set(entry.id, {
+        isPraKkn: true,
+        orderNumber: praCounter,
+        fileBase: `PRA-KKN KE-${praCounter}`,
+        shortTag: `Pra-${praCounter}`,
+        displayLabel: `Pra-KKN ${praCounter}`,
+      });
+      continue;
+    }
+
+    const dayNum = diffDays + 1;
+    const prevCount = seenOfficialDays.get(dayNum) ?? 0;
+    seenOfficialDays.set(dayNum, prevCount + 1);
+    const suffix = prevCount > 0 ? ` (${prevCount + 1})` : "";
+
+    map.set(entry.id, {
+      isPraKkn: false,
+      orderNumber: dayNum,
+      fileBase: `HARI KE-${dayNum}${suffix}`,
+      shortTag: `H-${dayNum}${suffix}`,
+      displayLabel: `Hari ke-${dayNum}${suffix}`,
+    });
+  }
+
+  return map;
+}

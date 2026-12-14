@@ -264,11 +264,15 @@ async function buildDailyLogbookDocument(
 export async function exportSingleDailyLogbookDocx(
   settings: SiteSettings,
   entry: JournalEntry,
-  dayNumber: number,
+  dayNumberOrFileBase: number | string,
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const doc = await buildDailyLogbookDocument(settings, [entry], true);
-  return deliverDocx(doc, `HARI KE-${dayNumber}.docx`, {
+  const fileBase =
+    typeof dayNumberOrFileBase === "number"
+      ? `HARI KE-${dayNumberOrFileBase}`
+      : dayNumberOrFileBase.trim() || "HARI KE-1";
+  return deliverDocx(doc, `${fileBase}.docx`, {
     mode,
     folderKey: "harian",
   });

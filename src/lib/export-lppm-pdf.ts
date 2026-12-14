@@ -402,14 +402,18 @@ async function buildDailyLogbookPdf(
 export async function exportSingleDailyLogbookPdf(
   settings: SiteSettings,
   entry: JournalEntry,
-  dayNumber: number,
+  dayNumberOrFileBase: number | string,
   mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
+  const fileBase =
+    typeof dayNumberOrFileBase === "number"
+      ? `HARI KE-${dayNumberOrFileBase}`
+      : dayNumberOrFileBase.trim() || "HARI KE-1";
   return buildDailyLogbookPdf(
     settings,
     [entry],
-    `HARI KE-${dayNumber}.pdf`,
+    `${fileBase}.pdf`,
     true,
     mode,
     logoOverride

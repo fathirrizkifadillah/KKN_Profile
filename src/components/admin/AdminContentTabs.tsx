@@ -69,7 +69,11 @@ import {
   PROKER_STATUS_OPTIONS,
   resolveProgramTier,
 } from "@/lib/proker-format";
-import { buildKknCalendar } from "@/lib/schedule";
+import {
+  buildJournalDayTagMap,
+  buildKknCalendar,
+  type JournalDayTag,
+} from "@/lib/schedule";
 import {
   lppmDraftToWordCanvasDocument,
   type WordCanvasDocument,
@@ -1220,7 +1224,7 @@ export function AdminJournalsTab({
   const [selectedJournalIds, setSelectedJournalIds] = useState<string[]>([]);
   const [rowPreview, setRowPreview] = useState<{
     entry: JournalEntry;
-    dayNum: number;
+    dayTag: JournalDayTag;
     preview: PreviewDocumentState;
   } | null>(null);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
@@ -1231,7 +1235,7 @@ export function AdminJournalsTab({
     | {
         kind: "single";
         entry: JournalEntry;
-        dayNum: number;
+        dayTag: JournalDayTag;
         format: "docx" | "pdf";
       }
     | { kind: "batch"; format: "docx" | "pdf" }
@@ -1239,14 +1243,27 @@ export function AdminJournalsTab({
   >(null);
 
   const sortedChronological = useMemo(
-    () => [...items].sort((a, b) => a.date.localeCompare(b.date)),
+    () =>
+      [...items].sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          (a.createdAt || "").localeCompare(b.createdAt || "")
+      ),
     [items]
   );
 
-  const dayNumberById = useMemo(
-    () => new Map(sortedChronological.map((j, idx) => [j.id, idx + 1])),
-    [sortedChronological]
+  const dayTagById = useMemo(
+    () => buildJournalDayTagMap(sortedChronological, settings.startDate),
+    [sortedChronological, settings.startDate]
   );
+
+  const fallbackDayTag: JournalDayTag = {
+    isPraKkn: false,
+    orderNumber: 1,
+    fileBase: "HARI KE-1",
+    shortTag: "H-1",
+    displayLabel: "Hari ke-1",
+  };
 
   const selectedIdSet = useMemo(
     () =>
@@ -1269,9 +1286,9 @@ export function AdminJournalsTab({
     );
   }, [sortedChronological, selectedDayId]);
 
-  const selectedDayNum = selectedSingleEntry
-    ? dayNumberById.get(selectedSingleEntry.id) ?? 1
-    : 1;
+  const selectedDayTag = selectedSingleEntry
+    ? dayTagById.get(selectedSingleEntry.id) ?? fallbackDayTag
+    : fallbackDayTag;
 
   function toggleSelectJournal(id: string) {
     setSelectedJournalIds((prev) =>
@@ -1290,7 +1307,7 @@ export function AdminJournalsTab({
 
   async function handleRowSingleExport(
     entry: JournalEntry,
-    dayNum: number,
+    dayTag: JournalDayTag,
     format: "docx" | "pdf",
     mode: "preview" | "download" | "drive",
     pickedTarget?: DriveSaveTarget
@@ -1303,15 +1320,25 @@ export function AdminJournalsTab({
           : mode;
       const res: DocxDeliveryResult =
         format === "pdf"
-          ? await exportSingleDailyLogbookPdf(settings, entry, dayNum, delivery)
-          : await exportSingleDailyLogbookDocx(settings, entry, dayNum, delivery);
+          ? await exportSingleDailyLogbookPdf(
+              settings,
+              entry,
+              dayTag.fileBase,
+              delivery
+            )
+          : await exportSingleDailyLogbookDocx(
+              settings,
+              entry,
+              dayTag.fileBase,
+              delivery
+            );
 
       if (mode === "preview" && res.previewBlob) {
         setRowPreview({
           entry,
-          dayNum,
+          dayTag,
           preview: {
-            title: `HARI KE-${dayNum} — ${entry.title}`,
+            title: `${dayTag.fileBase} — ${entry.title}`,
             filename: res.filename,
             blob: res.previewBlob,
           },
@@ -1319,7 +1346,7 @@ export function AdminJournalsTab({
       } else if (mode === "drive") {
         setDrivePending(null);
         onNotify(
-          `HARI KE-${dayNum} tersimpan ke Google Drive (${pickedTarget?.folderPath || res.folderPath || res.folderName || "HARIAN"}).`
+          `${dayTag.fileBase} tersimpan ke Google Drive (${pickedTarget?.folderPath || res.folderPath || res.folderName || "HARIAN"}).`
         );
       } else if (mode === "download") {
         onNotify(`Dokumen ${res.filename} berhasil diunduh.`);
@@ -1348,16 +1375,26 @@ export function AdminJournalsTab({
       const total = selectedEntriesOrdered.length;
       for (let i = 0; i < total; i += 1) {
         const entry = selectedEntriesOrdered[i];
-        const dayNum = dayNumberById.get(entry.id) ?? i + 1;
+        const dayTag = dayTagById.get(entry.id) ?? fallbackDayTag;
         setBatchProgress(`${i + 1}/${total}`);
         const delivery =
           mode === "drive" && pickedTarget?.folderId
             ? { mode: "drive" as const, folderIdOverride: pickedTarget.folderId }
             : ("download" as const);
         if (format === "pdf") {
-          await exportSingleDailyLogbookPdf(settings, entry, dayNum, delivery);
+          await exportSingleDailyLogbookPdf(
+            settings,
+            entry,
+            dayTag.fileBase,
+            delivery
+          );
         } else {
-          await exportSingleDailyLogbookDocx(settings, entry, dayNum, delivery);
+          await exportSingleDailyLogbookDocx(
+            settings,
+            entry,
+            dayTag.fileBase,
+            delivery
+          );
         }
         if (mode === "download" && i < total - 1) {
           await new Promise((r) => setTimeout(r, 320));
@@ -1365,7 +1402,7 @@ export function AdminJournalsTab({
       }
 
       const tags = selectedEntriesOrdered
-        .map((e) => `H-${dayNumberById.get(e.id) ?? 1}`)
+        .map((e) => (dayTagById.get(e.id) ?? fallbackDayTag).shortTag)
         .join(", ");
 
       if (mode === "drive") {
@@ -1461,22 +1498,25 @@ export function AdminJournalsTab({
                 aria-label="Pilih satu hari logbook untuk pratinjau cepat"
                 className="h-10 max-w-[240px] rounded-xl border border-line bg-surface px-3 text-xs font-medium text-ink"
               >
-                {sortedChronological.map((j, idx) => (
-                  <option key={j.id} value={j.id}>
-                    HARI KE-{idx + 1} · {j.date}
-                  </option>
-                ))}
+                {sortedChronological.map((j) => {
+                  const tag = dayTagById.get(j.id) ?? fallbackDayTag;
+                  return (
+                    <option key={j.id} value={j.id}>
+                      {tag.fileBase} · {j.date}
+                    </option>
+                  );
+                })}
               </select>
 
               <DocumentExportBar
-                prefix={`HARI KE-${selectedDayNum}`}
-                previewTitle={`Kegiatan Harian — HARI KE-${selectedDayNum} (${selectedSingleEntry.date})`}
+                prefix={selectedDayTag.fileBase}
+                previewTitle={`Kegiatan Harian — ${selectedDayTag.fileBase} (${selectedSingleEntry.date})`}
                 defaultFolderKey="harian"
                 onPreviewPdf={() =>
                   exportSingleDailyLogbookPdf(
                     settings,
                     selectedSingleEntry,
-                    selectedDayNum,
+                    selectedDayTag.fileBase,
                     "preview"
                   )
                 }
@@ -1484,7 +1524,7 @@ export function AdminJournalsTab({
                   exportSingleDailyLogbookDocx(
                     settings,
                     selectedSingleEntry,
-                    selectedDayNum,
+                    selectedDayTag.fileBase,
                     "download"
                   )
                 }
@@ -1492,7 +1532,7 @@ export function AdminJournalsTab({
                   exportSingleDailyLogbookPdf(
                     settings,
                     selectedSingleEntry,
-                    selectedDayNum,
+                    selectedDayTag.fileBase,
                     "download"
                   )
                 }
@@ -1500,7 +1540,7 @@ export function AdminJournalsTab({
                   exportSingleDailyLogbookDocx(
                     settings,
                     selectedSingleEntry,
-                    selectedDayNum,
+                    selectedDayTag.fileBase,
                     { mode: "drive", folderIdOverride }
                   )
                 }
@@ -1508,7 +1548,7 @@ export function AdminJournalsTab({
                   exportSingleDailyLogbookPdf(
                     settings,
                     selectedSingleEntry,
-                    selectedDayNum,
+                    selectedDayTag.fileBase,
                     { mode: "drive", folderIdOverride }
                   )
                 }
@@ -1786,7 +1826,7 @@ export function AdminJournalsTab({
             {items.map((item) => {
               const loc = parseLocation(item.location);
               const photos = parseJournalImages(item.coverImage);
-              const dayNum = dayNumberById.get(item.id) ?? 1;
+              const dayTag = dayTagById.get(item.id) ?? fallbackDayTag;
               const isSelected = selectedIdSet.has(item.id);
               return (
                 <div
@@ -1800,7 +1840,7 @@ export function AdminJournalsTab({
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => toggleSelectJournal(item.id)}
-                      aria-label={`Pilih Hari ke-${dayNum}: ${item.title}`}
+                      aria-label={`Pilih ${dayTag.displayLabel}: ${item.title}`}
                       className="h-4 w-4 shrink-0 cursor-pointer accent-maroon"
                     />
                     {photos.length > 0 ? (
@@ -1823,8 +1863,12 @@ export function AdminJournalsTab({
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-ink-muted">
-                        <span className="font-mono-num font-semibold text-maroon">
-                          Hari ke-{dayNum}
+                        <span
+                          className={`font-mono-num font-semibold ${
+                            dayTag.isPraKkn ? "text-sage-deep" : "text-maroon"
+                          }`}
+                        >
+                          {dayTag.displayLabel}
                         </span>{" "}
                         &middot; {item.date} &mdash; {loc.label || "Lokasi belum diisi"} &mdash;{" "}
                         {item.category}
@@ -1841,12 +1885,17 @@ export function AdminJournalsTab({
                       type="button"
                       disabled={rowBusy !== null}
                       onClick={() =>
-                        void handleRowSingleExport(item, dayNum, "pdf", "preview")
+                        void handleRowSingleExport(
+                          item,
+                          dayTag,
+                          "pdf",
+                          "preview"
+                        )
                       }
                       className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-maroon/25 bg-paper px-2.5 text-xs font-semibold text-maroon hover:bg-maroon-tint disabled:opacity-60"
                     >
                       <Eye size={14} />
-                      <span>Preview H-{dayNum}</span>
+                      <span>Preview {dayTag.shortTag}</span>
                     </button>
                     <button
                       type="button"
@@ -1879,7 +1928,7 @@ export function AdminJournalsTab({
             ? () =>
                 void handleRowSingleExport(
                   rowPreview.entry,
-                  rowPreview.dayNum,
+                  rowPreview.dayTag,
                   "docx",
                   "download"
                 )
@@ -1890,7 +1939,7 @@ export function AdminJournalsTab({
             ? () =>
                 void handleRowSingleExport(
                   rowPreview.entry,
-                  rowPreview.dayNum,
+                  rowPreview.dayTag,
                   "pdf",
                   "download"
                 )
@@ -1902,7 +1951,7 @@ export function AdminJournalsTab({
                 setDrivePending({
                   kind: "single",
                   entry: rowPreview.entry,
-                  dayNum: rowPreview.dayNum,
+                  dayTag: rowPreview.dayTag,
                   format: "docx",
                 })
             : undefined
@@ -1913,7 +1962,7 @@ export function AdminJournalsTab({
                 setDrivePending({
                   kind: "single",
                   entry: rowPreview.entry,
-                  dayNum: rowPreview.dayNum,
+                  dayTag: rowPreview.dayTag,
                   format: "pdf",
                 })
             : undefined
@@ -1925,7 +1974,7 @@ export function AdminJournalsTab({
         open={drivePending !== null}
         fileLabel={
           drivePending?.kind === "single"
-            ? `HARI KE-${drivePending.dayNum}.${drivePending.format}`
+            ? `${drivePending.dayTag.fileBase}.${drivePending.format}`
             : drivePending?.kind === "batch"
               ? `${selectedEntriesOrdered.length} file harian terpisah (.${drivePending.format})`
               : ""
@@ -1937,7 +1986,7 @@ export function AdminJournalsTab({
           if (drivePending.kind === "single") {
             void handleRowSingleExport(
               drivePending.entry,
-              drivePending.dayNum,
+              drivePending.dayTag,
               drivePending.format,
               "drive",
               target
