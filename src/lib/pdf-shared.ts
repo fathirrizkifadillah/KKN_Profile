@@ -167,12 +167,14 @@ function renderKopSuratAtY(
   kopStartY: number,
   compact: boolean
 ): number {
-  const { doc, pageWidth, marginX } = ctx;
+  const { doc, pageWidth, marginX, contentWidth } = ctx;
   const isLandscape = pageWidth > ctx.pageHeight;
 
-  const sideBandW = isLandscape ? 92 : 70;
-  const logoLeftMax = isLandscape ? (compact ? 54 : 62) : 54;
-  const logoRightMax = isLandscape ? (compact ? 58 : 66) : 58;
+  const sideBandW = isLandscape ? 98 : 78;
+  const centerGap = isLandscape ? 8 : 6;
+  const centerMaxW = Math.max(160, contentWidth - sideBandW * 2 - centerGap * 2);
+  const logoLeftMax = isLandscape ? (compact ? 64 : 74) : 70;
+  const logoRightMax = isLandscape ? (compact ? 68 : 78) : 74;
   const email = settings.email || "kknunsildesamuncang@gmail.com";
 
   const lines: Array<{
@@ -185,7 +187,7 @@ function renderKopSuratAtY(
       text: "KEMENTERIAN PENDIDIKAN, KEBUDAYAAN, RISET, DAN TEKNOLOGI",
       bold: true,
       size: isLandscape ? (compact ? 12.5 : 14) : 12,
-      step: compact ? 14 : 15,
+      step: compact ? 13.5 : 14.5,
     },
     {
       text: "UNIVERSITAS SILIWANGI",
@@ -203,32 +205,35 @@ function renderKopSuratAtY(
       text: "RT 05 RW 11 Kp. Ciroyom Dusun Ciroyom Desa Muncang",
       bold: false,
       size: 10,
-      step: compact ? 11 : 12,
+      step: compact ? 11 : 11.5,
     },
     {
       text: "Kecamatan Sodonghilir Kabupaten Tasikmalaya",
       bold: false,
       size: 10,
-      step: compact ? 11 : 12,
+      step: compact ? 11 : 11.5,
     },
     {
       text: `Email : ${email}`,
       bold: false,
       size: 10,
-      step: compact ? 10 : 11,
+      step: compact ? 10.5 : 11.5,
     },
   ];
 
   const centerX = pageWidth / 2;
-  let y = kopStartY + 9;
+  let y = kopStartY + 11;
   const blockTop = kopStartY;
 
   for (const line of lines) {
     doc.setFont(PDF_FONT, line.bold ? "bold" : "normal");
     doc.setFontSize(line.size);
     doc.setTextColor(0, 0, 0);
-    doc.text(line.text, centerX, y, { align: "center" });
-    y += line.step;
+    const wrapped = doc.splitTextToSize(line.text, centerMaxW) as string[];
+    for (const part of wrapped) {
+      doc.text(part, centerX, y, { align: "center" });
+      y += line.step;
+    }
   }
 
   const ruleY = y - (compact ? 1 : 2);
@@ -244,7 +249,7 @@ function renderKopSuratAtY(
     const drawW = payload.width * scale;
     const drawH = payload.height * scale;
     const imgX = boxCenterX - drawW / 2;
-    const imgY = blockTop + Math.max(0, (blockHeight - drawH) / 2) - 1;
+    const imgY = blockTop + Math.max(0, (blockHeight - drawH) / 2);
     doc.addImage(payload.dataUrl, "PNG", imgX, imgY, drawW, drawH);
   };
 
@@ -264,7 +269,7 @@ function renderKopSuratAtY(
   doc.setLineHeightFactor(1.25);
   doc.setTextColor(0, 0, 0);
 
-  return ruleY + (compact ? 14 : 20);
+  return ruleY + (compact ? 14 : 18);
 }
 
 export function ensureCurrentPageKop(

@@ -148,12 +148,12 @@ export function buildFormalKopSuratTable(
   const compact = Boolean(opts?.compact);
   const totalWidth =
     layout === "landscape" ? LANDSCAPE_USABLE_DXA : PORTRAIT_USABLE_DXA;
-  const sideW = layout === "landscape" ? 2000 : 1420;
+  const sideW = layout === "landscape" ? 2100 : 1540;
   const centerW = totalWidth - sideW * 2;
   const colWidths = [sideW, centerW, sideW];
 
-  const leftSize = layout === "landscape" ? (compact ? 74 : 86) : 72;
-  const rightSize = layout === "landscape" ? (compact ? 78 : 90) : 76;
+  const leftSize = layout === "landscape" ? (compact ? 84 : 96) : 92;
+  const rightSize = layout === "landscape" ? (compact ? 88 : 100) : 96;
   const botPad = compact ? 60 : 95;
   const email = settings.email || "kknunsildesamuncang@gmail.com";
 
@@ -312,9 +312,9 @@ export function buildFormalKopSection(
 
   const defaultMargin = isLandscape
     ? compact
-      ? { header: 300, top: 1860, bottom: 360, left: 720, right: 720 }
-      : { header: 360, top: 2040, bottom: 520, left: 720, right: 720 }
-    : { header: 540, top: 2280, bottom: 1080, left: 1440, right: 1440 };
+      ? { header: 300, top: 1920, bottom: 360, left: 720, right: 720 }
+      : { header: 360, top: 2120, bottom: 520, left: 720, right: 720 }
+    : { header: 460, top: 2440, bottom: 1080, left: 1440, right: 1440 };
 
   return {
     properties: {

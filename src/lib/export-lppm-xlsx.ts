@@ -1028,7 +1028,7 @@ function buildMatriksSpreadsheetSpec(
       rightAnchorCol0,
       leftCenterPct: (leftCenterCh / totalCh) * 100,
       rightCenterPct: (rightCenterCh / totalCh) * 100,
-      logoPx: 58,
+      logoPx: 68,
       kopBottomRow,
     },
   };
@@ -1248,7 +1248,7 @@ function buildRencanaSpreadsheetSpec(
       rightAnchorCol0: 8.15,
       leftCenterPct: (leftCenterCh / totalCh) * 100,
       rightCenterPct: (rightCenterCh / totalCh) * 100,
-      logoPx: 60,
+      logoPx: 70,
       kopBottomRow,
     },
   };
