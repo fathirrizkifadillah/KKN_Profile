@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowCounterClockwise,
   Eye,
@@ -9,12 +9,17 @@ import {
   Plus,
   Trash,
 } from "@phosphor-icons/react";
+import { RichTextareaField } from "@/components/admin/RichTextareaField";
 import { SecretaryWordCanvas } from "@/components/admin/SecretaryWordCanvas";
 import type { ManualEditSubMode } from "@/components/admin/SecretaryManualEditor";
 import type {
+  AgendaDraft,
+  HarianDraft,
+  HarianRowDraft,
   LppmEditableDraft,
   MatriksDraft,
   MatriksRowDraft,
+  MingguanDraft,
   RencanaDraft,
   RencanaRowDraft,
 } from "@/lib/lppm-drafts";
@@ -696,10 +701,432 @@ function RencanaFormFields({
   );
 }
 
+function HarianFormFields({
+  draft,
+  onChange,
+}: {
+  draft: HarianDraft;
+  onChange: (next: HarianDraft) => void;
+}) {
+  function updateEntry(index: number, patch: Partial<HarianRowDraft>) {
+    onChange({
+      ...draft,
+      entries: draft.entries.map((item, idx) =>
+        idx === index ? { ...item, ...patch } : item
+      ),
+    });
+  }
+
+  function addEntry() {
+    onChange({
+      ...draft,
+      entries: [
+        ...draft.entries,
+        {
+          dateText: "",
+          entryTitle: "",
+          bodyContent: "",
+        },
+      ],
+    });
+  }
+
+  function removeEntry(index: number) {
+    if (draft.entries.length <= 1) return;
+    onChange({
+      ...draft,
+      entries: draft.entries.filter((_, idx) => idx !== index),
+    });
+  }
+
+  return (
+    <div className="space-y-4">
+      <EditorSection title="Identitas & Kepala Kegiatan Harian">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <InputField
+            label="Judul Dokumen"
+            value={draft.heading}
+            onChange={(v) => onChange({ ...draft, heading: v })}
+          />
+          <InputField
+            label="Nama File Ekspor"
+            value={draft.filenameBase}
+            onChange={(v) => onChange({ ...draft, filenameBase: v })}
+          />
+          <InputField
+            label="Kelompok"
+            value={draft.kelompok}
+            onChange={(v) => onChange({ ...draft, kelompok: v })}
+          />
+          <InputField
+            label="Tema"
+            value={draft.tema}
+            onChange={(v) => onChange({ ...draft, tema: v })}
+          />
+          <InputField
+            label="Desa"
+            value={draft.desa}
+            onChange={(v) => onChange({ ...draft, desa: v })}
+          />
+          <InputField
+            label="Kecamatan"
+            value={draft.kecamatan}
+            onChange={(v) => onChange({ ...draft, kecamatan: v })}
+          />
+          <InputField
+            label="Kabupaten"
+            value={draft.kabupaten}
+            onChange={(v) => onChange({ ...draft, kabupaten: v })}
+            className="md:col-span-2"
+          />
+        </div>
+      </EditorSection>
+
+      <EditorSection
+        title={
+          draft.singleDayMode
+            ? "Isi Kegiatan Harian"
+            : `Daftar Baris Kegiatan (${draft.entries.length})`
+        }
+        action={
+          !draft.singleDayMode ? (
+            <button
+              type="button"
+              onClick={addEntry}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-line bg-paper px-2.5 text-[11px] font-semibold text-maroon hover:border-maroon"
+            >
+              <Plus size={12} weight="bold" />
+              <span>Tambah Baris</span>
+            </button>
+          ) : undefined
+        }
+      >
+        <div className="space-y-3">
+          {draft.entries.map((entry, idx) => (
+            <div
+              key={idx}
+              className="space-y-2.5 rounded-xl border border-line bg-paper/35 p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-num text-[11px] font-bold text-ink-muted">
+                  #{idx + 1} {entry.dateText || "Tanggal belum diisi"}
+                </span>
+                {draft.entries.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => removeEntry(idx)}
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface px-2 text-[11px] font-medium text-ink-muted hover:border-red-300 hover:text-red-700"
+                    title="Hapus baris"
+                  >
+                    <Trash size={12} weight="bold" />
+                    <span>Hapus</span>
+                  </button>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                <InputField
+                  label="Hari / Tanggal"
+                  value={entry.dateText}
+                  onChange={(v) => updateEntry(idx, { dateText: v })}
+                />
+                <InputField
+                  label="Judul Kegiatan (Tebal di Atas Uraian)"
+                  value={entry.entryTitle}
+                  onChange={(v) => updateEntry(idx, { entryTitle: v })}
+                />
+              </div>
+              <RichTextareaField
+                label="Uraian Tentang Kegiatan"
+                value={entry.bodyContent}
+                onChange={(v) => updateEntry(idx, { bodyContent: v })}
+                rows={draft.singleDayMode ? 8 : 5}
+              />
+            </div>
+          ))}
+        </div>
+      </EditorSection>
+
+      <EditorSection title="Kotak Pemeriksaan & Tanda Tangan Pembimbing">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <InputField
+            label="Baris Pemeriksaan"
+            value={draft.approverDatePrompt}
+            onChange={(v) => onChange({ ...draft, approverDatePrompt: v })}
+            className="md:col-span-2"
+          />
+          <InputField
+            label="Label Komentar / Saran"
+            value={draft.commentPrompt}
+            onChange={(v) => onChange({ ...draft, commentPrompt: v })}
+          />
+          <InputField
+            label="Label Tanda Tangan"
+            value={draft.signPrompt}
+            onChange={(v) => onChange({ ...draft, signPrompt: v })}
+          />
+          <InputField
+            label="Nama Pembimbing (Tebal)"
+            value={draft.approverName}
+            onChange={(v) => onChange({ ...draft, approverName: v })}
+          />
+          <InputField
+            label="Baris NIP / Identitas"
+            value={draft.approverIdLine}
+            onChange={(v) => onChange({ ...draft, approverIdLine: v })}
+          />
+        </div>
+      </EditorSection>
+    </div>
+  );
+}
+
+function MingguanFormFields({
+  draft,
+  onChange,
+}: {
+  draft: MingguanDraft;
+  onChange: (next: MingguanDraft) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <EditorSection title="Identitas & Kepala Laporan Mingguan">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <InputField
+            label="Judul Dokumen"
+            value={draft.heading}
+            onChange={(v) => onChange({ ...draft, heading: v })}
+          />
+          <InputField
+            label="Nama File Ekspor"
+            value={draft.filenameBase}
+            onChange={(v) => onChange({ ...draft, filenameBase: v })}
+          />
+          <InputField
+            label="Kelompok KKN"
+            value={draft.kelompok}
+            onChange={(v) => onChange({ ...draft, kelompok: v })}
+          />
+          <InputField
+            label="Laporan Berkala Minggu Ke"
+            value={draft.weekLabel}
+            onChange={(v) => onChange({ ...draft, weekLabel: v })}
+          />
+          <InputField
+            label="Jumlah Peserta per Kelompok"
+            value={draft.participantCount}
+            onChange={(v) => onChange({ ...draft, participantCount: v })}
+          />
+          <InputField
+            label="Tema KKN"
+            value={draft.tema}
+            onChange={(v) => onChange({ ...draft, tema: v })}
+          />
+          <TextareaField
+            label="Lokasi (1 baris per tingkat wilayah)"
+            rows={3}
+            value={draft.lokasi}
+            onChange={(v) => onChange({ ...draft, lokasi: v })}
+            className="md:col-span-2"
+          />
+        </div>
+      </EditorSection>
+
+      <EditorSection title="Isi Narasi Laporan Mingguan">
+        <div className="space-y-3">
+          <RichTextareaField
+            label="A. Program KKN yang telah dilaksanakan"
+            value={draft.programsExecuted}
+            onChange={(v) => onChange({ ...draft, programsExecuted: v })}
+            rows={6}
+          />
+          <RichTextareaField
+            label="B. Tingkat pencapaian pelaksanaan program KKN"
+            value={draft.achievementLevel}
+            onChange={(v) => onChange({ ...draft, achievementLevel: v })}
+            rows={5}
+          />
+          <RichTextareaField
+            label="C. Kendala dalam pelaksanaan program dan upaya pemecahan masalah"
+            value={draft.obstaclesAndSolutions}
+            onChange={(v) => onChange({ ...draft, obstaclesAndSolutions: v })}
+            rows={5}
+          />
+        </div>
+      </EditorSection>
+
+      <EditorSection title="Tanggal & Tanda Tangan">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <InputField
+            label="Tanggal Penandatanganan (Kanan)"
+            value={draft.signDateLine}
+            onChange={(v) => onChange({ ...draft, signDateLine: v })}
+          />
+          <InputField
+            label="Teks Pengantar (Tengah)"
+            value={draft.mengetahuiLabel}
+            onChange={(v) => onChange({ ...draft, mengetahuiLabel: v })}
+          />
+          <InputField
+            label="Jabatan Kiri"
+            value={draft.leftRole}
+            onChange={(v) => onChange({ ...draft, leftRole: v })}
+          />
+          <InputField
+            label="Jabatan Kanan"
+            value={draft.rightRole}
+            onChange={(v) => onChange({ ...draft, rightRole: v })}
+          />
+          <InputField
+            label="Nama Pejabat Kiri (Tebal)"
+            value={draft.leftName}
+            onChange={(v) => onChange({ ...draft, leftName: v })}
+          />
+          <InputField
+            label="Nama Pejabat Kanan (Tebal)"
+            value={draft.rightName}
+            onChange={(v) => onChange({ ...draft, rightName: v })}
+          />
+          <InputField
+            label="NIP / Identitas Kiri"
+            value={draft.leftIdLine}
+            onChange={(v) => onChange({ ...draft, leftIdLine: v })}
+          />
+          <InputField
+            label="NPM / Identitas Kanan"
+            value={draft.rightIdLine}
+            onChange={(v) => onChange({ ...draft, rightIdLine: v })}
+          />
+        </div>
+      </EditorSection>
+    </div>
+  );
+}
+
+function AgendaFormFields({
+  draft,
+  onChange,
+}: {
+  draft: AgendaDraft;
+  onChange: (next: AgendaDraft) => void;
+}) {
+  const [activeWeekIdx, setActiveWeekIdx] = useState(0);
+  const safeIdx = Math.min(activeWeekIdx, Math.max(0, draft.weeks.length - 1));
+  const activeWeek = draft.weeks[safeIdx];
+
+  function updateWeekRange(weekIdx: number, rangeTitle: string) {
+    onChange({
+      ...draft,
+      weeks: draft.weeks.map((wk, wi) =>
+        wi === weekIdx ? { ...wk, rangeTitle } : wk
+      ),
+    });
+  }
+
+  function updateDay(
+    weekIdx: number,
+    dayIdx: number,
+    patch: { weekday?: string; activitiesText?: string }
+  ) {
+    onChange({
+      ...draft,
+      weeks: draft.weeks.map((wk, wi) =>
+        wi === weekIdx
+          ? {
+              ...wk,
+              days: wk.days.map((d, di) =>
+                di === dayIdx ? { ...d, ...patch } : d
+              ),
+            }
+          : wk
+      ),
+    });
+  }
+
+  return (
+    <div className="space-y-4">
+      <EditorSection title="Identitas Tabel Kegiatan Kelompok">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <InputField
+            label="Judul Dokumen"
+            value={draft.heading}
+            onChange={(v) => onChange({ ...draft, heading: v })}
+          />
+          <InputField
+            label="Nama File Ekspor"
+            value={draft.filenameBase}
+            onChange={(v) => onChange({ ...draft, filenameBase: v })}
+          />
+        </div>
+      </EditorSection>
+
+      {activeWeek ? (
+        <EditorSection
+          title={`Minggu Ke-${activeWeek.weekNumber}`}
+          action={
+            <div className="flex flex-wrap gap-1">
+              {draft.weeks.map((wk, idx) => (
+                <button
+                  key={wk.weekNumber}
+                  type="button"
+                  onClick={() => setActiveWeekIdx(idx)}
+                  className={`h-7 cursor-pointer rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                    idx === safeIdx
+                      ? "bg-maroon text-paper"
+                      : "border border-line bg-paper text-ink-muted hover:border-maroon hover:text-ink"
+                  }`}
+                >
+                  M{wk.weekNumber}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          <InputField
+            label="Rentang Tanggal Minggu Ini"
+            value={activeWeek.rangeTitle}
+            onChange={(v) => updateWeekRange(safeIdx, v)}
+          />
+          <p className="text-[11px] text-ink-muted">
+            Pisahkan beberapa kegiatan dengan baris baru (otomatis diberi tanda{" "}
+            <code>-</code> jika lebih dari 1 baris).
+          </p>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {activeWeek.days.map((day, dIdx) => (
+              <div
+                key={day.isoDate}
+                className="space-y-2 rounded-xl border border-line bg-paper/35 p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-num text-[11px] text-ink-muted">
+                    {day.isoDate}
+                  </span>
+                </div>
+                <InputField
+                  label="Nama Hari"
+                  value={day.weekday}
+                  onChange={(v) => updateDay(safeIdx, dIdx, { weekday: v })}
+                />
+                <TextareaField
+                  label="Kegiatan Hari Ini"
+                  rows={3}
+                  value={day.activitiesText}
+                  onChange={(v) =>
+                    updateDay(safeIdx, dIdx, { activitiesText: v })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </EditorSection>
+      ) : null}
+    </div>
+  );
+}
+
 /**
- * Dual-mode manual editor for Matriks Program Kerja & Rencana Program KKN:
- * - "Kanvas Word" mode: Landscape A4 WYSIWYG Word surface with clickable green day boxes
- * - "Per Bagian" mode: Structured tables, day pills, optional footnote, and signature spacing sliders
+ * Dual-mode manual editor for LPPM & group administration documents:
+ * - "Kanvas Word" mode: A4 WYSIWYG Word surface (landscape for Matriks/Rencana, portrait for Harian/Mingguan/Agenda)
+ * - "Per Bagian" mode: Structured section/row editors matching each document schema
  */
 export function LppmManualEditor({
   settings,
@@ -730,10 +1157,16 @@ export function LppmManualEditor({
   onReset: () => void;
   onApplyPreview: () => void;
 }) {
+  const isLandscape = wordDoc.orientation === "landscape";
+
   return (
     <div
       className={`mx-auto space-y-4 ${
-        editSubMode === "word" ? "max-w-5xl" : "max-w-3xl"
+        editSubMode === "word"
+          ? isLandscape
+            ? "max-w-5xl"
+            : "max-w-4xl"
+          : "max-w-3xl"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3">
@@ -776,8 +1209,10 @@ export function LppmManualEditor({
             {editSubMode === "word"
               ? value.kind === "matriks"
                 ? "Ketik langsung di kertas Word landscape · klik kotak tanggal untuk blok hijau."
-                : "Ketik, edit isi sel, & atur spasi langsung di kertas Word landscape."
-              : "Ubah baris kegiatan, jadwal hari, catatan, & jarak tanda tangan."}
+                : isLandscape
+                  ? "Ketik, edit isi sel, & atur spasi langsung di kertas Word landscape."
+                  : "Ketik, bold/enter, & atur spasi langsung di kertas Word A4 portrait."
+              : "Ubah isi tiap bagian dokumen dengan rapi sebelum menerapkan preview."}
           </span>
         </div>
 
@@ -808,8 +1243,8 @@ export function LppmManualEditor({
       {editSubMode === "word" ? (
         <SecretaryWordCanvas
           settings={settings}
-          orientation="landscape"
-          compactHeader
+          orientation={isLandscape ? "landscape" : "portrait"}
+          compactHeader={Boolean(wordDoc.compactHeader)}
           initialHtml={wordBlocksToHtml(wordDoc.blocks)}
           seedKey={wordSeedKey}
           onBlocksChange={onWordBlocksChange}
@@ -834,10 +1269,25 @@ export function LppmManualEditor({
               draft={value.draft}
               onChange={(draft) => onChange({ kind: "matriks", draft })}
             />
-          ) : (
+          ) : value.kind === "rencana" ? (
             <RencanaFormFields
               draft={value.draft}
               onChange={(draft) => onChange({ kind: "rencana", draft })}
+            />
+          ) : value.kind === "harian" ? (
+            <HarianFormFields
+              draft={value.draft}
+              onChange={(draft) => onChange({ kind: "harian", draft })}
+            />
+          ) : value.kind === "mingguan" ? (
+            <MingguanFormFields
+              draft={value.draft}
+              onChange={(draft) => onChange({ kind: "mingguan", draft })}
+            />
+          ) : (
+            <AgendaFormFields
+              draft={value.draft}
+              onChange={(draft) => onChange({ kind: "agenda", draft })}
             />
           )}
         </>

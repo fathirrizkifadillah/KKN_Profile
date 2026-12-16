@@ -14,11 +14,6 @@ import {
   WidthType,
 } from "docx";
 import {
-  formatWeekRangeFullId,
-  getFullWeekdayId,
-  resolveDailyAgenda,
-} from "@/lib/daily-agenda";
-import {
   buildDxaMetaTable,
   buildFormalKopSection,
   deliverDocx,
@@ -35,13 +30,18 @@ import {
   tRunsFromInline,
 } from "@/lib/docx-shared";
 import {
+  type AgendaDraft,
+  type HarianDraft,
   type MatriksDraft,
+  type MingguanDraft,
   type RencanaDraft,
+  buildHarianDraft,
+  resolveAgendaDraft,
   resolveMatriksDraft,
+  resolveMingguanDraft,
   resolveRencanaDraft,
 } from "@/lib/lppm-drafts";
 import { parseRichParagraphs } from "@/lib/rich-text";
-import { buildKknCalendar } from "@/lib/schedule";
 import type {
   DailyAgendaEntry,
   JournalEntry,
@@ -52,35 +52,47 @@ import type {
 
 const MATRIX_ACTIVE_GREEN = "00B050";
 
-function formatDayDateId(dateStr: string): string {
-  const match = (dateStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const parsed = match
-    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-    : new Date(dateStr);
-  if (Number.isNaN(parsed.getTime())) return dateStr;
-  return new Intl.DateTimeFormat("id-ID", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(parsed);
-}
-
 async function buildDailyLogbookDocument(
   settings: SiteSettings,
-  entries: JournalEntry[],
-  singleDayMode: boolean
+  draft: HarianDraft
 ): Promise<Document> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
   const colWidths = [2700, 6326]; // Sum = 9026 DXA
   const headerShade = { type: ShadingType.CLEAR, color: "auto", fill: "B4C6E7" };
+  const isSingle = draft.singleDayMode;
 
   const bodyRows: TableRow[] =
-    entries.length > 0
-      ? entries.map((entry) => {
-          const contentLines = parseRichParagraphs(
-            entry.content || entry.summary
-          );
+    draft.entries.length > 0
+      ? draft.entries.map((entry) => {
+          const contentLines = parseRichParagraphs(entry.bodyContent);
+          const rightChildren: Paragraph[] = [];
+          if (entry.entryTitle.trim()) {
+            rightChildren.push(
+              new Paragraph({
+                spacing: { after: 60 },
+                children: [tRun(entry.entryTitle, { bold: true })],
+              })
+            );
+          }
+          contentLines.forEach((para, lIdx) => {
+            rightChildren.push(
+              new Paragraph({
+                alignment: AlignmentType.BOTH,
+                indent:
+                  para.indentLevel > 0
+                    ? { firstLine: para.indentLevel * 540 }
+                    : undefined,
+                spacing: {
+                  after: lIdx < contentLines.length - 1 ? 60 : 0,
+                  line: 240,
+                },
+                children: tRunsFromInline(para.text),
+              })
+            );
+          });
+          if (rightChildren.length === 0) {
+            rightChildren.push(new Paragraph({ children: [] }));
+          }
           return new TableRow({
             children: [
               new TableCell({
@@ -90,7 +102,7 @@ async function buildDailyLogbookDocument(
                 children: [
                   new Paragraph({
                     spacing: { after: 0 },
-                    children: [tRun(formatDayDateId(entry.date))],
+                    children: [tRun(entry.dateText || "-")],
                   }),
                 ],
               }),
@@ -99,31 +111,11 @@ async function buildDailyLogbookDocument(
                 borders: THIN_BORDER,
                 margins: {
                   top: 120,
-                  bottom: singleDayMode ? 1200 : 120,
+                  bottom: isSingle ? 1200 : 120,
                   left: 120,
                   right: 120,
                 },
-                children: [
-                  new Paragraph({
-                    spacing: { after: 60 },
-                    children: [tRun(entry.title, { bold: true })],
-                  }),
-                  ...contentLines.map(
-                    (para, lIdx) =>
-                      new Paragraph({
-                        alignment: AlignmentType.BOTH,
-                        indent:
-                          para.indentLevel > 0
-                            ? { firstLine: para.indentLevel * 540 }
-                            : undefined,
-                        spacing: {
-                          after: lIdx < contentLines.length - 1 ? 60 : 0,
-                          line: 240,
-                        },
-                        children: tRunsFromInline(para.text),
-                      })
-                  ),
-                ],
+                children: rightChildren,
               }),
             ],
           });
@@ -162,31 +154,23 @@ async function buildDailyLogbookDocument(
         children: [
           new Paragraph({
             spacing: { after: 120 },
-            children: [
-              tRun(
-                "Diperiksa oleh Pembimbing, tanggal : ………………………………………"
-              ),
-            ],
+            children: [tRun(draft.approverDatePrompt)],
           }),
           new Paragraph({
-            spacing: { after: singleDayMode ? 480 : 320 },
-            children: [
-              tRun("Komentar atau saran tentang kegiatan yang dilaksanakan :"),
-            ],
+            spacing: { after: isSingle ? 480 : 320 },
+            children: [tRun(draft.commentPrompt)],
           }),
           new Paragraph({
             spacing: { after: 620 },
-            children: [tRun("Tanda tangan Pembimbing :")],
+            children: [tRun(draft.signPrompt)],
           }),
           new Paragraph({
             spacing: { after: 20 },
-            children: [
-              tRun(settings.dplShortName || settings.dplName, { bold: true }),
-            ],
+            children: [tRun(draft.approverName, { bold: true })],
           }),
           new Paragraph({
             spacing: { after: 0 },
-            children: [tRun(`NIP. ${settings.dplNip}`)],
+            children: [tRun(draft.approverIdLine)],
           }),
         ],
       }),
@@ -199,15 +183,15 @@ async function buildDailyLogbookDocument(
         new Paragraph({
           alignment: AlignmentType.CENTER,
           spacing: { before: 120, after: 200 },
-          children: [tRun("KEGIATAN HARIAN KELOMPOK", { bold: true })],
+          children: [tRun(draft.heading || "KEGIATAN HARIAN KELOMPOK", { bold: true })],
         }),
         buildDxaMetaTable(
           [
-            ["Kelompok", "111"],
-            ["Desa", settings.villageName.replace(/^Desa\s+/i, "")],
-            ["Kecamatan", settings.districtName.replace(/^Kecamatan\s+/i, "")],
-            ["Kabupaten", settings.regencyName.replace(/^Kabupaten\s+/i, "")],
-            ["Tema", settings.themeName || "Muncang Berdaya"],
+            ["Kelompok", draft.kelompok],
+            ["Desa", draft.desa],
+            ["Kecamatan", draft.kecamatan],
+            ["Kabupaten", draft.kabupaten],
+            ["Tema", draft.tema],
           ],
           PORTRAIT_USABLE_DXA,
           { labelW: 2200, compact: true }
@@ -261,21 +245,38 @@ async function buildDailyLogbookDocument(
   });
 }
 
+export async function exportHarianDraftDocx(
+  settings: SiteSettings,
+  draft: HarianDraft,
+  mode: DocxDeliveryInput = "download"
+): Promise<DocxDeliveryResult> {
+  const doc = await buildDailyLogbookDocument(settings, draft);
+  const safeBase =
+    draft.filenameBase.trim().replace(/\.docx$/i, "") ||
+    (draft.singleDayMode
+      ? "HARI KE-1"
+      : "Kegiatan_Harian_Kelompok_111_Desa_Muncang");
+  return deliverDocx(doc, `${safeBase}.docx`, {
+    mode,
+    folderKey: "harian",
+  });
+}
+
 export async function exportSingleDailyLogbookDocx(
   settings: SiteSettings,
   entry: JournalEntry,
   dayNumberOrFileBase: number | string,
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
-  const doc = await buildDailyLogbookDocument(settings, [entry], true);
   const fileBase =
     typeof dayNumberOrFileBase === "number"
       ? `HARI KE-${dayNumberOrFileBase}`
       : dayNumberOrFileBase.trim() || "HARI KE-1";
-  return deliverDocx(doc, `${fileBase}.docx`, {
-    mode,
-    folderKey: "harian",
+  const draft = buildHarianDraft(settings, [entry], {
+    fileBase,
+    singleDayMode: true,
   });
+  return exportHarianDraftDocx(settings, draft, mode);
 }
 
 export async function exportDailyLogbookDocx(
@@ -283,12 +284,11 @@ export async function exportDailyLogbookDocx(
   journals: JournalEntry[],
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
-  const sorted = [...journals].sort((a, b) => a.date.localeCompare(b.date));
-  const doc = await buildDailyLogbookDocument(settings, sorted, false);
-  return deliverDocx(doc, "Kegiatan_Harian_Kelompok_111_Desa_Muncang.docx", {
-    mode,
-    folderKey: "harian",
+  const draft = buildHarianDraft(settings, journals, {
+    fileBase: "Kegiatan_Harian_Kelompok_111_Desa_Muncang",
+    singleDayMode: false,
   });
+  return exportHarianDraftDocx(settings, draft, mode);
 }
 
 export async function downloadDailyLogbookDocx(
@@ -300,10 +300,11 @@ export async function downloadDailyLogbookDocx(
 
 export async function exportWeeklyReportDocx(
   settings: SiteSettings,
-  report: WeeklyReport,
+  input: WeeklyReport | MingguanDraft,
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
+  const draft = resolveMingguanDraft(settings, input);
 
   function sectionParagraphs(title: string, body: string): Paragraph[] {
     const paras = parseRichParagraphs(body || "Belum ada");
@@ -330,8 +331,10 @@ export async function exportWeeklyReportDocx(
   }
 
   const sigWidths = [4513, 4513];
-  const label = report.weekNumber === 0 ? "Pra-KKN" : `Ke-${report.weekNumber}`;
-  const filename = `Laporan_Mingguan_${label}_KKN_111_Desa_Muncang.docx`;
+  const safeBase =
+    draft.filenameBase.trim().replace(/\.docx$/i, "") ||
+    "Laporan_Mingguan_KKN_111_Desa_Muncang";
+  const filename = `${safeBase}.docx`;
 
   const doc = new Document({
     sections: [
@@ -339,51 +342,42 @@ export async function exportWeeklyReportDocx(
         new Paragraph({
           alignment: AlignmentType.CENTER,
           spacing: { before: 120, after: 200 },
-          children: [tRun("LAPORAN MINGGUAN KELOMPOK", { bold: true })],
+          children: [
+            tRun(draft.heading || "LAPORAN MINGGUAN KELOMPOK", { bold: true }),
+          ],
         }),
         buildDxaMetaTable(
           [
-            ["Kelompok KKN", "111"],
-            [
-              "Lokasi",
-              `${settings.villageName}\n${settings.districtName}\n${settings.regencyName}`,
-            ],
-            ["Tema KKN", settings.themeName || "Muncang Berdaya"],
-            [
-              "Jumlah Peserta KKN per Kelompok",
-              String(report.participantCount),
-            ],
-            [
-              "Laporan berkala minggu ke",
-              report.weekNumber === 0 ? "Pra-KKN" : String(report.weekNumber),
-            ],
+            ["Kelompok KKN", draft.kelompok],
+            ["Lokasi", draft.lokasi],
+            ["Tema KKN", draft.tema],
+            ["Jumlah Peserta KKN per Kelompok", draft.participantCount],
+            ["Laporan berkala minggu ke", draft.weekLabel],
           ],
           PORTRAIT_USABLE_DXA,
           { labelW: 3600, compact: true }
         ),
         ...sectionParagraphs(
           "A. Program KKN yang telah dilaksanakan",
-          report.programsExecuted
+          draft.programsExecuted
         ),
         ...sectionParagraphs(
           "B. Tingkat pencapaian pelaksanaan program KKN",
-          report.achievementLevel
+          draft.achievementLevel
         ),
         ...sectionParagraphs(
           "C. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
-          report.obstaclesAndSolutions
+          draft.obstaclesAndSolutions
         ),
         new Paragraph({
           alignment: AlignmentType.RIGHT,
           spacing: { before: 360, after: 140 },
-          children: [
-            tRun(`Tasikmalaya, ${report.signDate || "………………… 2026"}`),
-          ],
+          children: [tRun(draft.signDateLine)],
         }),
         new Paragraph({
           alignment: AlignmentType.CENTER,
           spacing: { after: 140 },
-          children: [tRun("Mengetahui,")],
+          children: [tRun(draft.mengetahuiLabel)],
         }),
         new Table({
           width: { size: PORTRAIT_USABLE_DXA, type: WidthType.DXA },
@@ -401,21 +395,17 @@ export async function exportWeeklyReportDocx(
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
                       spacing: { after: 680 },
-                      children: [tRun("Dosen Pembimbing,")],
+                      children: [tRun(draft.leftRole)],
                     }),
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
                       spacing: { after: 20 },
-                      children: [
-                        tRun(settings.dplShortName || settings.dplName, {
-                          bold: true,
-                        }),
-                      ],
+                      children: [tRun(draft.leftName, { bold: true })],
                     }),
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
                       spacing: { after: 0 },
-                      children: [tRun(`NIP. ${settings.dplNip}`)],
+                      children: [tRun(draft.leftIdLine)],
                     }),
                   ],
                 }),
@@ -426,17 +416,17 @@ export async function exportWeeklyReportDocx(
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
                       spacing: { after: 680 },
-                      children: [tRun("Koordinator Desa,")],
+                      children: [tRun(draft.rightRole)],
                     }),
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
                       spacing: { after: 20 },
-                      children: [tRun(settings.kordesName, { bold: true })],
+                      children: [tRun(draft.rightName, { bold: true })],
                     }),
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
                       spacing: { after: 0 },
-                      children: [tRun(`NPM. ${settings.kordesNpm}`)],
+                      children: [tRun(draft.rightIdLine)],
                     }),
                   ],
                 }),
@@ -1055,30 +1045,25 @@ export async function downloadProgramPlanDocx(
  */
 export async function exportGroupAgendaDocx(
   settings: SiteSettings,
-  dailyAgenda?: DailyAgendaEntry[],
+  input?: DailyAgendaEntry[] | AgendaDraft,
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
-  const calendar = buildKknCalendar(settings.startDate, settings.endDate);
-  const entries = resolveDailyAgenda(dailyAgenda ?? settings.dailyAgenda);
-  const byDate = new Map(entries.map((e) => [e.date, e]));
+  const draft = resolveAgendaDraft(settings, input);
+  const safeBase =
+    draft.filenameBase.trim().replace(/\.docx$/i, "") ||
+    "TABEL KEGIATAN KELOMPOK";
 
   const weekShade = { type: ShadingType.CLEAR, color: "auto", fill: "D9E2F3" };
   const children: (Paragraph | Table)[] = [
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 120, after: 200 },
-      children: [tRun("TABEL KEGIATAN KELOMPOK", { bold: true })],
+      children: [tRun(draft.heading || "TABEL KEGIATAN KELOMPOK", { bold: true })],
     }),
   ];
 
-  for (const wk of calendar.weeks) {
-    const first = wk.days[0];
-    const last = wk.days[wk.days.length - 1];
-    const rangeTitle =
-      first && last
-        ? formatWeekRangeFullId(first.isoDate, last.isoDate)
-        : wk.shortRange;
+  for (const wk of draft.weeks) {
     const dayCount = Math.max(1, wk.days.length);
     const colW = Math.floor(PORTRAIT_USABLE_DXA / dayCount);
     const colWidths = Array(dayCount).fill(colW);
@@ -1088,7 +1073,7 @@ export async function exportGroupAgendaDocx(
       new Paragraph({
         keepNext: true,
         spacing: { before: 160, after: 60 },
-        children: [tRun(rangeTitle, { bold: true })],
+        children: [tRun(wk.rangeTitle, { bold: true })],
       })
     );
 
@@ -1133,9 +1118,7 @@ export async function exportGroupAgendaDocx(
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
                       spacing: { after: 0 },
-                      children: [
-                        tRun(getFullWeekdayId(d.isoDate), { bold: true }),
-                      ],
+                      children: [tRun(d.weekday, { bold: true })],
                     }),
                   ],
                 })
@@ -1143,8 +1126,11 @@ export async function exportGroupAgendaDocx(
           }),
           new TableRow({
             children: wk.days.map((d, idx) => {
-              const item = byDate.get(d.isoDate);
-              const lines = item?.activities?.length ? item.activities : [""];
+              const parsed = d.activitiesText
+                .split(/\r?\n/)
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const lines = parsed.length > 0 ? parsed : [""];
               return new TableCell({
                 width: { size: colWidths[idx], type: WidthType.DXA },
                 borders: THIN_BORDER,
@@ -1174,7 +1160,7 @@ export async function exportGroupAgendaDocx(
     sections: [buildFormalKopSection(settings, logoUnsil, logoKkn, children)],
   });
 
-  return deliverDocx(doc, "TABEL KEGIATAN KELOMPOK.docx", {
+  return deliverDocx(doc, `${safeBase}.docx`, {
     mode,
     folderKey: "laporan-kegiatan",
   });

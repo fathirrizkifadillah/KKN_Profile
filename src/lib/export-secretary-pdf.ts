@@ -4,13 +4,16 @@ import type { CellInput, RowInput } from "jspdf-autotable";
 import {
   type DocxDeliveryInput,
   type DocxDeliveryResult,
-  formatIndonesianWeekdayAndDate,
 } from "@/lib/docx-shared";
+import { appendAttachmentsToPdf } from "@/lib/export-word-blocks";
 import { parseRichParagraphs } from "@/lib/rich-text";
 import {
   type BeritaAcaraDraft,
   type BeritaAcaraInput,
+  type DaftarHadirDraft,
+  type DaftarHadirInput,
   resolveBeritaAcaraDraft,
+  resolveDaftarHadirDraft,
   resolveSuratIzinDraft,
   resolveSuratKeluarDraft,
   type SuratIzinDraft,
@@ -18,7 +21,6 @@ import {
   type SuratKeluarDraft,
   type SuratKeluarInput,
 } from "@/lib/secretary-drafts";
-import type { DaftarHadirInput } from "@/lib/export-secretary-docx";
 import {
   createFormalPdf,
   deliverPdf,
@@ -105,6 +107,8 @@ export async function exportSuratIzinPdf(
   ctx.doc.setFont(PDF_FONT, "normal");
   ctx.doc.text(draft.approverIdLine, centerX, y, { align: "center" });
 
+  await appendAttachmentsToPdf(ctx, y + 18, draft.attachments);
+
   return deliverPdf(ctx.doc, filename, { mode, folderKey: "surat-izin" });
 }
 
@@ -157,7 +161,7 @@ export async function exportBeritaAcaraPdf(
   }
 
   y += 12;
-  drawTwoColumnSignaturePdf(
+  y = drawTwoColumnSignaturePdf(
     ctx,
     {
       roleLines: [draft.leftRole],
@@ -178,28 +182,25 @@ export async function exportBeritaAcaraPdf(
     }
   );
 
+  await appendAttachmentsToPdf(ctx, y + 16, draft.attachments);
+
   return deliverPdf(ctx.doc, filename, { mode, folderKey: "berita-acara" });
 }
 
 export async function exportDaftarHadirPdf(
   settings: SiteSettings,
-  input: DaftarHadirInput,
+  input: DaftarHadirInput | DaftarHadirDraft,
   mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
-  const dateInfo = formatIndonesianWeekdayAndDate(input.date);
-
-  const count = Math.max(
-    2,
-    Math.min(120, Math.round(Number(input.rowCount) || 24))
-  );
-
-  const safeTitle = (input.title || "Kegiatan")
-    .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, "")
-    .replace(/\s+/g, "_");
-  const filename = `Daftar_Hadir_${safeTitle}_${input.date || "KKN111"}.pdf`;
+  const draft = resolveDaftarHadirDraft(settings, input);
+  const rowsToRender =
+    draft.rows.length > 0
+      ? draft.rows
+      : [{ no: "1", name: "", address: "", role: "" }];
+  const count = rowsToRender.length;
+  const filename = `${draft.filenameBase || "Daftar_Hadir_KKN111"}.pdf`;
 
   const ctx = createFormalPdf("portrait", {
     marginX: 72,
@@ -208,7 +209,7 @@ export async function exportDaftarHadirPdf(
   });
   let y = drawFormalKopSuratPdf(ctx, settings, logos);
   y += 4;
-  y = drawHeadingPdf(ctx, "DAFTAR HADIR KEGIATAN", y, {
+  y = drawHeadingPdf(ctx, draft.heading || "DAFTAR HADIR KEGIATAN", y, {
     align: "center",
     afterGap: 10,
   });
@@ -216,12 +217,12 @@ export async function exportDaftarHadirPdf(
   y = drawMetaPairsPdf(
     ctx,
     [
-      ["KELOMPOK", "111"],
-      ["NAMA KEGIATAN", input.title || "-"],
-      ["HARI/TGL", dateInfo.full || "-"],
-      ["TEMPAT", input.location || "-"],
-      ["WAKTU", input.timeRange || "08.00 WIB s.d. selesai"],
-      ["KEGIATAN KE", input.sessionNumber || "-"],
+      ["KELOMPOK", draft.kelompok || "111"],
+      ["NAMA KEGIATAN", draft.title || "-"],
+      ["HARI/TGL", draft.dateText || "-"],
+      ["TEMPAT", draft.location || "-"],
+      ["WAKTU", draft.timeRange || "08.00 WIB s.d. selesai"],
+      ["KEGIATAN KE", draft.sessionNumber || "-"],
     ],
     y,
     { labelWidth: 118, boldLabel: true, compact: true, afterGap: 6 }
@@ -237,17 +238,19 @@ export async function exportDaftarHadirPdf(
   const c5 = w - (c0 + c1 + c2 + c3 + c4);
 
   const body: RowInput[] = [];
-  for (let i = 1; i <= count; i += 1) {
+  for (let idx = 0; idx < count; idx += 1) {
+    const i = idx + 1;
+    const rowItem = rowsToRender[idx];
     const isOdd = i % 2 === 1;
     const hasPair = isOdd && i < count;
     const row: CellInput[] = [
       {
-        content: String(i),
+        content: rowItem.no || String(i),
         styles: { halign: "center", valign: "middle" },
       },
-      "",
-      "",
-      "",
+      rowItem.name || "",
+      rowItem.address || "",
+      rowItem.role || "",
     ];
     if (hasPair) {
       row.push(
@@ -312,14 +315,14 @@ export async function exportDaftarHadirPdf(
   y = drawTwoColumnSignaturePdf(
     ctx,
     {
-      roleLines: ["Koordinator Desa"],
-      name: settings.kordesName,
-      idLine: `NPM. ${settings.kordesNpm}`,
+      roleLines: [draft.leftRole],
+      name: draft.leftName,
+      ...(draft.leftIdLine.trim() ? { idLine: draft.leftIdLine.trim() } : {}),
     },
     {
-      roleLines: ["Penanggung Jawab"],
-      name: input.picName || settings.kordesName,
-      idLine: `NPM. ${input.picNpm || settings.kordesNpm}`,
+      roleLines: [draft.rightRole],
+      name: draft.rightName,
+      ...(draft.rightIdLine.trim() ? { idLine: draft.rightIdLine.trim() } : {}),
     },
     y,
     { align: "center", gapPt: 46 }
@@ -329,17 +332,21 @@ export async function exportDaftarHadirPdf(
   y = ensurePdfSpace(ctx, y, 90);
   const centerX = ctx.pageWidth / 2;
   ctx.doc.setFont(PDF_FONT, "normal");
-  ctx.doc.text("Mengetahui,", centerX, y, { align: "center" });
-  y += 15;
-  ctx.doc.text("Dosen Pembimbing", centerX, y, { align: "center" });
+  if (draft.approverPrefix.trim()) {
+    ctx.doc.text(draft.approverPrefix.trim(), centerX, y, { align: "center" });
+    y += 15;
+  }
+  ctx.doc.text(draft.approverRole, centerX, y, { align: "center" });
   y += 46;
   ctx.doc.setFont(PDF_FONT, "bold");
-  ctx.doc.text(settings.dplShortName || settings.dplName, centerX, y, {
-    align: "center",
-  });
-  y += 15;
-  ctx.doc.setFont(PDF_FONT, "normal");
-  ctx.doc.text(`NIP. ${settings.dplNip}`, centerX, y, { align: "center" });
+  ctx.doc.text(draft.approverName, centerX, y, { align: "center" });
+  if (draft.approverIdLine.trim()) {
+    y += 15;
+    ctx.doc.setFont(PDF_FONT, "normal");
+    ctx.doc.text(draft.approverIdLine.trim(), centerX, y, { align: "center" });
+  }
+
+  await appendAttachmentsToPdf(ctx, y + 18, draft.attachments);
 
   return deliverPdf(ctx.doc, filename, { mode, folderKey: "daftar-hadir" });
 }
@@ -462,6 +469,8 @@ export async function exportSuratKeluarPdf(
     ctx.doc.setFont(PDF_FONT, "normal");
     ctx.doc.text(draft.bottomIdLine.trim(), centerX, y, { align: "center" });
   }
+
+  await appendAttachmentsToPdf(ctx, y + 18, draft.attachments);
 
   return deliverPdf(ctx.doc, filename, { mode, folderKey: "surat-keluar" });
 }

@@ -3,6 +3,7 @@ import type { LppmEditableDraft } from "@/lib/lppm-drafts";
 import { parseInlineBoldSegments, parseRichParagraphs } from "@/lib/rich-text";
 import {
   isBlankOrDotsPlaceholder,
+  type SecretaryAttachmentDraft,
   type SecretaryEditableDraft,
 } from "@/lib/secretary-drafts";
 
@@ -18,6 +19,7 @@ export interface WordParagraphBlock {
   align: "left" | "center" | "right" | "justify";
   firstLineIndentLevel: number;
   leftIndentLevel: number;
+  pageBreakBefore?: boolean;
   runs: WordInlineRun[];
 }
 
@@ -40,7 +42,15 @@ export interface WordTableBlock {
   rows: WordTableCellSpec[][];
 }
 
-export type WordDocBlock = WordParagraphBlock | WordTableBlock;
+export interface WordImageBlock {
+  kind: "image";
+  url: string;
+  caption?: string;
+  align?: "left" | "center" | "right";
+  widthPct?: number;
+}
+
+export type WordDocBlock = WordParagraphBlock | WordTableBlock | WordImageBlock;
 
 export interface WordCanvasDocument {
   filenameBase: string;
@@ -91,6 +101,7 @@ function makePara(
     align?: WordParagraphBlock["align"];
     firstLineIndentLevel?: number;
     leftIndentLevel?: number;
+    pageBreakBefore?: boolean;
     bold?: boolean;
     italic?: boolean;
     underline?: boolean;
@@ -101,12 +112,145 @@ function makePara(
     align: opts?.align ?? "left",
     firstLineIndentLevel: opts?.firstLineIndentLevel ?? 0,
     leftIndentLevel: opts?.leftIndentLevel ?? 0,
+    ...(opts?.pageBreakBefore ? { pageBreakBefore: true } : {}),
     runs: runsFromInlineText(text, {
       bold: opts?.bold,
       italic: opts?.italic,
       underline: opts?.underline,
     }),
   };
+}
+
+export function attachmentsToWordBlocks(
+  attachments?: SecretaryAttachmentDraft[]
+): WordDocBlock[] {
+  if (!attachments || attachments.length === 0) return [];
+  const out: WordDocBlock[] = [];
+
+  for (const att of attachments) {
+    const startNewPage = att.pageBreakBefore !== false;
+    const labelText = att.label.trim();
+    const titleText = att.title.trim();
+    const subtitleText = att.subtitle.trim();
+
+    let attachedPageBreak = false;
+    const takeBreak = () => {
+      if (!startNewPage || attachedPageBreak) return false;
+      attachedPageBreak = true;
+      return true;
+    };
+
+    if (labelText) {
+      out.push(
+        makePara(labelText, {
+          align: "center",
+          bold: true,
+          pageBreakBefore: takeBreak(),
+        })
+      );
+    }
+    if (titleText) {
+      out.push(
+        makePara(titleText, {
+          align: "center",
+          bold: true,
+          pageBreakBefore: takeBreak(),
+        })
+      );
+    }
+    if (subtitleText) {
+      out.push(
+        makePara(subtitleText, {
+          align: "center",
+          pageBreakBefore: takeBreak(),
+        })
+      );
+    }
+
+    if (!attachedPageBreak) {
+      out.push({
+        ...makeSpacer("center"),
+        ...(startNewPage ? { pageBreakBefore: true } : {}),
+      });
+    } else {
+      out.push(makeSpacer());
+    }
+
+    if (att.bodyText.trim()) {
+      const paras = parseRichParagraphs(att.bodyText, {
+        autoProseIndent: true,
+      });
+      for (const p of paras) {
+        out.push(
+          p.text === ""
+            ? makeSpacer("justify")
+            : makePara(p.text, {
+                align: "justify",
+                firstLineIndentLevel: p.indentLevel,
+              })
+        );
+      }
+    }
+
+    if (att.table && att.table.headers.length > 0) {
+      const headers = att.table.headers;
+      const colCount = headers.length;
+      const weights = headers.map((h, idx) => {
+        const clean = h.trim().toLowerCase();
+        if (idx === 0 && (clean === "no" || clean === "no.")) return 700;
+        if (clean.includes("waktu") || clean.includes("jam") || clean.includes("jumlah")) {
+          return 1700;
+        }
+        return 2500;
+      });
+
+      const headerRow: WordTableCellSpec[] = headers.map((h) => ({
+        paragraphs: [makePara(h || "-", { align: "center", bold: true })],
+        isHeader: true,
+        shadeHex: "D9D9D9",
+        valign: "center",
+      }));
+
+      const bodyRows: WordTableCellSpec[][] = (
+        att.table.rows.length > 0
+          ? att.table.rows
+          : [Array.from({ length: colCount }, () => "")]
+      ).map((row) =>
+        Array.from({ length: colCount }, (_, ci) => {
+          const val = (row[ci] ?? "").trim();
+          const hClean = headers[ci]?.trim().toLowerCase() || "";
+          const centerCell =
+            ci === 0 && (hClean === "no" || hClean === "no.");
+          return {
+            paragraphs: [
+              makePara(val, { align: centerCell ? "center" : "left" }),
+            ],
+            valign: "top",
+          };
+        })
+      );
+
+      out.push({
+        kind: "table",
+        variant: "grid",
+        colWidthsWeight: weights,
+        rows: [headerRow, ...bodyRows],
+      });
+    }
+
+    for (const img of att.images ?? []) {
+      if (!img.url.trim()) continue;
+      out.push({
+        kind: "image",
+        url: img.url.trim(),
+        caption: img.caption.trim(),
+        align: "center",
+        widthPct: 72,
+      });
+    }
+  }
+
+  return out;
 }
 
 function makeMetaRows(
@@ -116,7 +260,7 @@ function makeMetaRows(
   return pairs.map(([label, val]) => [
     { paragraphs: [makePara(label, { bold: opts?.boldLabel })] },
     { paragraphs: [makePara(":", { bold: opts?.boldLabel })] },
-    { paragraphs: [makePara(val)] },
+    { paragraphs: makeMultilineParas(val) },
   ]);
 }
 
@@ -200,6 +344,7 @@ export function draftToWordCanvasDocument(
       ...makeSpacers(3, "center"),
       makePara(d.approverName, { align: "center", bold: true }),
       makePara(d.approverIdLine, { align: "center" }),
+      ...attachmentsToWordBlocks(d.attachments),
     ];
     return {
       filenameBase: d.filenameBase || "Surat_Izin_KKN111",
@@ -270,11 +415,172 @@ export function draftToWordCanvasDocument(
         variant: "signature",
         rows: [[{ paragraphs: leftParas }, { paragraphs: rightParas }]],
       },
+      ...attachmentsToWordBlocks(d.attachments),
     ];
 
     return {
       filenameBase: d.filenameBase || "BA_KKN111",
       folderKey: "berita-acara",
+      blocks,
+    };
+  }
+
+  if (editable.kind === "daftar-hadir") {
+    const d = editable.draft;
+    const rowsToRender =
+      d.rows.length > 0
+        ? d.rows
+        : [{ no: "1", name: "", address: "", role: "" }];
+    const count = rowsToRender.length;
+    const colWidthsWeight = [490, 2086, 2240, 1410, 1400, 1400];
+
+    const headerRow: WordTableCellSpec[] = [
+      {
+        paragraphs: [makePara("No", { align: "center", bold: true })],
+        isHeader: true,
+        shadeHex: "D9D9D9",
+        valign: "center",
+      },
+      {
+        paragraphs: [makePara("Nama", { align: "center", bold: true })],
+        isHeader: true,
+        shadeHex: "D9D9D9",
+        valign: "center",
+      },
+      {
+        paragraphs: [
+          makePara("Alamat / Institusi", { align: "center", bold: true }),
+        ],
+        isHeader: true,
+        shadeHex: "D9D9D9",
+        valign: "center",
+      },
+      {
+        paragraphs: [makePara("Jabatan", { align: "center", bold: true })],
+        isHeader: true,
+        shadeHex: "D9D9D9",
+        valign: "center",
+      },
+      {
+        paragraphs: [
+          makePara("Tanda tangan", { align: "center", bold: true }),
+        ],
+        colSpan: 2,
+        isHeader: true,
+        shadeHex: "D9D9D9",
+        valign: "center",
+      },
+    ];
+
+    const bodyRows: WordTableCellSpec[][] = rowsToRender.map((item, idx) => {
+      const i = idx + 1;
+      const isOdd = i % 2 === 1;
+      const hasPair = isOdd && i < count;
+      const rowCells: WordTableCellSpec[] = [
+        {
+          paragraphs: [makePara(item.no || String(i), { align: "center" })],
+          valign: "center",
+        },
+        {
+          paragraphs: [makePara(item.name || "")],
+          valign: "top",
+        },
+        {
+          paragraphs: [makePara(item.address || "")],
+          valign: "top",
+        },
+        {
+          paragraphs: [makePara(item.role || "")],
+          valign: "top",
+        },
+      ];
+      if (hasPair) {
+        rowCells.push(
+          {
+            paragraphs: [makePara(`${i}.`)],
+            rowSpan: 2,
+            valign: "top",
+          },
+          {
+            paragraphs: [makePara(`${i + 1}.`)],
+            rowSpan: 2,
+            valign: "top",
+          }
+        );
+      } else if (isOdd) {
+        rowCells.push(
+          { paragraphs: [makePara(`${i}.`)], valign: "top" },
+          { paragraphs: [makeSpacer()], valign: "top" }
+        );
+      }
+      return rowCells;
+    });
+
+    const leftSig: WordParagraphBlock[] = [
+      makePara(d.leftRole, { align: "center" }),
+      ...makeSpacers(3, "center"),
+      makePara(d.leftName, { align: "center", bold: true }),
+      ...(d.leftIdLine.trim()
+        ? [makePara(d.leftIdLine.trim(), { align: "center" })]
+        : []),
+    ];
+    const rightSig: WordParagraphBlock[] = [
+      makePara(d.rightRole, { align: "center" }),
+      ...makeSpacers(3, "center"),
+      makePara(d.rightName, { align: "center", bold: true }),
+      ...(d.rightIdLine.trim()
+        ? [makePara(d.rightIdLine.trim(), { align: "center" })]
+        : []),
+    ];
+
+    const blocks: WordDocBlock[] = [
+      makePara(d.heading || "DAFTAR HADIR KEGIATAN", {
+        align: "center",
+        bold: true,
+      }),
+      {
+        kind: "table",
+        variant: "meta",
+        rows: makeMetaRows(
+          [
+            ["KELOMPOK", d.kelompok || "111"],
+            ["NAMA KEGIATAN", d.title || "-"],
+            ["HARI/TGL", d.dateText || "-"],
+            ["TEMPAT", d.location || "-"],
+            ["WAKTU", d.timeRange || "08.00 WIB s.d. selesai"],
+            ["KEGIATAN KE", d.sessionNumber || "-"],
+          ],
+          { boldLabel: true }
+        ),
+      },
+      {
+        kind: "table",
+        variant: "grid",
+        colWidthsWeight,
+        rows: [headerRow, ...bodyRows],
+      },
+      makeSpacer(),
+      {
+        kind: "table",
+        variant: "signature",
+        rows: [[{ paragraphs: leftSig }, { paragraphs: rightSig }]],
+      },
+      makeSpacer("center"),
+      ...(d.approverPrefix.trim()
+        ? [makePara(d.approverPrefix.trim(), { align: "center" })]
+        : []),
+      makePara(d.approverRole, { align: "center" }),
+      ...makeSpacers(3, "center"),
+      makePara(d.approverName, { align: "center", bold: true }),
+      ...(d.approverIdLine.trim()
+        ? [makePara(d.approverIdLine.trim(), { align: "center" })]
+        : []),
+      ...attachmentsToWordBlocks(d.attachments),
+    ];
+
+    return {
+      filenameBase: d.filenameBase || "Daftar_Hadir_KKN111",
+      folderKey: "daftar-hadir",
       blocks,
     };
   }
@@ -370,6 +676,7 @@ export function draftToWordCanvasDocument(
     ...(d.bottomIdLine.trim()
       ? [makePara(d.bottomIdLine.trim(), { align: "center" })]
       : []),
+    ...attachmentsToWordBlocks(d.attachments),
   ];
 
   return {
@@ -385,6 +692,260 @@ export function draftToWordCanvasDocument(
 export function lppmDraftToWordCanvasDocument(
   editable: LppmEditableDraft
 ): WordCanvasDocument {
+  if (editable.kind === "harian") {
+    const d = editable.draft;
+    const colWidthsWeight = [2700, 6326];
+    const headerRow: WordTableCellSpec[] = [
+      {
+        paragraphs: [makePara("Hari/Tanggal", { align: "center", bold: true })],
+        isHeader: true,
+        shadeHex: "B4C6E7",
+        valign: "center",
+      },
+      {
+        paragraphs: [
+          makePara("Uraian Tentang Kegiatan", {
+            align: "center",
+            bold: true,
+          }),
+        ],
+        isHeader: true,
+        shadeHex: "B4C6E7",
+        valign: "center",
+      },
+    ];
+
+    const bodyRows: WordTableCellSpec[][] = (
+      d.entries.length > 0
+        ? d.entries
+        : [{ dateText: "-", entryTitle: "", bodyContent: "" }]
+    ).map((entry) => {
+      const paras = parseRichParagraphs(entry.bodyContent);
+      const rightParas: WordParagraphBlock[] = [
+        ...(entry.entryTitle.trim()
+          ? [makePara(entry.entryTitle.trim(), { align: "left", bold: true })]
+          : []),
+        ...paras.map((p) =>
+          p.text === ""
+            ? makeSpacer("justify")
+            : makePara(p.text, {
+                align: "justify",
+                firstLineIndentLevel: p.indentLevel,
+              })
+        ),
+      ];
+      return [
+        {
+          paragraphs: [makePara(entry.dateText || "-", { align: "left" })],
+          valign: "top",
+        },
+        {
+          paragraphs:
+            rightParas.length > 0 ? rightParas : [makeSpacer("justify")],
+          valign: "top",
+        },
+      ];
+    });
+
+    const signRow: WordTableCellSpec[] = [
+      {
+        colSpan: 2,
+        paragraphs: [
+          makePara(d.approverDatePrompt),
+          makePara(d.commentPrompt),
+          ...makeSpacers(d.singleDayMode ? 3 : 2),
+          makePara(d.signPrompt),
+          ...makeSpacers(d.singleDayMode ? 3 : 2),
+          makePara(d.approverName, { bold: true }),
+          makePara(d.approverIdLine),
+        ],
+        valign: "top",
+      },
+    ];
+
+    return {
+      filenameBase: d.filenameBase || "HARI KE-1",
+      folderKey: "harian",
+      orientation: "portrait",
+      compactHeader: false,
+      blocks: [
+        makePara(d.heading || "KEGIATAN HARIAN KELOMPOK", {
+          align: "center",
+          bold: true,
+        }),
+        {
+          kind: "table",
+          variant: "meta",
+          rows: makeMetaRows([
+            ["Kelompok", d.kelompok],
+            ["Desa", d.desa],
+            ["Kecamatan", d.kecamatan],
+            ["Kabupaten", d.kabupaten],
+            ["Tema", d.tema],
+          ]),
+        },
+        makeSpacer(),
+        {
+          kind: "table",
+          variant: "grid",
+          colWidthsWeight,
+          rows: [headerRow, ...bodyRows, signRow],
+        },
+      ],
+    };
+  }
+
+  if (editable.kind === "mingguan") {
+    const d = editable.draft;
+    const renderSection = (title: string, body: string): WordDocBlock[] => {
+      const paras = parseRichParagraphs(body || "Belum ada");
+      return [
+        makePara(title, { bold: true }),
+        ...paras.map((p) =>
+          p.text === ""
+            ? makeSpacer("justify")
+            : makePara(p.text, {
+                align: "justify",
+                leftIndentLevel: 1,
+                firstLineIndentLevel: p.indentLevel,
+              })
+        ),
+      ];
+    };
+
+    const leftSig: WordParagraphBlock[] = [
+      makePara(d.leftRole, { align: "center" }),
+      ...makeSpacers(3, "center"),
+      makePara(d.leftName, { align: "center", bold: true }),
+      ...(d.leftIdLine.trim()
+        ? [makePara(d.leftIdLine.trim(), { align: "center" })]
+        : []),
+    ];
+    const rightSig: WordParagraphBlock[] = [
+      makePara(d.rightRole, { align: "center" }),
+      ...makeSpacers(3, "center"),
+      makePara(d.rightName, { align: "center", bold: true }),
+      ...(d.rightIdLine.trim()
+        ? [makePara(d.rightIdLine.trim(), { align: "center" })]
+        : []),
+    ];
+
+    return {
+      filenameBase: d.filenameBase || "Laporan_Mingguan_KKN_111",
+      folderKey: "mingguan",
+      orientation: "portrait",
+      compactHeader: false,
+      blocks: [
+        makePara(d.heading || "LAPORAN MINGGUAN KELOMPOK", {
+          align: "center",
+          bold: true,
+        }),
+        {
+          kind: "table",
+          variant: "meta",
+          rows: makeMetaRows([
+            ["Kelompok KKN", d.kelompok],
+            ["Lokasi", d.lokasi],
+            ["Tema KKN", d.tema],
+            ["Jumlah Peserta KKN per Kelompok", d.participantCount],
+            ["Laporan berkala minggu ke", d.weekLabel],
+          ]),
+        },
+        makeSpacer(),
+        ...renderSection(
+          "A. Program KKN yang telah dilaksanakan",
+          d.programsExecuted
+        ),
+        ...renderSection(
+          "B. Tingkat pencapaian pelaksanaan program KKN",
+          d.achievementLevel
+        ),
+        ...renderSection(
+          "C. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
+          d.obstaclesAndSolutions
+        ),
+        makeSpacer(),
+        makePara(d.signDateLine, { align: "right" }),
+        ...(d.mengetahuiLabel.trim()
+          ? [makePara(d.mengetahuiLabel.trim(), { align: "center" })]
+          : []),
+        {
+          kind: "table",
+          variant: "signature",
+          rows: [[{ paragraphs: leftSig }, { paragraphs: rightSig }]],
+        },
+      ],
+    };
+  }
+
+  if (editable.kind === "agenda") {
+    const d = editable.draft;
+    const blocks: WordDocBlock[] = [
+      makePara(d.heading || "TABEL KEGIATAN KELOMPOK", {
+        align: "center",
+        bold: true,
+      }),
+    ];
+
+    for (const wk of d.weeks) {
+      const dayCount = Math.max(1, wk.days.length);
+      const colWidthsWeight = Array(dayCount).fill(1);
+      const headRow1: WordTableCellSpec[] = [
+        {
+          paragraphs: [
+            makePara(`Minggu Ke-${wk.weekNumber}`, {
+              align: "center",
+              bold: true,
+            }),
+          ],
+          colSpan: dayCount,
+          isHeader: true,
+          shadeHex: "D9E2F3",
+          valign: "center",
+        },
+      ];
+      const headRow2: WordTableCellSpec[] = wk.days.map((day) => ({
+        paragraphs: [makePara(day.weekday, { align: "center", bold: true })],
+        isHeader: true,
+        valign: "center",
+      }));
+      const bodyRow: WordTableCellSpec[] = wk.days.map((day) => {
+        const lines = day.activitiesText
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        return {
+          paragraphs:
+            lines.length > 0
+              ? lines.map((l) =>
+                  makePara(lines.length > 1 ? `- ${l}` : l, { align: "left" })
+                )
+              : [makeSpacer("left")],
+          valign: "top",
+        };
+      });
+
+      blocks.push(
+        makeSpacer(),
+        makePara(wk.rangeTitle, { bold: true }),
+        {
+          kind: "table",
+          variant: "grid",
+          colWidthsWeight,
+          rows: [headRow1, headRow2, bodyRow],
+        }
+      );
+    }
+
+    return {
+      filenameBase: d.filenameBase || "TABEL KEGIATAN KELOMPOK",
+      folderKey: "laporan-kegiatan",
+      orientation: "portrait",
+      compactHeader: false,
+      blocks,
+    };
+  }
+
   if (editable.kind === "matriks") {
     const d = editable.draft;
     const dayNumbers = d.dayNumbers.length > 0 ? d.dayNumbers : [1];
@@ -718,6 +1279,14 @@ export function lppmDraftToWordCanvasDocument(
   };
 }
 
+function escapeAttrText(text: string): string {
+  return (text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function escapeHtmlText(text: string): string {
   return text
     .replace(/&/g, "&amp;")
@@ -753,6 +1322,7 @@ function paragraphToHtml(p: WordParagraphBlock, compact = false): string {
     styles.push(`padding-left: ${p.leftIndentLevel * 16}pt`);
   }
   const attrs = [
+    !compact && p.pageBreakBefore ? 'data-page-break="1"' : "",
     p.firstLineIndentLevel > 0 ? `data-indent="${p.firstLineIndentLevel}"` : "",
     p.leftIndentLevel > 0 ? `data-left="${p.leftIndentLevel}"` : "",
     `style="${styles.join("; ")}"`,
@@ -771,6 +1341,16 @@ export function wordBlocksToHtml(blocks: WordDocBlock[]): string {
     .map((block) => {
       if (block.kind === "paragraph") {
         return paragraphToHtml(block);
+      }
+
+      if (block.kind === "image") {
+        const widthPct = Math.max(25, Math.min(95, block.widthPct ?? 72));
+        const align = block.align ?? "center";
+        const urlAttr = escapeAttrText(block.url);
+        const capHtml = block.caption
+          ? `<figcaption contenteditable="true" style="margin-top: 3pt; font-size: 10.5pt; font-style: italic; text-align: ${align}; min-height: 12pt;">${escapeHtmlText(block.caption)}</figcaption>`
+          : "";
+        return `<figure data-doc-image="1" data-align="${align}" data-width-pct="${widthPct}" data-url="${urlAttr}" contenteditable="false" style="margin: 8pt auto; text-align: ${align};"><img src="${urlAttr}" alt="${escapeAttrText(block.caption || "Lampiran")}" style="display: inline-block; max-width: ${widthPct}%; max-height: 240pt; object-fit: contain; border: 1px solid #d4d4d8;" />${capHtml}</figure>`;
       }
 
       if (block.variant === "grid" || block.variant === "matrix") {
@@ -985,6 +1565,7 @@ function blockElToParagraphs(
     : opts?.align ?? "left";
   const firstLineIndentLevel = readIndentLevel(el);
   const leftIndentLevel = readLeftIndentLevel(el, opts?.extraLeft ?? 0);
+  const pageBreakBefore = el.dataset?.pageBreak === "1";
 
   const linesRaw: WordInlineRun[][] = [[]];
   collectLineRunsByBr(el, {}, linesRaw);
@@ -1008,6 +1589,7 @@ function blockElToParagraphs(
     align,
     firstLineIndentLevel: idx === 0 ? firstLineIndentLevel : 0,
     leftIndentLevel,
+    ...(idx === 0 && pageBreakBefore ? { pageBreakBefore: true } : {}),
     runs: normalizeRuns(runs),
   }));
 }
@@ -1114,6 +1696,50 @@ export function parseWordRootToBlocks(root: HTMLElement): WordDocBlock[] {
 
   for (let i = 0; i < root.childNodes.length; i += 1) {
     const child = root.childNodes[i];
+    if (child.nodeType === 1) {
+      const childEl = child as HTMLElement;
+      const childTag = childEl.tagName.toUpperCase();
+      if (childTag === "FIGURE" && childEl.dataset?.docImage === "1") {
+        flushInlineContainer();
+        const url = (
+          childEl.dataset.url ||
+          childEl.querySelector("img")?.getAttribute("src") ||
+          ""
+        ).trim();
+        if (url) {
+          const rawAlign = (childEl.dataset.align || "center").toLowerCase();
+          const align: WordImageBlock["align"] =
+            rawAlign === "left" || rawAlign === "right" ? rawAlign : "center";
+          const rawPct = Number(childEl.dataset.widthPct);
+          const caption =
+            childEl.querySelector("figcaption")?.textContent?.trim() || "";
+          blocks.push({
+            kind: "image",
+            url,
+            ...(caption ? { caption } : {}),
+            align,
+            widthPct: Number.isFinite(rawPct) && rawPct >= 20 ? rawPct : 72,
+          });
+        }
+        continue;
+      }
+      if (childTag === "IMG") {
+        flushInlineContainer();
+        const url = (childEl.getAttribute("src") || "").trim();
+        if (url) {
+          const caption = (childEl.getAttribute("alt") || "").trim();
+          blocks.push({
+            kind: "image",
+            url,
+            ...(caption && caption !== "Lampiran" ? { caption } : {}),
+            align: "center",
+            widthPct: 72,
+          });
+        }
+        continue;
+      }
+    }
+
     if (child.nodeType === 1 && (child as HTMLElement).tagName.toUpperCase() === "TABLE") {
       flushInlineContainer();
       const tblEl = child as HTMLTableElement;

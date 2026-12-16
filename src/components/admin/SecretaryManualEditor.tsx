@@ -8,9 +8,11 @@ import {
   PencilSimple,
 } from "@phosphor-icons/react";
 import { RichTextareaField } from "@/components/admin/RichTextareaField";
+import { SecretaryAttachmentEditor } from "@/components/admin/SecretaryAttachmentEditor";
 import { SecretaryWordCanvas } from "@/components/admin/SecretaryWordCanvas";
 import type {
   BeritaAcaraDraft,
+  DaftarHadirDraft,
   SecretaryEditableDraft,
   SuratIzinDraft,
   SuratKeluarDraft,
@@ -482,6 +484,233 @@ function SuratKeluarFields({
   );
 }
 
+function DaftarHadirFields({
+  draft,
+  onUpdate,
+}: {
+  draft: DaftarHadirDraft;
+  onUpdate: (patch: Partial<DaftarHadirDraft>) => void;
+}) {
+  function adjustRowCount(nextCount: number) {
+    const safeCount = Math.max(2, Math.min(120, Math.round(nextCount) || 24));
+    if (safeCount === draft.rows.length) return;
+    if (safeCount < draft.rows.length) {
+      onUpdate({ rows: draft.rows.slice(0, safeCount) });
+      return;
+    }
+    const extra = Array.from(
+      { length: safeCount - draft.rows.length },
+      (_, idx) => ({
+        no: String(draft.rows.length + idx + 1),
+        name: "",
+        address: "",
+        role: "",
+      })
+    );
+    onUpdate({ rows: [...draft.rows, ...extra] });
+  }
+
+  return (
+    <div className="space-y-4">
+      <EditorCard title="Judul & Identitas Kegiatan">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <TextInputRow
+            label="Judul Dokumen"
+            value={draft.heading}
+            onChange={(heading) => onUpdate({ heading })}
+          />
+          <TextInputRow
+            label="Nama File Ekspor"
+            value={draft.filenameBase}
+            mono
+            onChange={(filenameBase) => onUpdate({ filenameBase })}
+          />
+          <TextInputRow
+            label="Kelompok"
+            value={draft.kelompok}
+            onChange={(kelompok) => onUpdate({ kelompok })}
+          />
+          <TextInputRow
+            label="Nama Kegiatan"
+            value={draft.title}
+            onChange={(title) => onUpdate({ title })}
+          />
+          <TextInputRow
+            label="Hari / Tanggal"
+            value={draft.dateText}
+            onChange={(dateText) => onUpdate({ dateText })}
+          />
+          <TextInputRow
+            label="Tempat"
+            value={draft.location}
+            onChange={(location) => onUpdate({ location })}
+          />
+          <TextInputRow
+            label="Waktu"
+            value={draft.timeRange}
+            onChange={(timeRange) => onUpdate({ timeRange })}
+          />
+          <TextInputRow
+            label="Kegiatan Ke"
+            value={draft.sessionNumber}
+            onChange={(sessionNumber) => onUpdate({ sessionNumber })}
+          />
+        </div>
+      </EditorCard>
+
+      <EditorCard title={`Baris Daftar Hadir (${draft.rows.length} baris)`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+          <p className="text-[11px] text-ink-muted">
+            Biarkan kosong untuk form tulis tangan, atau isi manual peserta
+            yang sudah diketahui.
+          </p>
+          <div className="flex items-center gap-1.5">
+            <label className="text-[11px] font-semibold text-ink-muted">
+              Jumlah baris:
+            </label>
+            <input
+              type="number"
+              min={2}
+              max={120}
+              value={draft.rows.length}
+              onChange={(e) => adjustRowCount(Number(e.target.value))}
+              className="font-mono-num h-8 w-16 rounded-lg border border-line px-2 text-xs"
+            />
+          </div>
+        </div>
+        <div className="max-h-72 overflow-auto rounded-xl border border-line">
+          <table className="w-full min-w-[520px] border-collapse text-xs">
+            <thead className="sticky top-0 bg-paper-deep text-left text-[11px] font-semibold text-ink">
+              <tr>
+                <th className="border-b border-line px-2 py-1.5 w-14">No</th>
+                <th className="border-b border-line px-2 py-1.5">Nama</th>
+                <th className="border-b border-line px-2 py-1.5">
+                  Alamat / Institusi
+                </th>
+                <th className="border-b border-line px-2 py-1.5 w-32">
+                  Jabatan
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line bg-surface">
+              {draft.rows.map((r, idx) => (
+                <tr key={idx}>
+                  <td className="p-1">
+                    <input
+                      type="text"
+                      value={r.no}
+                      onChange={(e) => {
+                        const next = [...draft.rows];
+                        next[idx] = { ...r, no: e.target.value };
+                        onUpdate({ rows: next });
+                      }}
+                      className="h-7 w-full rounded border border-line px-1.5 text-center text-xs"
+                    />
+                  </td>
+                  <td className="p-1">
+                    <input
+                      type="text"
+                      value={r.name}
+                      onChange={(e) => {
+                        const next = [...draft.rows];
+                        next[idx] = { ...r, name: e.target.value };
+                        onUpdate({ rows: next });
+                      }}
+                      placeholder="Kosong (TTD manual)"
+                      className="h-7 w-full rounded border border-line px-2 text-xs"
+                    />
+                  </td>
+                  <td className="p-1">
+                    <input
+                      type="text"
+                      value={r.address}
+                      onChange={(e) => {
+                        const next = [...draft.rows];
+                        next[idx] = { ...r, address: e.target.value };
+                        onUpdate({ rows: next });
+                      }}
+                      className="h-7 w-full rounded border border-line px-2 text-xs"
+                    />
+                  </td>
+                  <td className="p-1">
+                    <input
+                      type="text"
+                      value={r.role}
+                      onChange={(e) => {
+                        const next = [...draft.rows];
+                        next[idx] = { ...r, role: e.target.value };
+                        onUpdate({ rows: next });
+                      }}
+                      className="h-7 w-full rounded border border-line px-2 text-xs"
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </EditorCard>
+
+      <EditorCard title="Penanda Tangan">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <TextInputRow
+            label="Jabatan Kiri"
+            value={draft.leftRole}
+            onChange={(leftRole) => onUpdate({ leftRole })}
+          />
+          <TextInputRow
+            label="Jabatan Kanan"
+            value={draft.rightRole}
+            onChange={(rightRole) => onUpdate({ rightRole })}
+          />
+          <TextInputRow
+            label="Nama Kiri"
+            value={draft.leftName}
+            onChange={(leftName) => onUpdate({ leftName })}
+          />
+          <TextInputRow
+            label="Nama Kanan"
+            value={draft.rightName}
+            onChange={(rightName) => onUpdate({ rightName })}
+          />
+          <TextInputRow
+            label="NPM / Ket. Kiri"
+            value={draft.leftIdLine}
+            onChange={(leftIdLine) => onUpdate({ leftIdLine })}
+          />
+          <TextInputRow
+            label="NPM / Ket. Kanan"
+            value={draft.rightIdLine}
+            onChange={(rightIdLine) => onUpdate({ rightIdLine })}
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-3 border-t border-line pt-3 sm:grid-cols-2">
+          <TextInputRow
+            label="Mengetahui (Tengah)"
+            value={draft.approverPrefix}
+            onChange={(approverPrefix) => onUpdate({ approverPrefix })}
+          />
+          <TextInputRow
+            label="Jabatan Tengah"
+            value={draft.approverRole}
+            onChange={(approverRole) => onUpdate({ approverRole })}
+          />
+          <TextInputRow
+            label="Nama Dosen Pembimbing"
+            value={draft.approverName}
+            onChange={(approverName) => onUpdate({ approverName })}
+          />
+          <TextInputRow
+            label="NIP Dosen Pembimbing"
+            value={draft.approverIdLine}
+            onChange={(approverIdLine) => onUpdate({ approverIdLine })}
+          />
+        </div>
+      </EditorCard>
+    </div>
+  );
+}
+
 /**
  * Dua-Mode manual editor inside PdfPreviewModal:
  * - "word": direct WYSIWYG A4 paper canvas with Word-style formatting ribbon
@@ -499,13 +728,15 @@ export function SecretaryManualEditor({
   onWordBlocksChange,
   onReset,
   onApplyPreview,
+  onNotifyError,
+  driveSourceLabel,
   isDirty,
   busy = false,
 }: {
   settings: SiteSettings;
   editSubMode: ManualEditSubMode;
   onEditSubModeChange: (mode: ManualEditSubMode) => void;
-  value: SecretaryEditableDraft;
+  value?: SecretaryEditableDraft | null;
   onChange: (next: SecretaryEditableDraft) => void;
   wordDoc: WordCanvasDocument;
   wordSeedKey: string;
@@ -513,55 +744,66 @@ export function SecretaryManualEditor({
   onWordBlocksChange: (blocks: WordDocBlock[]) => void;
   onReset: () => void;
   onApplyPreview: () => void;
+  onNotifyError?: (msg: string) => void;
+  driveSourceLabel?: string;
   isDirty: boolean;
   busy?: boolean;
 }) {
+  const effectiveSubMode: ManualEditSubMode = value ? editSubMode : "word";
+
   return (
     <div
       className={`mx-auto space-y-4 ${
-        editSubMode === "word" ? "max-w-4xl" : "max-w-3xl"
+        effectiveSubMode === "word" ? "max-w-4xl" : "max-w-3xl"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <div
-            role="tablist"
-            aria-label="Mode edit manual"
-            className="inline-flex rounded-xl border border-line bg-paper-deep/65 p-0.5"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={editSubMode === "word"}
-              onClick={() => onEditSubModeChange("word")}
-              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-                editSubMode === "word"
-                  ? "bg-surface text-maroon shadow-xs"
-                  : "text-ink-muted hover:text-ink"
-              }`}
+          {value ? (
+            <div
+              role="tablist"
+              aria-label="Mode edit manual"
+              className="inline-flex rounded-xl border border-line bg-paper-deep/65 p-0.5"
             >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveSubMode === "word"}
+                onClick={() => onEditSubModeChange("word")}
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                  effectiveSubMode === "word"
+                    ? "bg-surface text-maroon shadow-xs"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <FileDoc size={14} weight="bold" />
+                <span>Kanvas Word</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveSubMode === "form"}
+                onClick={() => onEditSubModeChange("form")}
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                  effectiveSubMode === "form"
+                    ? "bg-surface text-maroon shadow-xs"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <PencilSimple size={14} weight="bold" />
+                <span>Per Bagian</span>
+              </button>
+            </div>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-paper/70 px-3 py-1.5 text-xs font-semibold text-maroon">
               <FileDoc size={14} weight="bold" />
-              <span>Kanvas Word</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={editSubMode === "form"}
-              onClick={() => onEditSubModeChange("form")}
-              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-                editSubMode === "form"
-                  ? "bg-surface text-maroon shadow-xs"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <PencilSimple size={14} weight="bold" />
-              <span>Per Bagian</span>
-            </button>
-          </div>
+              <span>{driveSourceLabel || "Kanvas Word (File Drive)"}</span>
+            </span>
+          )}
           <span className="text-xs text-ink-muted">
-            {editSubMode === "word"
+            {effectiveSubMode === "word"
               ? "Ketik & atur spasi langsung di kertas Word berkop resmi."
-              : "Ubah cepat tiap bagian formulir surat & tanda tangan."}
+              : "Ubah cepat tiap bagian formulir surat, lampiran, & tanda tangan."}
           </span>
         </div>
 
@@ -589,20 +831,22 @@ export function SecretaryManualEditor({
         </div>
       </div>
 
-      {editSubMode === "word" ? (
+      {effectiveSubMode === "word" ? (
         <SecretaryWordCanvas
           settings={settings}
+          orientation={wordDoc.orientation === "landscape" ? "landscape" : "portrait"}
+          compactHeader={Boolean(wordDoc.compactHeader)}
           initialHtml={wordBlocksToHtml(wordDoc.blocks)}
           seedKey={wordSeedKey}
           onBlocksChange={onWordBlocksChange}
         />
-      ) : (
+      ) : value ? (
         <>
           {wordDirty ? (
             <div className="rounded-xl border border-amber-700/20 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
               Dokumen saat ini memakai susunan bebas dari{" "}
               <strong>Kanvas Word</strong>. Mengubah kolom di bawah akan
-              membangun ulang isi dokumen mengikuti input Form.
+              membangun ulang isi dokumen mengikuti input Per Bagian.
             </div>
           ) : null}
 
@@ -630,6 +874,18 @@ export function SecretaryManualEditor({
             />
           ) : null}
 
+          {value.kind === "daftar-hadir" ? (
+            <DaftarHadirFields
+              draft={value.draft}
+              onUpdate={(patch) =>
+                onChange({
+                  kind: "daftar-hadir",
+                  draft: { ...value.draft, ...patch },
+                })
+              }
+            />
+          ) : null}
+
           {value.kind === "surat-keluar" ? (
             <SuratKeluarFields
               draft={value.draft}
@@ -641,8 +897,42 @@ export function SecretaryManualEditor({
               }
             />
           ) : null}
+
+          <SecretaryAttachmentEditor
+            attachments={value.draft.attachments ?? []}
+            driveFolderUrl={settings.driveFolderUrl}
+            onNotifyError={onNotifyError}
+            onChange={(attachments) => {
+              const nextAttach =
+                attachments.length > 0 ? attachments : undefined;
+              if (value.kind === "surat-keluar") {
+                const curLabel = value.draft.attachment.trim();
+                const autoLabel =
+                  !curLabel ||
+                  curLabel === "-" ||
+                  /^\d+\s+Berkas$/i.test(curLabel)
+                    ? attachments.length > 0
+                      ? `${attachments.length} Berkas`
+                      : "-"
+                    : value.draft.attachment;
+                onChange({
+                  kind: "surat-keluar",
+                  draft: {
+                    ...value.draft,
+                    attachments: nextAttach,
+                    attachment: autoLabel,
+                  },
+                });
+                return;
+              }
+              onChange({
+                ...value,
+                draft: { ...value.draft, attachments: nextAttach },
+              } as SecretaryEditableDraft);
+            }}
+          />
         </>
-      )}
+      ) : null}
     </div>
   );
 }

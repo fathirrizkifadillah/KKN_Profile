@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { FloppyDisk } from "@phosphor-icons/react";
 import { DocumentExportBar } from "@/components/admin/DocxDriveButton";
+import { useLppmEditableModal } from "@/components/admin/useLppmEditableModal";
 import {
   formatWeekRangeFullId,
   getFullWeekdayId,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/daily-agenda";
 import { exportGroupAgendaDocx } from "@/lib/export-lppm-docx";
 import { exportGroupAgendaPdf } from "@/lib/export-lppm-pdf";
+import { buildAgendaDraft } from "@/lib/lppm-drafts";
 import { buildKknCalendar } from "@/lib/schedule";
 import type { DailyAgendaEntry, SiteSettings } from "@/types/kkn";
 
@@ -101,7 +103,22 @@ export function AdminAgendaTab({
     ).length;
   }, [calendar.days, drafts]);
 
+  const agendaModal = useLppmEditableModal(settings, onNotify);
+
+  function openAgendaModal(openAs: "preview" | "edit") {
+    void agendaModal.openEditableModal({
+      editable: {
+        kind: "agenda",
+        draft: buildAgendaDraft(settings, buildPayload()),
+      },
+      previewTitle: "Tabel Kegiatan Kelompok (Non-Formal)",
+      folderKey: "laporan-kegiatan",
+      openAs,
+    });
+  }
+
   return (
+    <>
     <form onSubmit={handleSave} className="space-y-6">
       <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -119,6 +136,8 @@ export function AdminAgendaTab({
           <DocumentExportBar
             previewTitle="Tabel Kegiatan Kelompok (Non-Formal)"
             defaultFolderKey="laporan-kegiatan"
+            onPreviewClick={() => openAgendaModal("preview")}
+            onEditManual={() => openAgendaModal("edit")}
             onPreviewPdf={() =>
               exportGroupAgendaPdf(settings, buildPayload(), "preview")
             }
@@ -260,5 +279,7 @@ export function AdminAgendaTab({
         </div>
       ) : null}
     </form>
+    {agendaModal.modalElements}
+    </>
   );
 }

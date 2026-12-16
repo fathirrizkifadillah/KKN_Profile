@@ -4,8 +4,10 @@ import { useState } from "react";
 import { FloppyDisk } from "@phosphor-icons/react";
 import { DocumentExportBar } from "@/components/admin/DocxDriveButton";
 import { RichTextareaField } from "@/components/admin/RichTextareaField";
+import { useLppmEditableModal } from "@/components/admin/useLppmEditableModal";
 import { exportWeeklyReportDocx } from "@/lib/export-lppm-docx";
 import { exportWeeklyReportPdf } from "@/lib/export-lppm-pdf";
+import { buildMingguanDraft } from "@/lib/lppm-drafts";
 import type { SiteSettings, WeeklyReport } from "@/types/kkn";
 
 export function AdminWeeklyReportsTab({
@@ -26,6 +28,20 @@ export function AdminWeeklyReportsTab({
     items.find((w) => w.weekNumber === activeWeek) ?? items[0];
   const [form, setForm] = useState<WeeklyReport>(current);
   const [saving, setSaving] = useState(false);
+  const weeklyModal = useLppmEditableModal(settings, onNotify);
+  const weekLabel = form.weekNumber === 0 ? "Pra-KKN" : `Ke-${form.weekNumber}`;
+
+  function openWeeklyModal(openAs: "preview" | "edit") {
+    void weeklyModal.openEditableModal({
+      editable: {
+        kind: "mingguan",
+        draft: buildMingguanDraft(settings, form),
+      },
+      previewTitle: `Laporan Mingguan ${weekLabel}`,
+      folderKey: "mingguan",
+      openAs,
+    });
+  }
 
   function selectWeek(wkNum: number) {
     setActiveWeek(wkNum);
@@ -67,6 +83,7 @@ export function AdminWeeklyReportsTab({
   }
 
   return (
+    <>
     <form onSubmit={handleSave} className="space-y-6">
       <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -81,8 +98,10 @@ export function AdminWeeklyReportsTab({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DocumentExportBar
-            previewTitle={`Laporan Mingguan ${form.weekNumber === 0 ? "Pra-KKN" : `Ke-${form.weekNumber}`}`}
+            previewTitle={`Laporan Mingguan ${weekLabel}`}
             defaultFolderKey="mingguan"
+            onPreviewClick={() => openWeeklyModal("preview")}
+            onEditManual={() => openWeeklyModal("edit")}
             onPreviewPdf={() =>
               exportWeeklyReportPdf(settings, form, "preview")
             }
@@ -231,5 +250,7 @@ export function AdminWeeklyReportsTab({
         <strong>Pengaturan</strong>.
       </div>
     </form>
+    {weeklyModal.modalElements}
+    </>
   );
 }

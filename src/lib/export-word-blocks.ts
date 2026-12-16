@@ -3,6 +3,7 @@
 import {
   AlignmentType,
   Document,
+  ImageRun,
   Paragraph,
   ShadingType,
   Table,
@@ -14,6 +15,7 @@ import {
   WidthType,
 } from "docx";
 import type { CellInput, RowInput } from "jspdf-autotable";
+import { fitImageDimensions, loadDocImageAsset } from "@/lib/doc-image";
 import {
   buildFormalKopSection,
   deliverDocx,
@@ -32,6 +34,7 @@ import {
   deliverPdf,
   drawFormalKopSuratPdf,
   ensurePdfSpace,
+  forceNewPdfPage,
   loadKopPdfLogos,
   PDF_FONT,
   PDF_FONT_SIZE_12,
@@ -39,12 +42,16 @@ import {
   type PdfPageContext,
   runAutoTable,
 } from "@/lib/pdf-shared";
-import type {
-  WordCanvasDocument,
-  WordInlineRun,
-  WordParagraphBlock,
-  WordTableBlock,
+import {
+  attachmentsToWordBlocks,
+  type WordCanvasDocument,
+  type WordDocBlock,
+  type WordImageBlock,
+  type WordInlineRun,
+  type WordParagraphBlock,
+  type WordTableBlock,
 } from "@/lib/word-canvas-doc";
+import type { SecretaryAttachmentDraft } from "@/lib/secretary-drafts";
 import type { SiteSettings } from "@/types/kkn";
 
 function mapDocxAlignment(
@@ -97,6 +104,7 @@ function renderParagraphToDocx(
 
   return new Paragraph({
     alignment: mapDocxAlignment(para.align),
+    ...(para.pageBreakBefore ? { pageBreakBefore: true } : {}),
     ...(Object.keys(indentObj).length > 0 ? { indent: indentObj } : {}),
     spacing: {
       before: opts?.isFirst ? 180 : 0,
@@ -367,6 +375,104 @@ function renderTableToDocx(table: WordTableBlock, usableDxa: number): Table {
   });
 }
 
+async function renderImageToDocx(
+  block: WordImageBlock,
+  usableDxa: number
+): Promise<Paragraph[]> {
+  const align =
+    block.align === "left"
+      ? AlignmentType.LEFT
+      : block.align === "right"
+        ? AlignmentType.RIGHT
+        : AlignmentType.CENTER;
+  const loaded = await loadDocImageAsset(block.url);
+  if (!loaded) {
+    return block.caption
+      ? [
+          new Paragraph({
+            alignment: align,
+            spacing: { after: 120 },
+            children: [
+              tRun(`[Gambar tidak termuat: ${block.caption}]`, {
+                italics: true,
+                size: 20,
+              }),
+            ],
+          }),
+        ]
+      : [];
+  }
+
+  const widthPct = Math.max(25, Math.min(95, block.widthPct ?? 72));
+  const maxPxW = Math.round((usableDxa / 15) * (widthPct / 100));
+  const maxPxH = 380;
+  const fitted = fitImageDimensions(loaded.width, loaded.height, maxPxW, maxPxH);
+  const label = block.caption?.trim() || "Lampiran";
+
+  const out: Paragraph[] = [
+    new Paragraph({
+      alignment: align,
+      spacing: { before: 120, after: block.caption?.trim() ? 60 : 160 },
+      children: [
+        new ImageRun({
+          type: loaded.docxType,
+          data: loaded.bytes,
+          transformation: {
+            width: fitted.width,
+            height: fitted.height,
+          },
+          altText: {
+            title: label,
+            description: label,
+            name: label,
+          },
+        }),
+      ],
+    }),
+  ];
+
+  if (block.caption?.trim()) {
+    out.push(
+      new Paragraph({
+        alignment: align,
+        spacing: { after: 160 },
+        children: [tRun(block.caption.trim(), { italics: true, size: 22 })],
+      })
+    );
+  }
+  return out;
+}
+
+export async function wordBlocksToDocxChildren(
+  blocks: WordDocBlock[],
+  usableDxa: number,
+  opts?: { markFirst?: boolean }
+): Promise<(Paragraph | Table)[]> {
+  const out: (Paragraph | Table)[] = [];
+  for (let idx = 0; idx < blocks.length; idx += 1) {
+    const block = blocks[idx];
+    if (block.kind === "paragraph") {
+      out.push(
+        renderParagraphToDocx(block, { isFirst: Boolean(opts?.markFirst && idx === 0) })
+      );
+    } else if (block.kind === "image") {
+      out.push(...(await renderImageToDocx(block, usableDxa)));
+    } else {
+      out.push(renderTableToDocx(block, usableDxa));
+    }
+  }
+  return out;
+}
+
+export async function attachmentsToDocxChildren(
+  attachments: SecretaryAttachmentDraft[] | undefined,
+  usableDxa = PORTRAIT_USABLE_DXA
+): Promise<(Paragraph | Table)[]> {
+  const blocks = attachmentsToWordBlocks(attachments);
+  if (blocks.length === 0) return [];
+  return wordBlocksToDocxChildren(blocks, usableDxa);
+}
+
 /** Exports any edited WordCanvasDocument to a formal Kop-Surat .docx file. */
 export async function exportWordCanvasDocx(
   settings: SiteSettings,
@@ -378,11 +484,9 @@ export async function exportWordCanvasDocx(
   const isLandscape = canvasDoc.orientation === "landscape";
   const usableDxa = isLandscape ? LANDSCAPE_USABLE_DXA : PORTRAIT_USABLE_DXA;
 
-  const children = canvasDoc.blocks.map((block, idx) =>
-    block.kind === "paragraph"
-      ? renderParagraphToDocx(block, { isFirst: idx === 0 })
-      : renderTableToDocx(block, usableDxa)
-  );
+  const children = await wordBlocksToDocxChildren(canvasDoc.blocks, usableDxa, {
+    markFirst: true,
+  });
 
   const doc = new Document({
     sections: [
@@ -590,6 +694,11 @@ function drawWordParagraphPdf(
   startY: number,
   opts?: { xOffset?: number; maxWidth?: number; afterGap?: number; noPageBreak?: boolean }
 ): number {
+  let effectiveStartY = startY;
+  if (para.pageBreakBefore && !opts?.noPageBreak) {
+    effectiveStartY = forceNewPdfPage(ctx);
+  }
+
   const lineH = 15;
   const afterGap = opts?.afterGap ?? 3;
   const xOffset = (opts?.xOffset ?? 0) + para.leftIndentLevel * 16;
@@ -600,8 +709,8 @@ function drawWordParagraphPdf(
   if (para.runs.length === 0) {
     const emptyStep = opts?.noPageBreak ? lineH + afterGap : 14;
     return opts?.noPageBreak
-      ? startY + emptyStep
-      : ensurePdfSpace(ctx, startY, emptyStep) + emptyStep;
+      ? effectiveStartY + emptyStep
+      : ensurePdfSpace(ctx, effectiveStartY, emptyStep) + emptyStep;
   }
 
   const wrapped = layoutWordRunsPdf(
@@ -612,12 +721,16 @@ function drawWordParagraphPdf(
   );
 
   if (wrapped.length === 0) {
-    return startY + 14;
+    return effectiveStartY + 14;
   }
 
   let y = opts?.noPageBreak
-    ? startY
-    : ensurePdfSpace(ctx, startY, Math.min(wrapped.length, 2) * lineH + 2);
+    ? effectiveStartY
+    : ensurePdfSpace(
+        ctx,
+        effectiveStartY,
+        Math.min(wrapped.length, 2) * lineH + 2
+      );
 
   for (let i = 0; i < wrapped.length; i += 1) {
     if (!opts?.noPageBreak) {
@@ -877,6 +990,111 @@ function drawWordTablePdf(
   return y + 4;
 }
 
+async function drawWordImagePdf(
+  ctx: PdfPageContext,
+  block: WordImageBlock,
+  startY: number
+): Promise<number> {
+  const loaded = await loadDocImageAsset(block.url);
+  if (!loaded) {
+    if (block.caption?.trim()) {
+      return drawWordParagraphPdf(
+        ctx,
+        {
+          kind: "paragraph",
+          align: block.align ?? "center",
+          firstLineIndentLevel: 0,
+          leftIndentLevel: 0,
+          runs: [
+            { text: `[Gambar tidak termuat: ${block.caption}]`, italic: true },
+          ],
+        },
+        startY
+      );
+    }
+    return startY;
+  }
+
+  const widthPct = Math.max(25, Math.min(95, block.widthPct ?? 72));
+  const maxW = ctx.contentWidth * (widthPct / 100);
+  const maxH = Math.min(
+    280,
+    Math.max(120, ctx.pageHeight - ctx.marginTop - ctx.marginBottom - 40)
+  );
+  const fitted = fitImageDimensions(loaded.width, loaded.height, maxW, maxH);
+  const capText = block.caption?.trim() || "";
+  const capH = capText ? 18 : 0;
+  let y = ensurePdfSpace(ctx, startY, fitted.height + capH + 14);
+
+  let x = ctx.marginX + (ctx.contentWidth - fitted.width) / 2;
+  if (block.align === "left") x = ctx.marginX;
+  else if (block.align === "right") {
+    x = ctx.marginX + ctx.contentWidth - fitted.width;
+  }
+
+  ctx.doc.addImage(
+    loaded.dataUrl,
+    loaded.pdfFormat,
+    x,
+    y,
+    fitted.width,
+    fitted.height
+  );
+  y += fitted.height + 6;
+
+  if (capText) {
+    ctx.doc.setFont(PDF_FONT, "italic");
+    ctx.doc.setFontSize(10.5);
+    const capX =
+      block.align === "left"
+        ? ctx.marginX
+        : block.align === "right"
+          ? ctx.marginX + ctx.contentWidth
+          : ctx.pageWidth / 2;
+    ctx.doc.text(capText, capX, y + 8, {
+      align:
+        block.align === "left"
+          ? "left"
+          : block.align === "right"
+            ? "right"
+            : "center",
+    });
+    ctx.doc.setFont(PDF_FONT, "normal");
+    ctx.doc.setFontSize(PDF_FONT_SIZE_12);
+    y += 16;
+  }
+
+  return y + 6;
+}
+
+export async function drawWordBlocksToPdf(
+  ctx: PdfPageContext,
+  blocks: WordDocBlock[],
+  startY: number
+): Promise<number> {
+  let y = startY;
+  for (const block of blocks) {
+    if (block.kind === "paragraph") {
+      y = drawWordParagraphPdf(ctx, block, y);
+    } else if (block.kind === "image") {
+      y = await drawWordImagePdf(ctx, block, y);
+    } else {
+      y = drawWordTablePdf(ctx, block, y);
+    }
+  }
+  return y;
+}
+
+export async function appendAttachmentsToPdf(
+  ctx: PdfPageContext,
+  startY: number,
+  attachments?: SecretaryAttachmentDraft[]
+): Promise<number> {
+  const blocks = attachmentsToWordBlocks(attachments);
+  if (blocks.length === 0) return startY;
+  return drawWordBlocksToPdf(ctx, blocks, startY);
+}
+
 /** Exports any edited WordCanvasDocument to a formal Kop-Surat .pdf file or preview Blob. */
 export async function exportWordCanvasPdf(
   settings: SiteSettings,
@@ -897,13 +1115,7 @@ export async function exportWordCanvasPdf(
   });
   y += isLandscape ? 0 : 4;
 
-  for (const block of canvasDoc.blocks) {
-    if (block.kind === "paragraph") {
-      y = drawWordParagraphPdf(ctx, block, y);
-    } else {
-      y = drawWordTablePdf(ctx, block, y);
-    }
-  }
+  await drawWordBlocksToPdf(ctx, canvasDoc.blocks, y);
 
   return deliverPdf(ctx.doc, filename, {
     mode,

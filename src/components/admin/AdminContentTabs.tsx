@@ -21,18 +21,9 @@ import { DriveSetupModal } from "@/components/admin/DriveSetupModal";
 import { ImageUploadField } from "@/components/admin/ImageUploadField";
 import { JournalPhotosField } from "@/components/admin/JournalPhotosField";
 import { LocationPickerField } from "@/components/admin/LocationPickerField";
-import { LppmManualEditor } from "@/components/admin/LppmManualEditor";
-import {
-  PdfPreviewModal,
-  type PreviewDocumentState,
-} from "@/components/admin/PdfPreviewModal";
 import { RichTextareaField } from "@/components/admin/RichTextareaField";
-import type { ManualEditSubMode } from "@/components/admin/SecretaryManualEditor";
+import { useLppmEditableModal } from "@/components/admin/useLppmEditableModal";
 import { uploadClientMedia } from "@/lib/client-upload";
-import type {
-  DocxDeliveryInput,
-  DocxDeliveryResult,
-} from "@/lib/docx-shared";
 import {
   exportProgramMatrixDocx,
   exportProgramPlanDocx,
@@ -44,24 +35,15 @@ import {
   exportSingleDailyLogbookPdf,
 } from "@/lib/export-lppm-pdf";
 import {
-  buildMatriksExcelPreview,
-  buildRencanaExcelPreview,
-  type ExcelSheetPreviewData,
   exportProgramMatrixXlsx,
   exportProgramPlanXlsx,
-  exportWordCanvasMatrixXlsx,
-  exportWordCanvasPlanXlsx,
 } from "@/lib/export-lppm-xlsx";
-import {
-  exportWordCanvasDocx,
-  exportWordCanvasPdf,
-} from "@/lib/export-word-blocks";
 import { parseJournalImages } from "@/lib/journal-media";
 import { parseLocation } from "@/lib/location";
 import {
+  buildHarianDraft,
   buildMatriksDraft,
   buildRencanaDraft,
-  type LppmEditableDraft,
 } from "@/lib/lppm-drafts";
 import {
   normalizeProkerStatus,
@@ -74,11 +56,6 @@ import {
   buildKknCalendar,
   type JournalDayTag,
 } from "@/lib/schedule";
-import {
-  lppmDraftToWordCanvasDocument,
-  type WordCanvasDocument,
-  type WordDocBlock,
-} from "@/lib/word-canvas-doc";
 import type {
   GalleryCategory,
   GalleryItem,
@@ -108,46 +85,6 @@ async function uploadMedia(
   folder: "gallery" | "journals" | "reports"
 ): Promise<{ url: string; sizeLabel: string }> {
   return uploadClientMedia(file, folder);
-}
-
-function buildLppmExcelPreview(
-  settings: SiteSettings,
-  editable: LppmEditableDraft,
-  wordDoc?: WordCanvasDocument | null,
-  useWordDoc = false
-): ExcelSheetPreviewData {
-  if (editable.kind === "matriks") {
-    return buildMatriksExcelPreview(
-      settings,
-      useWordDoc && wordDoc ? wordDoc : editable.draft
-    );
-  }
-  return buildRencanaExcelPreview(
-    settings,
-    useWordDoc && wordDoc ? wordDoc : editable.draft
-  );
-}
-
-function executeLppmEditableDraft(
-  settings: SiteSettings,
-  editable: LppmEditableDraft,
-  format: "docx" | "pdf" | "xlsx",
-  delivery: DocxDeliveryInput
-): Promise<DocxDeliveryResult> {
-  if (editable.kind === "matriks") {
-    if (format === "xlsx") {
-      return exportProgramMatrixXlsx(settings, editable.draft, delivery);
-    }
-    return format === "pdf"
-      ? exportProgramMatrixPdf(settings, editable.draft, delivery)
-      : exportProgramMatrixDocx(settings, editable.draft, delivery);
-  }
-  if (format === "xlsx") {
-    return exportProgramPlanXlsx(settings, editable.draft, delivery);
-  }
-  return format === "pdf"
-    ? exportProgramPlanPdf(settings, editable.draft, delivery)
-    : exportProgramPlanDocx(settings, editable.draft, delivery);
 }
 
 export function AdminProkerTab({
@@ -183,248 +120,27 @@ export function AdminProkerTab({
   >(null);
   const [customPjMode, setCustomPjMode] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [lppmBusy, setLppmBusy] = useState<string | null>(null);
-  const [lppmDriveSetupOpen, setLppmDriveSetupOpen] = useState(false);
-  const [lppmDriveModal, setLppmDriveModal] = useState<{
-    fileLabel: string;
-    onConfirm: (target: DriveSaveTarget) => void;
-  } | null>(null);
-  const [lppmModal, setLppmModal] = useState<{
-    preview: PreviewDocumentState;
-    viewMode: "preview" | "edit";
-    editSubMode: ManualEditSubMode;
-    baselineEditable: LppmEditableDraft;
-    currentEditable: LppmEditableDraft;
-    wordDoc: WordCanvasDocument;
-    wordSeedCounter: number;
-    wordDirty: boolean;
-    isDirty: boolean;
-    isPreviewStale: boolean;
-    excelPreview: ExcelSheetPreviewData;
-  } | null>(null);
+  const lppmModalCtrl = useLppmEditableModal(settings, onNotify);
 
-  async function openLppmModal(
+  function openLppmModal(
     kind: "matriks" | "rencana",
     openAs: "preview" | "edit"
   ) {
-    const editable: LppmEditableDraft =
+    const editable =
       kind === "matriks"
-        ? { kind: "matriks", draft: buildMatriksDraft(settings, items) }
-        : { kind: "rencana", draft: buildRencanaDraft(settings, items) };
+        ? ({ kind: "matriks", draft: buildMatriksDraft(settings, items) } as const)
+        : ({ kind: "rencana", draft: buildRencanaDraft(settings, items) } as const);
     const previewTitle =
       kind === "matriks"
         ? "Matriks Program Kerja KKN 111"
         : "Rencana Program Kerja KKN 111";
 
-    const clonedBaseline: LppmEditableDraft = structuredClone(editable);
-    const clonedCurrent: LppmEditableDraft = structuredClone(editable);
-    const initialWordDoc = lppmDraftToWordCanvasDocument(clonedCurrent);
-    const initialExcelPreview = buildLppmExcelPreview(
-      settings,
-      clonedCurrent,
-      initialWordDoc,
-      false
-    );
-
-    if (openAs === "edit") {
-      setLppmModal({
-        preview: {
-          title: previewTitle,
-          filename: `${editable.draft.filenameBase || previewTitle}.pdf`,
-          blob: new Blob([]),
-        },
-        viewMode: "edit",
-        editSubMode: "word",
-        baselineEditable: clonedBaseline,
-        currentEditable: clonedCurrent,
-        wordDoc: initialWordDoc,
-        wordSeedCounter: 1,
-        wordDirty: false,
-        isDirty: false,
-        isPreviewStale: true,
-        excelPreview: initialExcelPreview,
-      });
-      return;
-    }
-
-    setLppmBusy("preview-pdf");
-    try {
-      const res = await executeLppmEditableDraft(
-        settings,
-        clonedCurrent,
-        "pdf",
-        "preview"
-      );
-      if (res.previewBlob) {
-        setLppmModal({
-          preview: {
-            title: previewTitle,
-            filename: res.filename,
-            blob: res.previewBlob,
-          },
-          viewMode: "preview",
-          editSubMode: "word",
-          baselineEditable: clonedBaseline,
-          currentEditable: clonedCurrent,
-          wordDoc: initialWordDoc,
-          wordSeedCounter: 1,
-          wordDirty: false,
-          isDirty: false,
-          isPreviewStale: false,
-          excelPreview: initialExcelPreview,
-        });
-      }
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : "Gagal menyiapkan preview.",
-        "err"
-      );
-    } finally {
-      setLppmBusy(null);
-    }
-  }
-
-  async function refreshLppmModalPreview() {
-    if (!lppmModal) return;
-    setLppmBusy("refresh-preview");
-    try {
-      const nextExcelPreview = buildLppmExcelPreview(
-        settings,
-        lppmModal.currentEditable,
-        lppmModal.wordDoc,
-        lppmModal.wordDirty
-      );
-      const res =
-        lppmModal.wordDirty && lppmModal.wordDoc
-          ? await exportWordCanvasPdf(settings, lppmModal.wordDoc, "preview")
-          : await executeLppmEditableDraft(
-              settings,
-              lppmModal.currentEditable,
-              "pdf",
-              "preview"
-            );
-      if (res.previewBlob) {
-        setLppmModal((prev) =>
-          prev
-            ? {
-                ...prev,
-                preview: {
-                  ...prev.preview,
-                  filename: res.filename,
-                  blob: res.previewBlob!,
-                },
-                excelPreview: nextExcelPreview,
-                viewMode: "preview",
-                isPreviewStale: false,
-              }
-            : null
-        );
-      }
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : "Gagal memperbarui preview.",
-        "err"
-      );
-    } finally {
-      setLppmBusy(null);
-    }
-  }
-
-  function handleLppmModalViewMode(nextMode: "preview" | "edit") {
-    if (!lppmModal) return;
-    if (
-      nextMode === "preview" &&
-      (lppmModal.isPreviewStale || lppmModal.preview.blob.size === 0)
-    ) {
-      void refreshLppmModalPreview();
-      return;
-    }
-    setLppmModal((prev) => (prev ? { ...prev, viewMode: nextMode } : null));
-  }
-
-  async function runLppmModalDelivery(
-    format: "docx" | "pdf" | "xlsx",
-    mode: "download" | "drive",
-    folderIdOverride?: string,
-    folderPathLabel?: string
-  ) {
-    if (!lppmModal) return;
-    const actionKey = `${mode}-${format}`;
-    setLppmBusy(actionKey);
-    try {
-      const delivery: DocxDeliveryInput =
-        mode === "drive" ? { mode: "drive", folderIdOverride } : "download";
-      const res =
-        lppmModal.wordDirty && lppmModal.wordDoc
-          ? format === "xlsx"
-            ? lppmModal.currentEditable.kind === "matriks"
-              ? await exportWordCanvasMatrixXlsx(
-                  settings,
-                  lppmModal.wordDoc,
-                  delivery
-                )
-              : await exportWordCanvasPlanXlsx(
-                  settings,
-                  lppmModal.wordDoc,
-                  delivery
-                )
-            : format === "pdf"
-              ? await exportWordCanvasPdf(settings, lppmModal.wordDoc, delivery)
-              : await exportWordCanvasDocx(
-                  settings,
-                  lppmModal.wordDoc,
-                  delivery
-                )
-          : await executeLppmEditableDraft(
-              settings,
-              lppmModal.currentEditable,
-              format,
-              delivery
-            );
-
-      if (mode === "drive") {
-        setLppmDriveModal(null);
-        onNotify(
-          `Tersimpan ke Google Drive (${folderPathLabel || res.folderPath || res.folderName || "Drive KKN"}).`
-        );
-      } else {
-        onNotify(
-          `Dokumen ${res.filename || format.toUpperCase()} berhasil diunduh.`
-        );
-      }
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Gagal mengekspor dokumen.";
-      if (msg.includes("Hubungkan Simpan ke Drive")) {
-        setLppmDriveModal(null);
-        setLppmDriveSetupOpen(true);
-      }
-      onNotify(msg, "err");
-    } finally {
-      setLppmBusy(null);
-    }
-  }
-
-  function handleLppmModalExport(
-    format: "docx" | "pdf" | "xlsx",
-    mode: "download" | "drive"
-  ) {
-    if (!lppmModal) return;
-    if (mode === "drive") {
-      setLppmDriveModal({
-        fileLabel: `${lppmModal.preview.title} (.${format})`,
-        onConfirm: (target) => {
-          void runLppmModalDelivery(
-            format,
-            "drive",
-            target.folderId,
-            target.folderPath
-          );
-        },
-      });
-      return;
-    }
-    void runLppmModalDelivery(format, "download");
+    void lppmModalCtrl.openEditableModal({
+      editable,
+      previewTitle,
+      folderKey: "laporan-kegiatan",
+      openAs,
+    });
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -1096,110 +812,7 @@ export function AdminProkerTab({
       </div>
       )}
 
-      <PdfPreviewModal
-        preview={lppmModal?.preview ?? null}
-        excelPreview={lppmModal?.excelPreview ?? null}
-        onClose={() => setLppmModal(null)}
-        viewMode={lppmModal?.viewMode}
-        onViewModeChange={handleLppmModalViewMode}
-        hasManualEdits={lppmModal?.isDirty}
-        isPreviewStale={lppmModal?.isPreviewStale}
-        editableContent={
-          lppmModal ? (
-            <LppmManualEditor
-              settings={settings}
-              value={lppmModal.currentEditable}
-              wordDoc={lppmModal.wordDoc}
-              wordSeedKey={`${lppmModal.currentEditable.kind}-${lppmModal.wordSeedCounter}`}
-              editSubMode={lppmModal.editSubMode}
-              isDirty={lppmModal.isDirty}
-              wordDirty={lppmModal.wordDirty}
-              busy={lppmBusy === "refresh-preview"}
-              onEditSubModeChange={(subMode) =>
-                setLppmModal((prev) =>
-                  prev ? { ...prev, editSubMode: subMode } : null
-                )
-              }
-              onChange={(nextEditable) =>
-                setLppmModal((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        currentEditable: nextEditable,
-                        wordDoc: lppmDraftToWordCanvasDocument(nextEditable),
-                        wordSeedCounter: prev.wordSeedCounter + 1,
-                        wordDirty: false,
-                        isDirty: true,
-                        isPreviewStale: true,
-                      }
-                    : null
-                )
-              }
-              onWordBlocksChange={(blocks: WordDocBlock[]) =>
-                setLppmModal((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        wordDoc: { ...prev.wordDoc, blocks },
-                        wordDirty: true,
-                        isDirty: true,
-                        isPreviewStale: true,
-                      }
-                    : null
-                )
-              }
-              onReset={() =>
-                setLppmModal((prev) => {
-                  if (!prev) return null;
-                  const restored = structuredClone(prev.baselineEditable);
-                  const restoredWordDoc = lppmDraftToWordCanvasDocument(restored);
-                  return {
-                    ...prev,
-                    currentEditable: restored,
-                    wordDoc: restoredWordDoc,
-                    wordSeedCounter: prev.wordSeedCounter + 1,
-                    wordDirty: false,
-                    isDirty: false,
-                    isPreviewStale: true,
-                    excelPreview: buildLppmExcelPreview(
-                      settings,
-                      restored,
-                      restoredWordDoc,
-                      false
-                    ),
-                  };
-                })
-              }
-              onApplyPreview={() => void refreshLppmModalPreview()}
-            />
-          ) : undefined
-        }
-        onDownloadDocx={() => handleLppmModalExport("docx", "download")}
-        onDownloadPdf={() => handleLppmModalExport("pdf", "download")}
-        onDownloadXlsx={() => handleLppmModalExport("xlsx", "download")}
-        onDriveDocx={() => handleLppmModalExport("docx", "drive")}
-        onDrivePdf={() => handleLppmModalExport("pdf", "drive")}
-        onDriveXlsx={() => handleLppmModalExport("xlsx", "drive")}
-        busyAction={lppmBusy}
-      />
-
-      <DriveSaveTargetModal
-        open={Boolean(lppmDriveModal)}
-        fileLabel={lppmDriveModal?.fileLabel ?? ""}
-        defaultFolderKey="laporan-kegiatan"
-        busy={
-          lppmBusy === "drive-docx" ||
-          lppmBusy === "drive-pdf" ||
-          lppmBusy === "drive-xlsx"
-        }
-        onClose={() => setLppmDriveModal(null)}
-        onConfirm={(target) => lppmDriveModal?.onConfirm(target)}
-      />
-
-      <DriveSetupModal
-        open={lppmDriveSetupOpen}
-        onClose={() => setLppmDriveSetupOpen(false)}
-      />
+      {lppmModalCtrl.modalElements}
     </div>
   );
 }
@@ -1222,25 +835,32 @@ export function AdminJournalsTab({
   const [uploading, setUploading] = useState(false);
   const [selectedDayId, setSelectedDayId] = useState<string>("");
   const [selectedJournalIds, setSelectedJournalIds] = useState<string[]>([]);
-  const [rowPreview, setRowPreview] = useState<{
-    entry: JournalEntry;
-    dayTag: JournalDayTag;
-    preview: PreviewDocumentState;
-  } | null>(null);
-  const [rowBusy, setRowBusy] = useState<string | null>(null);
+  const journalModal = useLppmEditableModal(settings, onNotify);
   const [batchBusy, setBatchBusy] = useState<string | null>(null);
   const [batchProgress, setBatchProgress] = useState<string>("");
   const [rowSetupOpen, setRowSetupOpen] = useState(false);
-  const [drivePending, setDrivePending] = useState<
-    | {
-        kind: "single";
-        entry: JournalEntry;
-        dayTag: JournalDayTag;
-        format: "docx" | "pdf";
-      }
-    | { kind: "batch"; format: "docx" | "pdf" }
-    | null
-  >(null);
+  const [drivePending, setDrivePending] = useState<{
+    format: "docx" | "pdf";
+  } | null>(null);
+
+  function openJournalDayModal(
+    entry: JournalEntry,
+    dayTag: JournalDayTag,
+    openAs: "preview" | "edit"
+  ) {
+    void journalModal.openEditableModal({
+      editable: {
+        kind: "harian",
+        draft: buildHarianDraft(settings, entry, {
+          fileBase: dayTag.fileBase,
+          singleDayMode: true,
+        }),
+      },
+      previewTitle: `${dayTag.fileBase} — ${entry.title}`,
+      folderKey: "harian",
+      openAs,
+    });
+  }
 
   const sortedChronological = useMemo(
     () =>
@@ -1302,65 +922,6 @@ export function AdminJournalsTab({
       setSelectedJournalIds([]);
     } else {
       setSelectedJournalIds(sortedChronological.map((j) => j.id));
-    }
-  }
-
-  async function handleRowSingleExport(
-    entry: JournalEntry,
-    dayTag: JournalDayTag,
-    format: "docx" | "pdf",
-    mode: "preview" | "download" | "drive",
-    pickedTarget?: DriveSaveTarget
-  ) {
-    setRowBusy(`${entry.id}-${format}-${mode}`);
-    try {
-      const delivery =
-        mode === "drive" && pickedTarget?.folderId
-          ? { mode: "drive" as const, folderIdOverride: pickedTarget.folderId }
-          : mode;
-      const res: DocxDeliveryResult =
-        format === "pdf"
-          ? await exportSingleDailyLogbookPdf(
-              settings,
-              entry,
-              dayTag.fileBase,
-              delivery
-            )
-          : await exportSingleDailyLogbookDocx(
-              settings,
-              entry,
-              dayTag.fileBase,
-              delivery
-            );
-
-      if (mode === "preview" && res.previewBlob) {
-        setRowPreview({
-          entry,
-          dayTag,
-          preview: {
-            title: `${dayTag.fileBase} — ${entry.title}`,
-            filename: res.filename,
-            blob: res.previewBlob,
-          },
-        });
-      } else if (mode === "drive") {
-        setDrivePending(null);
-        onNotify(
-          `${dayTag.fileBase} tersimpan ke Google Drive (${pickedTarget?.folderPath || res.folderPath || res.folderName || "HARIAN"}).`
-        );
-      } else if (mode === "download") {
-        onNotify(`Dokumen ${res.filename} berhasil diunduh.`);
-      }
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Gagal memproses dokumen harian.";
-      if (msg.includes("Hubungkan Simpan ke Drive")) {
-        setDrivePending(null);
-        setRowSetupOpen(true);
-      }
-      onNotify(msg, "err");
-    } finally {
-      setRowBusy(null);
     }
   }
 
@@ -1512,6 +1073,12 @@ export function AdminJournalsTab({
                 prefix={selectedDayTag.fileBase}
                 previewTitle={`Kegiatan Harian — ${selectedDayTag.fileBase} (${selectedSingleEntry.date})`}
                 defaultFolderKey="harian"
+                onPreviewClick={() =>
+                  openJournalDayModal(selectedSingleEntry, selectedDayTag, "preview")
+                }
+                onEditManual={() =>
+                  openJournalDayModal(selectedSingleEntry, selectedDayTag, "edit")
+                }
                 onPreviewPdf={() =>
                   exportSingleDailyLogbookPdf(
                     settings,
@@ -1791,7 +1358,7 @@ export function AdminJournalsTab({
               <button
                 type="button"
                 disabled={selectedEntriesOrdered.length === 0 || batchBusy !== null}
-                onClick={() => setDrivePending({ kind: "batch", format: "docx" })}
+                onClick={() => setDrivePending({ format: "docx" })}
                 className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-sage/35 bg-sage-tint/60 px-2.5 text-xs font-semibold text-sage-deep transition-colors hover:bg-sage-tint disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <CloudArrowUp size={15} weight="bold" />
@@ -1807,7 +1374,7 @@ export function AdminJournalsTab({
               <button
                 type="button"
                 disabled={selectedEntriesOrdered.length === 0 || batchBusy !== null}
-                onClick={() => setDrivePending({ kind: "batch", format: "pdf" })}
+                onClick={() => setDrivePending({ format: "pdf" })}
                 className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-maroon px-2.5 text-xs font-semibold text-paper transition-colors hover:bg-maroon-soft disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <CloudArrowUp size={15} weight="bold" />
@@ -1883,19 +1450,23 @@ export function AdminJournalsTab({
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={rowBusy !== null}
-                      onClick={() =>
-                        void handleRowSingleExport(
-                          item,
-                          dayTag,
-                          "pdf",
-                          "preview"
-                        )
-                      }
+                      disabled={journalModal.busy !== null}
+                      onClick={() => openJournalDayModal(item, dayTag, "preview")}
+                      title={`Preview & Edit Manual ${dayTag.fileBase}`}
                       className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-maroon/25 bg-paper px-2.5 text-xs font-semibold text-maroon hover:bg-maroon-tint disabled:opacity-60"
                     >
                       <Eye size={14} />
                       <span>Preview {dayTag.shortTag}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={journalModal.busy !== null}
+                      onClick={() => openJournalDayModal(item, dayTag, "edit")}
+                      title={`Edit Manual dokumen ${dayTag.fileBase}`}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:border-maroon hover:text-maroon disabled:opacity-60"
+                    >
+                      <FileDoc size={14} />
+                      <span>Edit Doc</span>
                     </button>
                     <button
                       type="button"
@@ -1920,89 +1491,22 @@ export function AdminJournalsTab({
         </div>
       )}
 
-      <PdfPreviewModal
-        preview={rowPreview?.preview ?? null}
-        onClose={() => setRowPreview(null)}
-        onDownloadDocx={
-          rowPreview
-            ? () =>
-                void handleRowSingleExport(
-                  rowPreview.entry,
-                  rowPreview.dayTag,
-                  "docx",
-                  "download"
-                )
-            : undefined
-        }
-        onDownloadPdf={
-          rowPreview
-            ? () =>
-                void handleRowSingleExport(
-                  rowPreview.entry,
-                  rowPreview.dayTag,
-                  "pdf",
-                  "download"
-                )
-            : undefined
-        }
-        onDriveDocx={
-          rowPreview
-            ? () =>
-                setDrivePending({
-                  kind: "single",
-                  entry: rowPreview.entry,
-                  dayTag: rowPreview.dayTag,
-                  format: "docx",
-                })
-            : undefined
-        }
-        onDrivePdf={
-          rowPreview
-            ? () =>
-                setDrivePending({
-                  kind: "single",
-                  entry: rowPreview.entry,
-                  dayTag: rowPreview.dayTag,
-                  format: "pdf",
-                })
-            : undefined
-        }
-        busyAction={rowBusy}
-      />
+      {journalModal.modalElements}
 
       <DriveSaveTargetModal
         open={drivePending !== null}
         fileLabel={
-          drivePending?.kind === "single"
-            ? `${drivePending.dayTag.fileBase}.${drivePending.format}`
-            : drivePending?.kind === "batch"
-              ? `${selectedEntriesOrdered.length} file harian terpisah (.${drivePending.format})`
-              : ""
+          drivePending
+            ? `${selectedEntriesOrdered.length} file harian terpisah (.${drivePending.format})`
+            : ""
         }
         defaultFolderKey="harian"
-        onClose={() => !rowBusy && !batchBusy && setDrivePending(null)}
+        onClose={() => !batchBusy && setDrivePending(null)}
         onConfirm={(target) => {
           if (!drivePending) return;
-          if (drivePending.kind === "single") {
-            void handleRowSingleExport(
-              drivePending.entry,
-              drivePending.dayTag,
-              drivePending.format,
-              "drive",
-              target
-            );
-          } else {
-            void handleBatchSeparateExport(
-              drivePending.format,
-              "drive",
-              target
-            );
-          }
+          void handleBatchSeparateExport(drivePending.format, "drive", target);
         }}
-        busy={Boolean(
-          (rowBusy && rowBusy.endsWith("-drive")) ||
-            (batchBusy && batchBusy.endsWith("-drive"))
-        )}
+        busy={Boolean(batchBusy && batchBusy.endsWith("-drive"))}
       />
 
       <DriveSetupModal

@@ -19,7 +19,6 @@ import {
   deliverDocx,
   type DocxDeliveryInput,
   type DocxDeliveryResult,
-  formatIndonesianWeekdayAndDate,
   INVISIBLE_TABLE_BORDERS,
   loadKopLogos,
   NO_BORDER,
@@ -29,12 +28,16 @@ import {
   tRun,
   tRunsFromInline,
 } from "@/lib/docx-shared";
+import { attachmentsToDocxChildren } from "@/lib/export-word-blocks";
 import { parseRichParagraphs } from "@/lib/rich-text";
 import {
   type BeritaAcaraDraft,
   type BeritaAcaraInput,
+  type DaftarHadirDraft,
+  type DaftarHadirInput,
   isBlankOrDotsPlaceholder,
   resolveBeritaAcaraDraft,
+  resolveDaftarHadirDraft,
   resolveSuratIzinDraft,
   resolveSuratKeluarDraft,
   type SuratIzinDraft,
@@ -44,7 +47,12 @@ import {
 } from "@/lib/secretary-drafts";
 import type { SiteSettings } from "@/types/kkn";
 
-export type { BeritaAcaraInput, SuratIzinInput, SuratKeluarInput };
+export type {
+  BeritaAcaraInput,
+  DaftarHadirInput,
+  SuratIzinInput,
+  SuratKeluarInput,
+};
 
 export async function exportSuratIzinDocx(
   settings: SiteSettings,
@@ -153,6 +161,10 @@ export async function exportSuratIzinDocx(
             spacing: { after: 0 },
             children: [tRun(draft.approverIdLine)],
           }),
+          ...(await attachmentsToDocxChildren(
+            draft.attachments,
+            PORTRAIT_USABLE_DXA
+          )),
         ],
         { margin: { bottom: 1200 } }
       ),
@@ -330,6 +342,10 @@ export async function exportBeritaAcaraDocx(
               }),
             ],
           }),
+          ...(await attachmentsToDocxChildren(
+            draft.attachments,
+            PORTRAIT_USABLE_DXA
+          )),
         ],
         { margin: { bottom: 1200 } }
       ),
@@ -339,26 +355,18 @@ export async function exportBeritaAcaraDocx(
   return deliverDocx(doc, filename, { mode, folderKey: "berita-acara" });
 }
 
-export interface DaftarHadirInput {
-  title: string;
-  date: string;
-  location: string;
-  timeRange: string;
-  sessionNumber: string;
-  rowCount: number;
-  picName: string;
-  picNpm: string;
-}
-
 export async function exportDaftarHadirDocx(
   settings: SiteSettings,
-  input: DaftarHadirInput,
+  input: DaftarHadirInput | DaftarHadirDraft,
   mode: DocxDeliveryInput = "download"
 ): Promise<DocxDeliveryResult> {
   const { logoUnsil, logoKkn } = await loadKopLogos();
-  const dateInfo = formatIndonesianWeekdayAndDate(input.date);
-
-  const count = Math.max(2, Math.min(120, Math.round(Number(input.rowCount) || 24)));
+  const draft = resolveDaftarHadirDraft(settings, input);
+  const rowsToRender =
+    draft.rows.length > 0
+      ? draft.rows
+      : [{ no: "1", name: "", address: "", role: "" }];
+  const count = rowsToRender.length;
 
   // Total 9026 DXA across 6 columns (wider Alamat / Institusi so header wraps cleanly)
   const colWidths = [490, 2086, 2240, 1410, 1400, 1400];
@@ -444,7 +452,9 @@ export async function exportDaftarHadirDocx(
     }),
   ];
 
-  for (let i = 1; i <= count; i++) {
+  for (let idx = 0; idx < count; idx++) {
+    const i = idx + 1;
+    const rowItem = rowsToRender[idx];
     const isOdd = i % 2 === 1;
     const hasPair = isOdd && i < count;
     const leftMerge = hasPair
@@ -471,7 +481,7 @@ export async function exportDaftarHadirDocx(
               new Paragraph({
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 0 },
-                children: [tRun(String(i))],
+                children: [tRun(rowItem.no || String(i))],
               }),
             ],
           }),
@@ -479,19 +489,34 @@ export async function exportDaftarHadirDocx(
             width: { size: colWidths[1], type: WidthType.DXA },
             borders: THIN_BORDER,
             margins: { top: 90, bottom: 90, left: 70, right: 70 },
-            children: [new Paragraph({ spacing: { after: 0 }, children: [] })],
+            children: [
+              new Paragraph({
+                spacing: { after: 0 },
+                children: rowItem.name ? [tRun(rowItem.name)] : [],
+              }),
+            ],
           }),
           new TableCell({
             width: { size: colWidths[2], type: WidthType.DXA },
             borders: THIN_BORDER,
             margins: { top: 90, bottom: 90, left: 70, right: 70 },
-            children: [new Paragraph({ spacing: { after: 0 }, children: [] })],
+            children: [
+              new Paragraph({
+                spacing: { after: 0 },
+                children: rowItem.address ? [tRun(rowItem.address)] : [],
+              }),
+            ],
           }),
           new TableCell({
             width: { size: colWidths[3], type: WidthType.DXA },
             borders: THIN_BORDER,
             margins: { top: 90, bottom: 90, left: 70, right: 70 },
-            children: [new Paragraph({ spacing: { after: 0 }, children: [] })],
+            children: [
+              new Paragraph({
+                spacing: { after: 0 },
+                children: rowItem.role ? [tRun(rowItem.role)] : [],
+              }),
+            ],
           }),
           new TableCell({
             width: { size: colWidths[4], type: WidthType.DXA },
@@ -525,11 +550,7 @@ export async function exportDaftarHadirDocx(
   }
 
   const sigWidths = [4363, 300, 4363];
-  const safeTitle = (input.title || "Kegiatan")
-    .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, "")
-    .replace(/\s+/g, "_");
-  const filename = `Daftar_Hadir_${safeTitle}_${input.date || "KKN111"}.docx`;
+  const filename = `${draft.filenameBase || "Daftar_Hadir_KKN111"}.docx`;
 
   const doc = new Document({
     sections: [
@@ -537,16 +558,16 @@ export async function exportDaftarHadirDocx(
         new Paragraph({
           alignment: AlignmentType.CENTER,
           spacing: { before: 120, after: 180 },
-          children: [tRun("DAFTAR HADIR KEGIATAN", { bold: true })],
+          children: [tRun(draft.heading || "DAFTAR HADIR KEGIATAN", { bold: true })],
         }),
         buildDxaMetaTable(
           [
-            ["KELOMPOK", "111"],
-            ["NAMA KEGIATAN", input.title || "-"],
-            ["HARI/TGL", dateInfo.full || "-"],
-            ["TEMPAT", input.location || "-"],
-            ["WAKTU", input.timeRange || "08.00 WIB s.d. selesai"],
-            ["KEGIATAN KE", input.sessionNumber || "-"],
+            ["KELOMPOK", draft.kelompok || "111"],
+            ["NAMA KEGIATAN", draft.title || "-"],
+            ["HARI/TGL", draft.dateText || "-"],
+            ["TEMPAT", draft.location || "-"],
+            ["WAKTU", draft.timeRange || "08.00 WIB s.d. selesai"],
+            ["KEGIATAN KE", draft.sessionNumber || "-"],
           ],
           PORTRAIT_USABLE_DXA,
           { labelW: 2400, boldLabel: true, compact: true }
@@ -575,16 +596,20 @@ export async function exportDaftarHadirDocx(
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
                       spacing: { after: 680 },
-                      children: [tRun("Koordinator Desa")],
+                      children: [tRun(draft.leftRole)],
                     }),
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
-                      children: [tRun(settings.kordesName, { bold: true })],
+                      children: [tRun(draft.leftName, { bold: true })],
                     }),
-                    new Paragraph({
-                      alignment: AlignmentType.CENTER,
-                      children: [tRun(`NPM. ${settings.kordesNpm}`)],
-                    }),
+                    ...(draft.leftIdLine.trim()
+                      ? [
+                          new Paragraph({
+                            alignment: AlignmentType.CENTER,
+                            children: [tRun(draft.leftIdLine.trim())],
+                          }),
+                        ]
+                      : []),
                   ],
                 }),
                 new TableCell({
@@ -599,48 +624,59 @@ export async function exportDaftarHadirDocx(
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
                       spacing: { after: 680 },
-                      children: [tRun("Penanggung Jawab")],
+                      children: [tRun(draft.rightRole)],
                     }),
                     new Paragraph({
                       alignment: AlignmentType.CENTER,
-                      children: [
-                        tRun(input.picName || settings.kordesName, {
-                          bold: true,
-                        }),
-                      ],
+                      children: [tRun(draft.rightName, { bold: true })],
                     }),
-                    new Paragraph({
-                      alignment: AlignmentType.CENTER,
-                      children: [
-                        tRun(`NPM. ${input.picNpm || settings.kordesNpm}`),
-                      ],
-                    }),
+                    ...(draft.rightIdLine.trim()
+                      ? [
+                          new Paragraph({
+                            alignment: AlignmentType.CENTER,
+                            children: [tRun(draft.rightIdLine.trim())],
+                          }),
+                        ]
+                      : []),
                   ],
                 }),
               ],
             }),
           ],
         }),
+        ...(draft.approverPrefix.trim()
+          ? [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 260, after: 40 },
+                children: [tRun(draft.approverPrefix.trim())],
+              }),
+            ]
+          : []),
         new Paragraph({
           alignment: AlignmentType.CENTER,
-          spacing: { before: 260, after: 40 },
-          children: [tRun("Mengetahui,")],
+          spacing: {
+            before: draft.approverPrefix.trim() ? 0 : 260,
+            after: 680,
+          },
+          children: [tRun(draft.approverRole)],
         }),
         new Paragraph({
           alignment: AlignmentType.CENTER,
-          spacing: { after: 680 },
-          children: [tRun("Dosen Pembimbing")],
+          children: [tRun(draft.approverName, { bold: true })],
         }),
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          children: [
-            tRun(settings.dplShortName || settings.dplName, { bold: true }),
-          ],
-        }),
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          children: [tRun(`NIP. ${settings.dplNip}`)],
-        }),
+        ...(draft.approverIdLine.trim()
+          ? [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [tRun(draft.approverIdLine.trim())],
+              }),
+            ]
+          : []),
+        ...(await attachmentsToDocxChildren(
+          draft.attachments,
+          PORTRAIT_USABLE_DXA
+        )),
       ]),
     ],
   });
@@ -846,6 +882,10 @@ export async function exportSuratKeluarDocx(
                 }),
               ]
             : []),
+          ...(await attachmentsToDocxChildren(
+            draft.attachments,
+            PORTRAIT_USABLE_DXA
+          )),
         ],
         { margin: { bottom: 1200 } }
       ),

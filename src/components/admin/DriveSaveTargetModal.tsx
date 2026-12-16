@@ -42,6 +42,7 @@ export function DriveSaveTargetModal({
   open,
   fileLabel,
   defaultFolderKey,
+  defaultFolderOverride,
   onClose,
   onConfirm,
   busy = false,
@@ -49,6 +50,7 @@ export function DriveSaveTargetModal({
   open: boolean;
   fileLabel: string;
   defaultFolderKey: DriveFolderKey;
+  defaultFolderOverride?: DriveSaveTarget;
   onClose: () => void;
   onConfirm: (target: DriveSaveTarget) => void;
   busy?: boolean;
@@ -56,11 +58,13 @@ export function DriveSaveTargetModal({
   const recommended = DRIVE_TARGET_FOLDERS[defaultFolderKey];
 
   const [tab, setTab] = useState<"quick" | "browse" | "custom">("quick");
-  const [selected, setSelected] = useState<DriveSaveTarget>({
-    folderId: recommended.defaultFolderId,
-    folderLabel: recommended.label,
-    folderPath: recommended.pathLabel,
-  });
+  const [selected, setSelected] = useState<DriveSaveTarget>(
+    defaultFolderOverride ?? {
+      folderId: recommended.defaultFolderId,
+      folderLabel: recommended.label,
+      folderPath: recommended.pathLabel,
+    }
+  );
 
   // Live Drive Browser state
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbNode[]>([
@@ -78,16 +82,20 @@ export function DriveSaveTargetModal({
 
   useEffect(() => {
     if (!open) return;
-    const def = DRIVE_TARGET_FOLDERS[defaultFolderKey];
-    setSelected({
-      folderId: def.defaultFolderId,
-      folderLabel: def.label,
-      folderPath: def.pathLabel,
-    });
+    if (defaultFolderOverride) {
+      setSelected(defaultFolderOverride);
+    } else {
+      const def = DRIVE_TARGET_FOLDERS[defaultFolderKey];
+      setSelected({
+        folderId: def.defaultFolderId,
+        folderLabel: def.label,
+        folderPath: def.pathLabel,
+      });
+    }
     setTab("quick");
     setSearchText("");
     setCustomErr("");
-  }, [open, defaultFolderKey]);
+  }, [open, defaultFolderKey, defaultFolderOverride]);
 
   const loadDriveFolder = useCallback(async (folderId: string) => {
     setBrowseLoading(true);

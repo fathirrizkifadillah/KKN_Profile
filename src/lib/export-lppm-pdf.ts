@@ -2,18 +2,19 @@
 
 import type { CellInput, RowInput } from "jspdf-autotable";
 import {
-  formatWeekRangeFullId,
-  getFullWeekdayId,
-  resolveDailyAgenda,
-} from "@/lib/daily-agenda";
-import {
   type DocxDeliveryInput,
   type DocxDeliveryResult,
 } from "@/lib/docx-shared";
 import {
+  type AgendaDraft,
+  type HarianDraft,
   type MatriksDraft,
+  type MingguanDraft,
   type RencanaDraft,
+  buildHarianDraft,
+  resolveAgendaDraft,
   resolveMatriksDraft,
+  resolveMingguanDraft,
   resolveRencanaDraft,
 } from "@/lib/lppm-drafts";
 import {
@@ -34,7 +35,6 @@ import {
   runAutoTable,
 } from "@/lib/pdf-shared";
 import { parseRichParagraphs } from "@/lib/rich-text";
-import { buildKknCalendar } from "@/lib/schedule";
 import type {
   DailyAgendaEntry,
   JournalEntry,
@@ -48,29 +48,18 @@ const HEADER_BLUE_RGB: [number, number, number] = [217, 226, 243];
 const LOGBOOK_HEADER_RGB: [number, number, number] = [180, 198, 231];
 const TIER_BLUE_RGB: [number, number, number] = [235, 241, 250];
 
-function formatDayDateId(dateStr: string): string {
-  const match = (dateStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const parsed = match
-    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-    : new Date(dateStr);
-  if (Number.isNaN(parsed.getTime())) return dateStr;
-  return new Intl.DateTimeFormat("id-ID", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(parsed);
-}
-
 async function buildDailyLogbookPdf(
   settings: SiteSettings,
-  entries: JournalEntry[],
-  filename: string,
-  singleDayMode: boolean,
+  draft: HarianDraft,
+  fallbackBase: string,
   mode: DocxDeliveryInput,
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
+  const isSingle = draft.singleDayMode;
+  const safeBase =
+    draft.filenameBase.trim().replace(/\.pdf$/i, "") || fallbackBase;
+  const filename = `${safeBase}.pdf`;
 
   const ctx = createFormalPdf("portrait", {
     marginX: 72,
@@ -79,7 +68,7 @@ async function buildDailyLogbookPdf(
   });
   let y = drawFormalKopSuratPdf(ctx, settings, logos);
   y += 4;
-  y = drawHeadingPdf(ctx, "KEGIATAN HARIAN KELOMPOK", y, {
+  y = drawHeadingPdf(ctx, draft.heading || "KEGIATAN HARIAN KELOMPOK", y, {
     align: "center",
     afterGap: 10,
   });
@@ -87,11 +76,11 @@ async function buildDailyLogbookPdf(
   y = drawMetaPairsPdf(
     ctx,
     [
-      ["Kelompok", "111"],
-      ["Desa", settings.villageName.replace(/^Desa\s+/i, "")],
-      ["Kecamatan", settings.districtName.replace(/^Kecamatan\s+/i, "")],
-      ["Kabupaten", settings.regencyName.replace(/^Kabupaten\s+/i, "")],
-      ["Tema", settings.themeName || "Muncang Berdaya"],
+      ["Kelompok", draft.kelompok],
+      ["Desa", draft.desa],
+      ["Kecamatan", draft.kecamatan],
+      ["Kabupaten", draft.kabupaten],
+      ["Tema", draft.tema],
     ],
     y,
     { labelWidth: 110, compact: true, afterGap: 6 }
@@ -124,20 +113,22 @@ async function buildDailyLogbookPdf(
   const subRows: DailyLogSubRow[] = [];
   const lineStep = 14;
 
-  for (const entry of entries) {
+  for (const entry of draft.entries) {
     ctx.doc.setFont(PDF_FONT, "normal");
     ctx.doc.setFontSize(12);
     const dateLines = ctx.doc.splitTextToSize(
-      formatDayDateId(entry.date),
+      entry.dateText || "-",
       dayColW - 10
     ) as string[];
 
     ctx.doc.setFont(PDF_FONT, "bold");
     ctx.doc.setFontSize(12);
-    const titleLines = ctx.doc.splitTextToSize(entry.title, descMaxW) as string[];
+    const titleLines = entry.entryTitle.trim()
+      ? (ctx.doc.splitTextToSize(entry.entryTitle, descMaxW) as string[])
+      : [];
 
     ctx.doc.setFont(PDF_FONT, "normal");
-    const parsedParas = parseRichParagraphs(entry.content || entry.summary);
+    const parsedParas = parseRichParagraphs(entry.bodyContent);
     const bodyBlocks = parsedParas.map((p) =>
       layoutRichLinesPdf(ctx.doc, p.text, {
         size: 12,
@@ -193,7 +184,7 @@ async function buildDailyLogbookPdf(
       });
     }
 
-    const targetMinEntryH = singleDayMode ? 110 : 28;
+    const targetMinEntryH = isSingle ? 110 : 28;
     if (entryHeightSum + 6 < targetMinEntryH) {
       subRows.push({
         kind: "pad",
@@ -241,7 +232,7 @@ async function buildDailyLogbookPdf(
       ])
     : [["-", "Belum ada catatan kegiatan harian."]];
 
-  const signBoxHeight = singleDayMode ? 176 : 146;
+  const signBoxHeight = isSingle ? 176 : 146;
   const signRowIndex = body.length;
   body.push([
     {
@@ -255,7 +246,6 @@ async function buildDailyLogbookPdf(
     },
   ]);
 
-  const dplName = settings.dplShortName || settings.dplName;
   const pageBoxTrack = new Map<
     number,
     {
@@ -344,25 +334,17 @@ async function buildDailyLogbookPdf(
         let cy = data.cell.y + 18;
         ctx.doc.setFont(PDF_FONT, "normal");
         ctx.doc.setFontSize(12);
-        ctx.doc.text(
-          "Diperiksa oleh Pembimbing, tanggal : ………………………………………",
-          x,
-          cy
-        );
+        ctx.doc.text(draft.approverDatePrompt, x, cy);
         cy += 19;
-        ctx.doc.text(
-          "Komentar atau saran tentang kegiatan yang dilaksanakan :",
-          x,
-          cy
-        );
-        cy += singleDayMode ? 52 : 34;
-        ctx.doc.text("Tanda tangan Pembimbing :", x, cy);
-        cy += singleDayMode ? 58 : 46;
+        ctx.doc.text(draft.commentPrompt, x, cy);
+        cy += isSingle ? 52 : 34;
+        ctx.doc.text(draft.signPrompt, x, cy);
+        cy += isSingle ? 58 : 46;
         ctx.doc.setFont(PDF_FONT, "bold");
-        ctx.doc.text(dplName, x, cy);
+        ctx.doc.text(draft.approverName, x, cy);
         cy += 15;
         ctx.doc.setFont(PDF_FONT, "normal");
-        ctx.doc.text(`NIP. ${settings.dplNip}`, x, cy);
+        ctx.doc.text(draft.approverIdLine, x, cy);
       }
     },
     didDrawPage() {
@@ -399,6 +381,21 @@ async function buildDailyLogbookPdf(
   });
 }
 
+export async function exportHarianDraftPdf(
+  settings: SiteSettings,
+  draft: HarianDraft,
+  mode: DocxDeliveryInput = "download",
+  logoOverride?: PdfKopLogos
+): Promise<DocxDeliveryResult> {
+  return buildDailyLogbookPdf(
+    settings,
+    draft,
+    draft.singleDayMode ? "HARI KE-1" : "Kegiatan_Harian_Kelompok_111_Desa_Muncang",
+    mode,
+    logoOverride
+  );
+}
+
 export async function exportSingleDailyLogbookPdf(
   settings: SiteSettings,
   entry: JournalEntry,
@@ -410,14 +407,11 @@ export async function exportSingleDailyLogbookPdf(
     typeof dayNumberOrFileBase === "number"
       ? `HARI KE-${dayNumberOrFileBase}`
       : dayNumberOrFileBase.trim() || "HARI KE-1";
-  return buildDailyLogbookPdf(
-    settings,
-    [entry],
-    `${fileBase}.pdf`,
-    true,
-    mode,
-    logoOverride
-  );
+  const draft = buildHarianDraft(settings, [entry], {
+    fileBase,
+    singleDayMode: true,
+  });
+  return buildDailyLogbookPdf(settings, draft, fileBase, mode, logoOverride);
 }
 
 export async function exportDailyLogbookPdf(
@@ -426,12 +420,14 @@ export async function exportDailyLogbookPdf(
   mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
-  const sorted = [...journals].sort((a, b) => a.date.localeCompare(b.date));
+  const draft = buildHarianDraft(settings, journals, {
+    fileBase: "Kegiatan_Harian_Kelompok_111_Desa_Muncang",
+    singleDayMode: false,
+  });
   return buildDailyLogbookPdf(
     settings,
-    sorted,
-    "Kegiatan_Harian_Kelompok_111_Desa_Muncang.pdf",
-    false,
+    draft,
+    "Kegiatan_Harian_Kelompok_111_Desa_Muncang",
     mode,
     logoOverride
   );
@@ -439,13 +435,16 @@ export async function exportDailyLogbookPdf(
 
 export async function exportWeeklyReportPdf(
   settings: SiteSettings,
-  report: WeeklyReport,
+  input: WeeklyReport | MingguanDraft,
   mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
-  const label = report.weekNumber === 0 ? "Pra-KKN" : `Ke-${report.weekNumber}`;
-  const filename = `Laporan_Mingguan_${label}_KKN_111_Desa_Muncang.pdf`;
+  const draft = resolveMingguanDraft(settings, input);
+  const safeBase =
+    draft.filenameBase.trim().replace(/\.pdf$/i, "") ||
+    "Laporan_Mingguan_KKN_111_Desa_Muncang";
+  const filename = `${safeBase}.pdf`;
 
   const ctx = createFormalPdf("portrait", {
     marginX: 72,
@@ -454,7 +453,7 @@ export async function exportWeeklyReportPdf(
   });
   let y = drawFormalKopSuratPdf(ctx, settings, logos);
   y += 4;
-  y = drawHeadingPdf(ctx, "LAPORAN MINGGUAN KELOMPOK", y, {
+  y = drawHeadingPdf(ctx, draft.heading || "LAPORAN MINGGUAN KELOMPOK", y, {
     align: "center",
     afterGap: 10,
   });
@@ -462,17 +461,11 @@ export async function exportWeeklyReportPdf(
   y = drawMetaPairsPdf(
     ctx,
     [
-      ["Kelompok KKN", "111"],
-      [
-        "Lokasi",
-        `${settings.villageName}\n${settings.districtName}\n${settings.regencyName}`,
-      ],
-      ["Tema KKN", settings.themeName || "Muncang Berdaya"],
-      ["Jumlah Peserta KKN per Kelompok", String(report.participantCount)],
-      [
-        "Laporan berkala minggu ke",
-        report.weekNumber === 0 ? "Pra-KKN" : String(report.weekNumber),
-      ],
+      ["Kelompok KKN", draft.kelompok],
+      ["Lokasi", draft.lokasi],
+      ["Tema KKN", draft.tema],
+      ["Jumlah Peserta KKN per Kelompok", draft.participantCount],
+      ["Laporan berkala minggu ke", draft.weekLabel],
     ],
     y,
     { labelWidth: 184, compact: true, afterGap: 8 }
@@ -493,42 +486,38 @@ export async function exportWeeklyReportPdf(
     y += 4;
   };
 
-  drawSection("A. Program KKN yang telah dilaksanakan", report.programsExecuted);
+  drawSection("A. Program KKN yang telah dilaksanakan", draft.programsExecuted);
   drawSection(
     "B. Tingkat pencapaian pelaksanaan program KKN",
-    report.achievementLevel
+    draft.achievementLevel
   );
   drawSection(
     "C. Kendala dalam pelaksanaan program dan upaya pemecahan masalah (problem solving) yang dilakukan :",
-    report.obstaclesAndSolutions
+    draft.obstaclesAndSolutions
   );
 
   y += 10;
   y = ensurePdfSpace(ctx, y, 168);
-  y = drawParagraphPdf(
-    ctx,
-    `Tasikmalaya, ${report.signDate || "………………… 2026"}`,
-    y,
-    { align: "right", afterGap: 6 }
-  );
-  y = drawParagraphPdf(ctx, "Mengetahui,", y, {
+  y = drawParagraphPdf(ctx, draft.signDateLine, y, {
+    align: "right",
+    afterGap: 6,
+  });
+  y = drawParagraphPdf(ctx, draft.mengetahuiLabel, y, {
     align: "center",
     afterGap: 6,
   });
 
-  const dplName = settings.dplShortName || settings.dplName;
-
   drawTwoColumnSignaturePdf(
     ctx,
     {
-      roleLines: ["Dosen Pembimbing,"],
-      name: dplName,
-      idLine: `NIP. ${settings.dplNip}`,
+      roleLines: [draft.leftRole],
+      name: draft.leftName,
+      idLine: draft.leftIdLine,
     },
     {
-      roleLines: ["Koordinator Desa,"],
-      name: settings.kordesName,
-      idLine: `NPM. ${settings.kordesNpm}`,
+      roleLines: [draft.rightRole],
+      name: draft.rightName,
+      idLine: draft.rightIdLine,
     },
     y,
     { align: "center", gapPt: 48 }
@@ -889,14 +878,15 @@ export async function exportProgramPlanPdf(
 
 export async function exportGroupAgendaPdf(
   settings: SiteSettings,
-  dailyAgenda?: DailyAgendaEntry[],
+  input?: DailyAgendaEntry[] | AgendaDraft,
   mode: DocxDeliveryInput = "download",
   logoOverride?: PdfKopLogos
 ): Promise<DocxDeliveryResult> {
   const logos = await loadKopPdfLogos(logoOverride);
-  const calendar = buildKknCalendar(settings.startDate, settings.endDate);
-  const entries = resolveDailyAgenda(dailyAgenda ?? settings.dailyAgenda);
-  const byDate = new Map(entries.map((e) => [e.date, e]));
+  const draft = resolveAgendaDraft(settings, input);
+  const safeBase =
+    draft.filenameBase.trim().replace(/\.pdf$/i, "") ||
+    "TABEL KEGIATAN KELOMPOK";
 
   const ctx = createFormalPdf("portrait", {
     marginX: 72,
@@ -905,25 +895,19 @@ export async function exportGroupAgendaPdf(
   });
   let y = drawFormalKopSuratPdf(ctx, settings, logos);
   y += 4;
-  y = drawHeadingPdf(ctx, "TABEL KEGIATAN KELOMPOK", y, {
+  y = drawHeadingPdf(ctx, draft.heading || "TABEL KEGIATAN KELOMPOK", y, {
     align: "center",
     afterGap: 12,
   });
 
-  for (const wk of calendar.weeks) {
-    const first = wk.days[0];
-    const last = wk.days[wk.days.length - 1];
-    const rangeTitle =
-      first && last
-        ? formatWeekRangeFullId(first.isoDate, last.isoDate)
-        : wk.shortRange;
+  for (const wk of draft.weeks) {
     const dayCount = Math.max(1, wk.days.length);
     const colW = Math.floor(ctx.contentWidth / dayCount);
     const widths = Array(dayCount).fill(colW) as number[];
     widths[dayCount - 1] = ctx.contentWidth - colW * (dayCount - 1);
 
     y = ensurePdfSpace(ctx, y, 96);
-    y = drawParagraphPdf(ctx, rangeTitle, y, { bold: true, afterGap: 4 });
+    y = drawParagraphPdf(ctx, wk.rangeTitle, y, { bold: true, afterGap: 4 });
 
     const headRow1: CellInput[] = [
       {
@@ -937,7 +921,7 @@ export async function exportGroupAgendaPdf(
       },
     ];
     const headRow2: CellInput[] = wk.days.map((d) => ({
-      content: getFullWeekdayId(d.isoDate),
+      content: d.weekday,
       styles: {
         fillColor: [255, 255, 255],
         halign: "center",
@@ -946,8 +930,11 @@ export async function exportGroupAgendaPdf(
     }));
 
     const bodyRow: CellInput[] = wk.days.map((d) => {
-      const item = byDate.get(d.isoDate);
-      const lines = item?.activities?.length ? item.activities : [""];
+      const parsed = d.activitiesText
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const lines = parsed.length > 0 ? parsed : [""];
       const text =
         lines.length > 1
           ? lines.map((l) => `- ${l}`).join("\n")
@@ -985,7 +972,7 @@ export async function exportGroupAgendaPdf(
     y += 14;
   }
 
-  return deliverPdf(ctx.doc, "TABEL KEGIATAN KELOMPOK.pdf", {
+  return deliverPdf(ctx.doc, `${safeBase}.pdf`, {
     mode,
     folderKey: "laporan-kegiatan",
   });

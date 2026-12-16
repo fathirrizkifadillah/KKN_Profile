@@ -87,6 +87,9 @@ export interface SecretaryRecord {
   description?: string;
   picName?: string;
   driveUrl?: string;
+  driveFolderId?: string;
+  driveFileId?: string;
+  draftSnapshot?: Record<string, unknown>;
   publicSummary?: boolean;
   createdAt: string;
 }

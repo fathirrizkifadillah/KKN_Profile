@@ -300,18 +300,22 @@ export function ensureCurrentPageKop(
   ctx.doc.setLineWidth(0.6);
 }
 
+export function forceNewPdfPage(ctx: PdfPageContext): number {
+  ctx.doc.addPage();
+  ensureCurrentPageKop(ctx);
+  ctx.doc.setFont(PDF_FONT, "normal");
+  ctx.doc.setFontSize(PDF_FONT_SIZE_12);
+  ctx.doc.setTextColor(0, 0, 0);
+  return ctx.marginTop;
+}
+
 export function ensurePdfSpace(
   ctx: PdfPageContext,
   currentY: number,
   neededPt: number
 ): number {
   if (currentY + neededPt > ctx.pageHeight - ctx.marginBottom) {
-    ctx.doc.addPage();
-    ensureCurrentPageKop(ctx);
-    ctx.doc.setFont(PDF_FONT, "normal");
-    ctx.doc.setFontSize(PDF_FONT_SIZE_12);
-    ctx.doc.setTextColor(0, 0, 0);
-    return ctx.marginTop;
+    return forceNewPdfPage(ctx);
   }
   return currentY;
 }

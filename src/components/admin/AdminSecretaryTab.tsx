@@ -9,11 +9,16 @@ import {
   EyeSlash,
   FileDoc,
   FilePdf,
+  FolderOpen,
   GoogleDriveLogo,
   GearSix,
   PencilSimple,
   Trash,
 } from "@phosphor-icons/react";
+import {
+  DriveDocPickerModal,
+  type PickedDriveDocument,
+} from "@/components/admin/DriveDocPickerModal";
 import {
   DriveSaveTargetModal,
   type DriveSaveTarget,
@@ -24,6 +29,7 @@ import {
   type PreviewDocumentState,
 } from "@/components/admin/PdfPreviewModal";
 import { RichTextareaField } from "@/components/admin/RichTextareaField";
+import { SecretaryAttachmentEditor } from "@/components/admin/SecretaryAttachmentEditor";
 import {
   SecretaryManualEditor,
   type ManualEditSubMode,
@@ -34,6 +40,7 @@ import {
   type DocxDeliveryMode,
   type DocxDeliveryResult,
 } from "@/lib/docx-shared";
+import { parseDocxBufferToWordCanvas } from "@/lib/docx-import";
 import type { DriveFolderKey } from "@/lib/drive-folders";
 import {
   exportBeritaAcaraDocx,
@@ -54,8 +61,11 @@ import {
 import { parseLocation } from "@/lib/location";
 import {
   buildBeritaAcaraDraft,
+  buildDaftarHadirDraft,
   buildSuratIzinDraft,
   buildSuratKeluarDraft,
+  sanitizeDraftSnapshot,
+  type SecretaryAttachmentDraft,
   type SecretaryEditableDraft,
 } from "@/lib/secretary-drafts";
 import {
@@ -145,17 +155,28 @@ export function AdminSecretaryTab({
   const [tab, setTab] = useState<SecretaryDocKind>("surat-izin");
   const [driveConfigured, setDriveConfigured] = useState<boolean | null>(null);
   const [setupModalOpen, setSetupModalOpen] = useState(false);
+  const [drivePickerOpen, setDrivePickerOpen] = useState(false);
   const [busyMode, setBusyMode] = useState<string | null>(null);
   const [previewModal, setPreviewModal] = useState<{
     preview: PreviewDocumentState;
     defaultFolderKey: DriveFolderKey;
     incrementSeq?: boolean;
-    recordDraft: Omit<SecretaryRecord, "id" | "createdAt">;
+    recordDraft: Omit<SecretaryRecord, "id" | "createdAt"> & {
+      id?: string;
+      createdAt?: string;
+    };
     viewMode: "preview" | "edit";
     editSubMode: ManualEditSubMode;
     baselineEditable?: SecretaryEditableDraft;
     currentEditable?: SecretaryEditableDraft;
     wordDoc?: WordCanvasDocument;
+    baselineWordDoc?: WordCanvasDocument;
+    driveSource?: {
+      fileId: string;
+      folderId: string;
+      folderPath: string;
+      fileName: string;
+    };
     wordSeedCounter: number;
     wordDirty: boolean;
     isDirty: boolean;
@@ -168,6 +189,7 @@ export function AdminSecretaryTab({
   const [driveTargetModal, setDriveTargetModal] = useState<{
     fileLabel: string;
     defaultFolderKey: DriveFolderKey;
+    defaultFolderOverride?: DriveSaveTarget;
     onConfirm: (target: DriveSaveTarget) => void;
   } | null>(null);
   const [lastDriveSave, setLastDriveSave] = useState<{
@@ -184,6 +206,9 @@ export function AdminSecretaryTab({
   const [izinEndDate, setIzinEndDate] = useState("");
   const [izinReason, setIzinReason] = useState("");
   const [izinLetterDate, setIzinLetterDate] = useState(todayIso);
+  const [izinAttachments, setIzinAttachments] = useState<
+    SecretaryAttachmentDraft[]
+  >([]);
 
   const selectedIzinMember =
     activeMembers.find((m) => m.id === izinMemberId) ?? activeMembers[0];
@@ -203,6 +228,9 @@ export function AdminSecretaryTab({
     activeMembers[0]?.id ?? ""
   );
   const [baPublishPublic, setBaPublishPublic] = useState(true);
+  const [baAttachments, setBaAttachments] = useState<
+    SecretaryAttachmentDraft[]
+  >([]);
 
   const selectedBaPic =
     activeMembers.find((m) => m.id === baPicMemberId) ?? activeMembers[0];
@@ -218,6 +246,9 @@ export function AdminSecretaryTab({
   const [dhPicMemberId, setDhPicMemberId] = useState(
     activeMembers[0]?.id ?? ""
   );
+  const [dhAttachments, setDhAttachments] = useState<
+    SecretaryAttachmentDraft[]
+  >([]);
 
   const selectedDhPic =
     activeMembers.find((m) => m.id === dhPicMemberId) ?? activeMembers[0];
@@ -227,6 +258,9 @@ export function AdminSecretaryTab({
   const [skSeqInput, setSkSeqInput] = useState(archive.nextLetterSeq);
   const [skCustomRef, setSkCustomRef] = useState("");
   const [skAttachment, setSkAttachment] = useState("-");
+  const [skAttachments, setSkAttachments] = useState<
+    SecretaryAttachmentDraft[]
+  >([]);
   const [skKindPreset, setSkKindPreset] = useState<
     "Undangan" | "Permohonan" | "Pemberitahuan"
   >("Undangan");
@@ -338,7 +372,10 @@ export function AdminSecretaryTab({
   }
 
   async function saveSecretaryLog(
-    record: Omit<SecretaryRecord, "id" | "createdAt">,
+    record: Omit<SecretaryRecord, "id" | "createdAt"> & {
+      id?: string;
+      createdAt?: string;
+    },
     incrementSeq = false
   ) {
     const res = await fetch("/api/admin/secretary", {
@@ -369,6 +406,10 @@ export function AdminSecretaryTab({
         return format === "pdf"
           ? exportBeritaAcaraPdf(settings, editable.draft, delivery)
           : exportBeritaAcaraDocx(settings, editable.draft, delivery);
+      case "daftar-hadir":
+        return format === "pdf"
+          ? exportDaftarHadirPdf(settings, editable.draft, delivery)
+          : exportDaftarHadirDocx(settings, editable.draft, delivery);
       case "surat-keluar":
         return format === "pdf"
           ? exportSuratKeluarPdf(settings, editable.draft, delivery)
@@ -378,8 +419,15 @@ export function AdminSecretaryTab({
 
   function recordDraftFromEditable(
     editable: SecretaryEditableDraft,
-    base: Omit<SecretaryRecord, "id" | "createdAt">
-  ): Omit<SecretaryRecord, "id" | "createdAt"> {
+    base: Omit<SecretaryRecord, "id" | "createdAt"> & {
+      id?: string;
+      createdAt?: string;
+    }
+  ): Omit<SecretaryRecord, "id" | "createdAt"> & {
+    id?: string;
+    createdAt?: string;
+  } {
+    const draftSnapshot = sanitizeDraftSnapshot(editable);
     switch (editable.kind) {
       case "surat-izin":
         return {
@@ -387,6 +435,7 @@ export function AdminSecretaryTab({
           title: `Surat Izin — ${editable.draft.memberName.trim() || "Anggota"}`,
           targetSummary: editable.draft.bodyParagraphs.trim(),
           picName: editable.draft.memberName.trim() || base.picName,
+          draftSnapshot,
         };
       case "berita-acara":
         return {
@@ -396,6 +445,16 @@ export function AdminSecretaryTab({
           timeRange: editable.draft.timeRange.trim(),
           description: editable.draft.descriptionBody.trim(),
           picName: editable.draft.rightName.trim() || base.picName,
+          draftSnapshot,
+        };
+      case "daftar-hadir":
+        return {
+          ...base,
+          title: `Daftar Hadir — ${editable.draft.title.trim() || "Kegiatan"}`,
+          targetSummary: `${editable.draft.rows.length} baris · ${editable.draft.location}`,
+          location: editable.draft.location.trim(),
+          picName: editable.draft.rightName.trim() || base.picName,
+          draftSnapshot,
         };
       case "surat-keluar":
         return {
@@ -404,6 +463,7 @@ export function AdminSecretaryTab({
           refNumber: editable.draft.refNumber.trim(),
           targetSummary: `Kepada ${editable.draft.recipient.trim() || "-"}`,
           picName: editable.draft.leftName.trim() || base.picName,
+          draftSnapshot,
         };
     }
   }
@@ -412,7 +472,10 @@ export function AdminSecretaryTab({
     format: "docx" | "pdf",
     mode: DocxDeliveryMode,
     executor: () => Promise<DocxDeliveryResult>,
-    recordDraft: Omit<SecretaryRecord, "id" | "createdAt">,
+    recordDraft: Omit<SecretaryRecord, "id" | "createdAt"> & {
+      id?: string;
+      createdAt?: string;
+    },
     incrementSeq = false,
     previewCtx?: {
       title: string;
@@ -456,6 +519,10 @@ export function AdminSecretaryTab({
         {
           ...recordDraft,
           ...(result.webViewLink ? { driveUrl: result.webViewLink } : {}),
+          ...(result.fileId ? { driveFileId: result.fileId } : {}),
+          ...(pickedTarget?.folderId
+            ? { driveFolderId: pickedTarget.folderId }
+            : {}),
         },
         incrementSeq
       );
@@ -498,7 +565,10 @@ export function AdminSecretaryTab({
       fmt: "docx" | "pdf",
       delivery: DocxDeliveryInput
     ) => Promise<DocxDeliveryResult>;
-    draft: Omit<SecretaryRecord, "id" | "createdAt">;
+    draft: Omit<SecretaryRecord, "id" | "createdAt"> & {
+      id?: string;
+      createdAt?: string;
+    };
     incrementSeq?: boolean;
   }) {
     if (params.mode === "drive") {
@@ -542,7 +612,10 @@ export function AdminSecretaryTab({
     editable: SecretaryEditableDraft;
     previewTitle: string;
     defaultFolderKey: DriveFolderKey;
-    recordDraft: Omit<SecretaryRecord, "id" | "createdAt">;
+    recordDraft: Omit<SecretaryRecord, "id" | "createdAt"> & {
+      id?: string;
+      createdAt?: string;
+    };
     openAs: "preview" | "edit";
     incrementSeq?: boolean;
   }) {
@@ -553,6 +626,13 @@ export function AdminSecretaryTab({
       params.editable
     );
     const initialWordDoc = draftToWordCanvasDocument(clonedCurrent);
+    const enrichedRecord: Omit<SecretaryRecord, "id" | "createdAt"> & {
+      id?: string;
+      createdAt?: string;
+    } = {
+      ...params.recordDraft,
+      draftSnapshot: sanitizeDraftSnapshot(clonedCurrent),
+    };
 
     if (params.openAs === "edit") {
       setPreviewModal({
@@ -563,7 +643,7 @@ export function AdminSecretaryTab({
         },
         defaultFolderKey: params.defaultFolderKey,
         incrementSeq: params.incrementSeq,
-        recordDraft: params.recordDraft,
+        recordDraft: enrichedRecord,
         viewMode: "edit",
         editSubMode: "word",
         baselineEditable: clonedBaseline,
@@ -589,7 +669,7 @@ export function AdminSecretaryTab({
           },
           defaultFolderKey: params.defaultFolderKey,
           incrementSeq: params.incrementSeq,
-          recordDraft: params.recordDraft,
+          recordDraft: enrichedRecord,
           viewMode: "preview",
           editSubMode: "word",
           baselineEditable: clonedBaseline,
@@ -608,6 +688,122 @@ export function AdminSecretaryTab({
     } finally {
       setBusyMode(null);
     }
+  }
+
+  function openDrivePickedDocument(
+    picked: PickedDriveDocument,
+    existingRecord?: SecretaryRecord
+  ) {
+    setDrivePickerOpen(false);
+    const clonedDoc = structuredClone(picked.wordDoc);
+    const inferredKind: SecretaryDocKind =
+      clonedDoc.folderKey === "surat-izin" ||
+      clonedDoc.folderKey === "berita-acara" ||
+      clonedDoc.folderKey === "daftar-hadir" ||
+      clonedDoc.folderKey === "surat-keluar"
+        ? clonedDoc.folderKey
+        : existingRecord?.kind ?? "surat-keluar";
+
+    setPreviewModal({
+      preview: {
+        title: `Edit Drive — ${picked.fileName}`,
+        filename: `${clonedDoc.filenameBase}.pdf`,
+        blob: new Blob([]),
+      },
+      defaultFolderKey: clonedDoc.folderKey,
+      recordDraft: existingRecord
+        ? { ...existingRecord }
+        : {
+            kind: inferredKind,
+            title: picked.fileName.replace(/\.(docx|doc)$/i, ""),
+            date: todayIso,
+            targetSummary: `Diedit dari Drive (${picked.folderPath})`,
+            driveUrl: picked.webViewLink,
+            driveFileId: picked.fileId,
+            driveFolderId: picked.folderId,
+          },
+      viewMode: "edit",
+      editSubMode: "word",
+      wordDoc: clonedDoc,
+      baselineWordDoc: structuredClone(picked.wordDoc),
+      driveSource: {
+        fileId: picked.fileId,
+        folderId: picked.folderId,
+        folderPath: picked.folderPath,
+        fileName: picked.fileName,
+      },
+      wordSeedCounter: 1,
+      wordDirty: true,
+      isDirty: false,
+      isPreviewStale: true,
+    });
+  }
+
+  async function handleReopenArchiveRecord(rec: SecretaryRecord) {
+    if (rec.draftSnapshot && typeof rec.draftSnapshot === "object") {
+      const snap = structuredClone(
+        rec.draftSnapshot
+      ) as unknown as SecretaryEditableDraft;
+      if (snap && snap.kind && snap.draft) {
+        setTab(snap.kind);
+        await openEditableModal({
+          editable: snap,
+          previewTitle: `Edit Ulang — ${rec.title}`,
+          defaultFolderKey: rec.kind,
+          recordDraft: { ...rec },
+          openAs: "edit",
+        });
+        return;
+      }
+    }
+
+    if (rec.driveFileId) {
+      setBusyMode(`reopen-${rec.id}`);
+      try {
+        const res = await fetch(
+          `/api/admin/drive/file?fileId=${encodeURIComponent(rec.driveFileId)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) {
+          const j = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(j.error || "Gagal mengambil dokumen dari Drive.");
+        }
+        const buf = await res.arrayBuffer();
+        const wordDoc = await parseDocxBufferToWordCanvas(buf, {
+          filename: rec.title,
+          folderKey: rec.kind,
+        });
+        openDrivePickedDocument(
+          {
+            fileId: rec.driveFileId,
+            fileName: `${wordDoc.filenameBase}.docx`,
+            mimeType:
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            isGoogleDoc: false,
+            folderId: rec.driveFolderId || "",
+            folderPath: rec.kind,
+            webViewLink: rec.driveUrl || "",
+            wordDoc,
+          },
+          rec
+        );
+      } catch (err) {
+        onNotify(
+          err instanceof Error
+            ? err.message
+            : "Gagal membuka dokumen dari Drive.",
+          "err"
+        );
+      } finally {
+        setBusyMode(null);
+      }
+      return;
+    }
+
+    onNotify(
+      "Catatan arsip lama ini belum menyimpan data draft. Buat ulang lewat tab di atas atau klik 'Buka dari Drive'.",
+      "err"
+    );
   }
 
   async function refreshModalPdfPreview() {
@@ -699,6 +895,13 @@ export function AdminSecretaryTab({
       setDriveTargetModal({
         fileLabel: `${activeModal.preview.title} (.${format})`,
         defaultFolderKey: activeModal.defaultFolderKey,
+        defaultFolderOverride: activeModal.driveSource?.folderId
+          ? {
+              folderId: activeModal.driveSource.folderId,
+              folderLabel: activeModal.driveSource.fileName,
+              folderPath: activeModal.driveSource.folderPath,
+            }
+          : undefined,
         onConfirm: (target) => {
           void runDelivery(
             format,
@@ -874,26 +1077,37 @@ export function AdminSecretaryTab({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setSetupModalOpen(true)}
-          className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
-            driveConfigured
-              ? "border-sage/35 bg-sage-tint/70 text-sage-deep hover:bg-sage-tint"
-              : "border-maroon/30 bg-surface text-maroon hover:bg-maroon-tint"
-          }`}
-        >
-          {driveConfigured ? (
-            <CheckCircle size={16} weight="fill" />
-          ) : (
-            <GearSix size={16} weight="bold" />
-          )}
-          <span>
-            {driveConfigured
-              ? "Simpan ke Drive: Terhubung"
-              : "Hubungkan Simpan ke Drive"}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDrivePickerOpen(true)}
+            className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-line-strong bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:border-maroon hover:text-maroon"
+          >
+            <FolderOpen size={16} weight="duotone" className="text-maroon" />
+            <span>Buka &amp; Edit dari Drive</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSetupModalOpen(true)}
+            className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+              driveConfigured
+                ? "border-sage/35 bg-sage-tint/70 text-sage-deep hover:bg-sage-tint"
+                : "border-maroon/30 bg-surface text-maroon hover:bg-maroon-tint"
+            }`}
+          >
+            {driveConfigured ? (
+              <CheckCircle size={16} weight="fill" />
+            ) : (
+              <GearSix size={16} weight="bold" />
+            )}
+            <span>
+              {driveConfigured
+                ? "Simpan ke Drive: Terhubung"
+                : "Hubungkan Simpan ke Drive"}
+            </span>
+          </button>
+        </div>
       </div>
 
       {lastDriveSave ? (
@@ -1022,6 +1236,13 @@ export function AdminSecretaryTab({
             />
           </div>
 
+          <SecretaryAttachmentEditor
+            attachments={izinAttachments}
+            onChange={setIzinAttachments}
+            driveFolderUrl={settings.driveFolderUrl}
+            onNotifyError={(m) => onNotify(m, "err")}
+          />
+
           {(() => {
             const pTitle = `Preview Surat Izin — ${selectedIzinMember?.name ?? "Anggota"}`;
             const makePayloadAndRecord = () => {
@@ -1036,15 +1257,21 @@ export function AdminSecretaryTab({
                 endDate: izinEndDate,
                 reason: izinReason,
                 letterDate: izinLetterDate,
+                attachments: izinAttachments,
               };
+              const editableDraft = buildSuratIzinDraft(settings, payload);
               const draft: Omit<SecretaryRecord, "id" | "createdAt"> = {
                 kind: "surat-izin",
                 title: `Surat Izin — ${selectedIzinMember?.name ?? "Anggota"}`,
                 date: izinStartDate,
                 targetSummary: izinReason.trim(),
                 picName: selectedIzinMember?.name,
+                draftSnapshot: sanitizeDraftSnapshot({
+                  kind: "surat-izin",
+                  draft: editableDraft,
+                }),
               };
-              return { payload, draft };
+              return { payload, editableDraft, draft };
             };
 
             const openIzinModal = (openAs: "preview" | "edit") => {
@@ -1053,7 +1280,7 @@ export function AdminSecretaryTab({
               void openEditableModal({
                 editable: {
                   kind: "surat-izin",
-                  draft: buildSuratIzinDraft(settings, built.payload),
+                  draft: built.editableDraft,
                 },
                 previewTitle: pTitle,
                 defaultFolderKey: "surat-izin",
@@ -1271,6 +1498,13 @@ export function AdminSecretaryTab({
             </div>
           </div>
 
+          <SecretaryAttachmentEditor
+            attachments={baAttachments}
+            onChange={setBaAttachments}
+            driveFolderUrl={settings.driveFolderUrl}
+            onNotifyError={(m) => onNotify(m, "err")}
+          />
+
           {(() => {
             const pTitle = `Preview Berita Acara — ${baTitle.trim() || "Kegiatan"}`;
             const makePayloadAndRecord = () => {
@@ -1290,7 +1524,9 @@ export function AdminSecretaryTab({
                 partnerName: baPartnerName,
                 picName: selectedBaPic?.name ?? "",
                 picNpm: selectedBaPic?.npm ?? "",
+                attachments: baAttachments,
               };
+              const editableDraft = buildBeritaAcaraDraft(settings, payload);
               const draft: Omit<SecretaryRecord, "id" | "createdAt"> = {
                 kind: "berita-acara",
                 title: baTitle.trim(),
@@ -1302,8 +1538,12 @@ export function AdminSecretaryTab({
                 description: baDescription.trim(),
                 picName: selectedBaPic?.name,
                 publicSummary: baPublishPublic,
+                draftSnapshot: sanitizeDraftSnapshot({
+                  kind: "berita-acara",
+                  draft: editableDraft,
+                }),
               };
-              return { payload, draft };
+              return { payload, editableDraft, draft };
             };
 
             const openBaModal = (openAs: "preview" | "edit") => {
@@ -1312,7 +1552,7 @@ export function AdminSecretaryTab({
               void openEditableModal({
                 editable: {
                   kind: "berita-acara",
-                  draft: buildBeritaAcaraDraft(settings, built.payload),
+                  draft: built.editableDraft,
                 },
                 previewTitle: pTitle,
                 defaultFolderKey: "berita-acara",
@@ -1505,12 +1745,19 @@ export function AdminSecretaryTab({
             </div>
           </div>
 
-          {renderDeliveryButtons(
-            `Preview Daftar Hadir — ${dhTitle.trim() || "Kegiatan"}`,
-            (format, mode, pTitle) => {
+          <SecretaryAttachmentEditor
+            attachments={dhAttachments}
+            onChange={setDhAttachments}
+            driveFolderUrl={settings.driveFolderUrl}
+            onNotifyError={(m) => onNotify(m, "err")}
+          />
+
+          {(() => {
+            const pTitle = `Preview Daftar Hadir — ${dhTitle.trim() || "Kegiatan"}`;
+            const makePayloadAndRecord = () => {
               if (!dhTitle.trim()) {
                 onNotify("Isi nama kegiatan terlebih dahulu.", "err");
-                return;
+                return null;
               }
               const normalizedRows = Math.max(
                 2,
@@ -1525,7 +1772,9 @@ export function AdminSecretaryTab({
                 rowCount: normalizedRows,
                 picName: selectedDhPic?.name ?? settings.kordesName,
                 picNpm: selectedDhPic?.npm ?? settings.kordesNpm,
+                attachments: dhAttachments,
               };
+              const editableDraft = buildDaftarHadirDraft(settings, payload);
               const draft: Omit<SecretaryRecord, "id" | "createdAt"> = {
                 kind: "daftar-hadir",
                 title: `Daftar Hadir — ${dhTitle.trim()}`,
@@ -1533,21 +1782,57 @@ export function AdminSecretaryTab({
                 targetSummary: `${normalizedRows} baris · ${dhLocation}`,
                 location: dhLocation,
                 picName: selectedDhPic?.name,
+                draftSnapshot: sanitizeDraftSnapshot({
+                  kind: "daftar-hadir",
+                  draft: editableDraft,
+                }),
               };
-              const exec = (fmt: "docx" | "pdf", delivery: DocxDeliveryInput) =>
-                fmt === "pdf"
-                  ? exportDaftarHadirPdf(settings, payload, delivery)
-                  : exportDaftarHadirDocx(settings, payload, delivery);
-              dispatchFormDelivery({
-                format,
-                mode,
+              return { payload, editableDraft, draft };
+            };
+
+            const openDhModal = (openAs: "preview" | "edit") => {
+              const built = makePayloadAndRecord();
+              if (!built) return;
+              void openEditableModal({
+                editable: {
+                  kind: "daftar-hadir",
+                  draft: built.editableDraft,
+                },
                 previewTitle: pTitle,
                 defaultFolderKey: "daftar-hadir",
-                exec,
-                draft,
+                recordDraft: built.draft,
+                openAs,
               });
-            }
-          )}
+            };
+
+            return renderDeliveryButtons(
+              pTitle,
+              (format, mode, titleText) => {
+                if (mode === "preview") {
+                  openDhModal("preview");
+                  return;
+                }
+                const built = makePayloadAndRecord();
+                if (!built) return;
+                const exec = (
+                  fmt: "docx" | "pdf",
+                  delivery: DocxDeliveryInput
+                ) =>
+                  fmt === "pdf"
+                    ? exportDaftarHadirPdf(settings, built.payload, delivery)
+                    : exportDaftarHadirDocx(settings, built.payload, delivery);
+                dispatchFormDelivery({
+                  format,
+                  mode,
+                  previewTitle: titleText,
+                  defaultFolderKey: "daftar-hadir",
+                  exec,
+                  draft: built.draft,
+                });
+              },
+              () => openDhModal("edit")
+            );
+          })()}
         </div>
       ) : null}
 
@@ -1800,6 +2085,21 @@ export function AdminSecretaryTab({
             </p>
           </div>
 
+          <SecretaryAttachmentEditor
+            attachments={skAttachments}
+            onChange={(nextAtt) => {
+              setSkAttachments(nextAtt);
+              const cur = skAttachment.trim();
+              if (!cur || cur === "-" || /^\d+\s+Berkas$/i.test(cur)) {
+                setSkAttachment(
+                  nextAtt.length > 0 ? `${nextAtt.length} Berkas` : "-"
+                );
+              }
+            }}
+            driveFolderUrl={settings.driveFolderUrl}
+            onNotifyError={(m) => onNotify(m, "err")}
+          />
+
           {(() => {
             const pTitle = `Preview Surat Keluar — ${skSubject}`;
             const payload = {
@@ -1819,7 +2119,9 @@ export function AdminSecretaryTab({
               picNpm: selectedSkPic?.npm ?? "",
               secretaryName: skSecretaryName,
               secretaryNpm: skSecretaryNpm,
+              attachments: skAttachments,
             };
+            const editableDraft = buildSuratKeluarDraft(settings, payload);
             const draft: Omit<SecretaryRecord, "id" | "createdAt"> = {
               kind: "surat-keluar",
               title: `${skSubject} — ${skRecipient}`,
@@ -1827,6 +2129,10 @@ export function AdminSecretaryTab({
               date: skLetterDate,
               targetSummary: `Kepada ${skRecipient}`,
               picName: selectedSkPic?.name || skSecretaryName,
+              draftSnapshot: sanitizeDraftSnapshot({
+                kind: "surat-keluar",
+                draft: editableDraft,
+              }),
             };
             const autoInc = !skCustomRef.trim();
 
@@ -1834,7 +2140,7 @@ export function AdminSecretaryTab({
               void openEditableModal({
                 editable: {
                   kind: "surat-keluar",
-                  draft: buildSuratKeluarDraft(settings, payload),
+                  draft: editableDraft,
                 },
                 previewTitle: pTitle,
                 defaultFolderKey: "surat-keluar",
@@ -1934,6 +2240,22 @@ export function AdminSecretaryTab({
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  {rec.draftSnapshot || rec.driveFileId ? (
+                    <button
+                      type="button"
+                      disabled={busyMode !== null}
+                      onClick={() => void handleReopenArchiveRecord(rec)}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-maroon/25 bg-paper px-2.5 text-xs font-semibold text-maroon hover:bg-maroon-tint disabled:opacity-55"
+                    >
+                      <PencilSimple size={14} weight="bold" />
+                      <span>
+                        {busyMode === `reopen-${rec.id}`
+                          ? "Membuka..."
+                          : "Edit Ulang"}
+                      </span>
+                    </button>
+                  ) : null}
+
                   {rec.driveUrl ? (
                     <a
                       href={rec.driveUrl}
@@ -1998,7 +2320,7 @@ export function AdminSecretaryTab({
         hasManualEdits={Boolean(previewModal?.isDirty)}
         isPreviewStale={Boolean(previewModal?.isPreviewStale)}
         editableContent={
-          previewModal?.currentEditable && previewModal.wordDoc ? (
+          previewModal?.wordDoc ? (
             <SecretaryManualEditor
               settings={settings}
               editSubMode={previewModal.editSubMode}
@@ -2007,7 +2329,12 @@ export function AdminSecretaryTab({
                   prev ? { ...prev, editSubMode: nextSubMode } : null
                 )
               }
-              value={previewModal.currentEditable}
+              value={previewModal.currentEditable ?? null}
+              driveSourceLabel={
+                previewModal.driveSource
+                  ? `File Drive: ${previewModal.driveSource.fileName}`
+                  : undefined
+              }
               onChange={(nextEditable) =>
                 setPreviewModal((prev) =>
                   prev
@@ -2024,7 +2351,7 @@ export function AdminSecretaryTab({
                 )
               }
               wordDoc={previewModal.wordDoc}
-              wordSeedKey={`${previewModal.currentEditable.kind}-${previewModal.wordSeedCounter}`}
+              wordSeedKey={`${previewModal.currentEditable?.kind ?? "drive"}-${previewModal.wordSeedCounter}`}
               wordDirty={previewModal.wordDirty}
               onWordBlocksChange={(blocks) =>
                 setPreviewModal((prev) =>
@@ -2041,20 +2368,34 @@ export function AdminSecretaryTab({
               }
               onReset={() =>
                 setPreviewModal((prev) => {
-                  if (!prev || !prev.baselineEditable) return prev;
-                  const resetEditable = structuredClone(prev.baselineEditable);
-                  return {
-                    ...prev,
-                    currentEditable: resetEditable,
-                    wordDoc: draftToWordCanvasDocument(resetEditable),
-                    wordSeedCounter: prev.wordSeedCounter + 1,
-                    wordDirty: false,
-                    isDirty: false,
-                    isPreviewStale: true,
-                  };
+                  if (!prev) return prev;
+                  if (prev.baselineEditable) {
+                    const resetEditable = structuredClone(prev.baselineEditable);
+                    return {
+                      ...prev,
+                      currentEditable: resetEditable,
+                      wordDoc: draftToWordCanvasDocument(resetEditable),
+                      wordSeedCounter: prev.wordSeedCounter + 1,
+                      wordDirty: false,
+                      isDirty: false,
+                      isPreviewStale: true,
+                    };
+                  }
+                  if (prev.baselineWordDoc) {
+                    return {
+                      ...prev,
+                      wordDoc: structuredClone(prev.baselineWordDoc),
+                      wordSeedCounter: prev.wordSeedCounter + 1,
+                      wordDirty: true,
+                      isDirty: false,
+                      isPreviewStale: true,
+                    };
+                  }
+                  return prev;
                 })
               }
               onApplyPreview={() => void refreshModalPdfPreview()}
+              onNotifyError={(m) => onNotify(m, "err")}
               isDirty={previewModal.isDirty}
               busy={busyMode !== null}
             />
@@ -2062,10 +2403,17 @@ export function AdminSecretaryTab({
         }
       />
 
+      <DriveDocPickerModal
+        open={drivePickerOpen}
+        onClose={() => setDrivePickerOpen(false)}
+        onSelectDoc={(picked) => openDrivePickedDocument(picked)}
+      />
+
       <DriveSaveTargetModal
         open={driveTargetModal !== null}
         fileLabel={driveTargetModal?.fileLabel ?? ""}
         defaultFolderKey={driveTargetModal?.defaultFolderKey ?? "surat-izin"}
+        defaultFolderOverride={driveTargetModal?.defaultFolderOverride}
         onClose={() => !busyMode && setDriveTargetModal(null)}
         onConfirm={(target) => driveTargetModal?.onConfirm(target)}
         busy={busyMode === "docx-drive" || busyMode === "pdf-drive"}

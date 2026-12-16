@@ -193,6 +193,35 @@ function doPost(e) {
       return jsonResponse({ ok: false, error: "Token keamanan tidak cocok." });
     }
 
+    // Mode baca file untuk fitur Buka & Edit dari Drive
+    if (payload.action === "read" && payload.fileId) {
+      const file = DriveApp.getFileById(String(payload.fileId));
+      const mime = file.getMimeType();
+      if (mime === MimeType.GOOGLE_DOCS) {
+        const exportUrl =
+          "https://docs.google.com/document/d/" +
+          encodeURIComponent(file.getId()) +
+          "/export?format=docx";
+        const resp = UrlFetchApp.fetch(exportUrl, {
+          headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() },
+        });
+        return jsonResponse({
+          ok: true,
+          fileName: file.getName(),
+          mimeType:
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          base64: Utilities.base64Encode(resp.getContent()),
+        });
+      }
+      const blob = file.getBlob();
+      return jsonResponse({
+        ok: true,
+        fileName: file.getName(),
+        mimeType: mime,
+        base64: Utilities.base64Encode(blob.getBytes()),
+      });
+    }
+
     const folderId = payload.folderId || DEFAULT_FOLDER_ID;
     const filename = String(payload.filename || "dokumen-kkn111.docx");
     const mimeType = String(

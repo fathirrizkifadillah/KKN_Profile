@@ -20,6 +20,19 @@ export interface DriveImageItem {
   modifiedDate: string;
 }
 
+export interface DriveDocItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  modifiedDate: string;
+  webViewLink: string;
+  isGoogleDoc: boolean;
+}
+
+const DOCX_MIME =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const GDOC_MIME = "application/vnd.google-apps.document";
+
 export async function GET(request: Request) {
   const session = await getAdminSession();
   if (!session) {
@@ -29,6 +42,9 @@ export async function GET(request: Request) {
   const apiKey = (process.env.GOOGLE_DRIVE_API_KEY || "").trim();
   const { searchParams } = new URL(request.url);
   const rawFolderParam = (searchParams.get("folderId") || "").trim();
+  const rawKind = (searchParams.get("kind") || "images").trim().toLowerCase();
+  const kind: "images" | "docs" | "all" =
+    rawKind === "docs" ? "docs" : rawKind === "all" ? "all" : "images";
 
   const db = await getDatabase();
   const fallbackFolderRaw =
@@ -65,17 +81,26 @@ export async function GET(request: Request) {
   }
 
   try {
+    const mimeClauses = ["mimeType = 'application/vnd.google-apps.folder'"];
+    if (kind === "images" || kind === "all") {
+      mimeClauses.push("mimeType contains 'image/'");
+    }
+    if (kind === "docs" || kind === "all") {
+      mimeClauses.push(`mimeType = '${DOCX_MIME}'`);
+      mimeClauses.push(`mimeType = '${GDOC_MIME}'`);
+    }
+
     const query = [
       `'${folderId.replace(/'/g, "")}' in parents`,
       "trashed = false",
-      "(mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'image/')",
+      `(${mimeClauses.join(" or ")})`,
     ].join(" and ");
 
     const apiUrl = new URL("https://www.googleapis.com/drive/v3/files");
     apiUrl.searchParams.set("q", query);
     apiUrl.searchParams.set(
       "fields",
-      "files(id,name,mimeType,modifiedTime,createdTime)"
+      "files(id,name,mimeType,modifiedTime,createdTime,webViewLink)"
     );
     apiUrl.searchParams.set("orderBy", "folder,modifiedTime desc");
     apiUrl.searchParams.set("pageSize", "100");
@@ -95,6 +120,7 @@ export async function GET(request: Request) {
         mimeType: string;
         modifiedTime?: string;
         createdTime?: string;
+        webViewLink?: string;
       }>;
       error?: { message?: string; code?: number };
     };
@@ -120,12 +146,13 @@ export async function GET(request: Request) {
     const files = json.files ?? [];
     const folders: DriveFolderItem[] = [];
     const images: DriveImageItem[] = [];
+    const docs: DriveDocItem[] = [];
 
     for (const f of files) {
+      const iso = (f.modifiedTime || f.createdTime || "").slice(0, 10);
       if (f.mimeType === "application/vnd.google-apps.folder") {
         folders.push({ id: f.id, name: f.name });
       } else if (f.mimeType.startsWith("image/")) {
-        const iso = (f.createdTime || f.modifiedTime || "").slice(0, 10);
         images.push({
           id: f.id,
           name: f.name,
@@ -133,6 +160,19 @@ export async function GET(request: Request) {
           thumbUrl: toGoogleDriveImageUrl(f.id, 600),
           fullUrl: toGoogleDriveImageUrl(f.id, 1600),
           modifiedDate: iso,
+        });
+      } else if (f.mimeType === DOCX_MIME || f.mimeType === GDOC_MIME) {
+        docs.push({
+          id: f.id,
+          name: f.name,
+          mimeType: f.mimeType,
+          modifiedDate: iso,
+          webViewLink:
+            f.webViewLink ||
+            (f.mimeType === GDOC_MIME
+              ? `https://docs.google.com/document/d/${encodeURIComponent(f.id)}/edit`
+              : `https://drive.google.com/file/d/${encodeURIComponent(f.id)}/view`),
+          isGoogleDoc: f.mimeType === GDOC_MIME,
         });
       }
     }
@@ -142,6 +182,7 @@ export async function GET(request: Request) {
       folderId,
       folders,
       images,
+      docs,
     });
   } catch (err) {
     return NextResponse.json(
